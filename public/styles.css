@@ -1,0 +1,167 @@
+:root {
+  --bg: #1e1e1e;
+  --sidebar-bg: #252526;
+  --fg: #cccccc;
+  --border: #333333;
+  --active: #37373d;
+  --hover: #2a2d2e;
+  --accent: #0e639c;
+  --muted: #8a8a8a;
+  --dot: #4ec9b0;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+#app { display: flex; height: 100%; }
+
+/* ---- sidebar ---- */
+#sidebar {
+  width: 240px;
+  min-width: 180px;
+  background: var(--sidebar-bg);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+}
+
+#sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+}
+
+#new-session {
+  background: none;
+  border: none;
+  color: var(--fg);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 6px;
+  border-radius: 4px;
+}
+#new-session:hover { background: var(--hover); }
+
+#session-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.session-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.session-row:hover { background: var(--hover); }
+.session-row.active { background: var(--active); }
+.session-row .dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--dot);
+  flex: none;
+}
+.session-row .name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-row .close {
+  visibility: hidden;
+  border: none;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+  padding: 0 2px;
+}
+.session-row:hover .close { visibility: visible; }
+.session-row .close:hover { color: #fff; }
+
+/* ---- main / terminals ---- */
+#main { flex: 1; position: relative; min-width: 0; }
+#terminals { position: absolute; inset: 0; }
+
+/* All session terminals are stacked and full-size so xterm can always measure
+   them; inactive ones are hidden via visibility (not display:none, which would
+   zero their dimensions and break fit()) and so receive no pointer events. */
+.term { position: absolute; inset: 0; padding: 6px; }
+.term.hidden { visibility: hidden; }
+
+#empty-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  color: var(--muted);
+}
+#empty-state.hidden { display: none; }
+
+#empty-new {
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+/* ---- project picker ---- */
+#picker[hidden] { display: none; }
+#picker-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.4); }
+#picker-panel {
+  position: fixed;
+  top: 80px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 460px;
+  max-width: calc(100vw - 40px);
+  max-height: 60vh;
+  background: var(--sidebar-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+}
+#picker-filter {
+  background: var(--bg);
+  border: none;
+  border-bottom: 1px solid var(--border);
+  color: #fff;
+  padding: 12px 14px;
+  font-size: 14px;
+  outline: none;
+}
+#picker-list { list-style: none; margin: 0; padding: 4px 0; overflow-y: auto; }
+.picker-item { padding: 8px 14px; cursor: pointer; }
+.picker-item:hover, .picker-item.sel { background: var(--active); }
+.picker-item .pname { font-size: 13px; color: #fff; }
+.picker-item .ppath { font-size: 11px; color: var(--muted); }
+.picker-empty { padding: 14px; color: var(--muted); font-size: 13px; }
