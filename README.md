@@ -35,7 +35,7 @@ and the WebSocket to the `npm start` server) alongside `npm start`.
 ## Frontend
 
 The UI is a **React + TypeScript + Tailwind** app under `web/`, built by Vite into
-`public/` (which `server.js` serves statically). It uses the **Phosphor** theme — a
+`public/` (which the `server/` app serves statically). It uses the **Phosphor** theme — a
 dark, terminal-native green-phosphor console where the terminal and the app are one
 surface (mono type everywhere, 1px-bordered buttons, no glow/scanlines).
 
@@ -152,7 +152,7 @@ npx playwright install chromium   # one-time, for the browser specs
 npm test                          # full suite (test/e2e/*.spec.js)
 ```
 
-The suite boots the real `server.js` on an ephemeral port with a deterministic
+The suite boots the real `server/` app (`tsx server/index.ts`) on an ephemeral port with a deterministic
 command (`cat`/`bash`, never interactive `claude`) and a hermetic temp vault. The
 MVP terminal contract is locked in `mvp-contract.spec.js`; the React port is gated
 by `terminal-browser.spec.js` and `shell-layout.spec.js`.
@@ -175,7 +175,7 @@ add auth + TLS and drop `--dangerously-skip-permissions` (e.g. `CMD=claude npm s
 ## How it works
 
 ```
-browser (one xterm.js per session)        server.js
+browser (one xterm.js per session)        server/ (tsx)
   keypress ─► {input, sessionId}    ─►  sessions[id].pty.write()       ─► claude
   xterm.write ◄─ {output, sessionId} ◄─ pty.onData ─► ring buffer + broadcast
   attach   ─► {attach, sessionId}   ─►  replay buffer once, then stream live

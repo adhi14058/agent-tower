@@ -32,7 +32,7 @@ async function startServer({ cmd = 'cat', env = {}, vaultDir } = {}) {
   const port = await freePort();
   const createdVault = !vaultDir;
   const vDir = vaultDir || fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-vault-'));
-  const child = spawn('node', ['server.js'], {
+  const child = spawn(path.join(REPO_ROOT, 'node_modules', '.bin', 'tsx'), ['server/index.ts'], {
     cwd: REPO_ROOT,
     env: {
       ...process.env,
