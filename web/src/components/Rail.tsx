@@ -124,7 +124,7 @@ export default function Rail({
         <div
           data-testid="rail-projects-flyout"
           className="invisible opacity-0 group-hover:visible group-hover:opacity-100 transition-opacity
-                     absolute left-full top-0 ml-1 z-40 max-h-[60vh] overflow-y-auto
+                     absolute left-full top-0 z-40 max-h-[60vh] overflow-y-auto
                      flex flex-col items-center gap-1.5 p-1.5 rounded-sm border border-border-2 bg-bg-1 shadow-xl"
         >
           {projects.length === 0 && <span className="text-text-3 text-[10px] px-2 py-1 whitespace-nowrap">no projects</span>}
@@ -145,6 +145,8 @@ export default function Rail({
       </div>
 
       <div className="w-6 h-px bg-border-1" aria-hidden />
+
+      <div className="flex-1" aria-hidden />
 
       {/* add project + settings */}
       <button
