@@ -31,6 +31,7 @@ const { buildInbox } = require('./lib/inbox');
 const { memoryRouter } = require('./lib/vault/memory-router');
 const { sessionBusRouter } = require('./lib/vault/session-bus-router');
 const { filesRouter } = require('./lib/vault/files-router');
+const sessionFiles = require('./lib/sessionFiles');
 const { registerArtifact } = require('./lib/artifacts');
 const { artifactsRouter } = require('./lib/artifacts/serve');
 
@@ -791,6 +792,25 @@ app.get('/api/inbox', (_req, res) => {
     conflicts,
     proposed,
   }));
+});
+
+// --- Session cwd file browser (read-only, path-traversal-safe) --------------
+
+app.get('/api/sessions/:id/files', (req, res) => {
+  const session = sessions.get(req.params.id);
+  if (!session) return res.status(404).json({ error: 'no such session' });
+  const entries = sessionFiles.listDir(session.cwd, req.query.path || '');
+  if (entries == null) return res.status(400).json({ error: 'bad path' });
+  res.json({ path: req.query.path || '', entries });
+});
+
+app.get('/api/sessions/:id/file', (req, res) => {
+  const session = sessions.get(req.params.id);
+  if (!session) return res.status(404).json({ error: 'no such session' });
+  if (!req.query.path) return res.status(400).json({ error: 'path required' });
+  const out = sessionFiles.readFileSafe(session.cwd, req.query.path);
+  if (out == null) return res.status(400).json({ error: 'bad path' });
+  res.json({ path: req.query.path, ...out });
 });
 
 // --- Local bus (127.0.0.1 only): hook ingestion ----------------------------
