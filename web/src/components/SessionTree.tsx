@@ -7,13 +7,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ProjectSummary, SessionStatus, SessionSummary } from '../types';
 
-const STATUS_RANK: Record<string, number> = { 'needs-you': 4, working: 3, active: 2, idle: 1, exited: 0 };
+const STATUS_RANK: Record<string, number> = { 'needs-you': 4, working: 3, active: 2, idle: 1, exited: 0, stopped: 0 };
 const STATUS_COLOR: Record<string, string> = {
   'needs-you': 'var(--warn)',
   working: 'var(--warn)',   // amber; pulsing via the dot class below
   active: 'var(--ok)',
   idle: 'var(--text-3)',
   exited: 'var(--err)',
+  stopped: '#5a6a8c',  // slate — on-disk, resumable, not running
 };
 
 function worstStatus(sessions: SessionSummary[]): SessionStatus {

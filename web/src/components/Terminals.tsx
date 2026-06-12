@@ -15,7 +15,7 @@ interface TerminalsProps {
 export default function Terminals({ sessions, activeId, onNewSession }: TerminalsProps) {
   return (
     <div className="relative h-full w-full bg-bg-terminal" data-testid="terminals">
-      {sessions.map((s) => (
+      {sessions.filter((s) => s.running !== false).map((s) => (
         <Terminal key={s.id} session={s} active={s.id === activeId} />
       ))}
       {sessions.length === 0 && (

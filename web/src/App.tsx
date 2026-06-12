@@ -131,16 +131,19 @@ export default function App() {
     let cancelled = false;
     (async () => {
       try {
-        const { ss, pp } = await refresh();
+        const { ss } = await refresh();
         if (cancelled) return;
         // Activate the first session and focus its project in the tree.
         // Always land on the project view when there's a session, even if the
         // project isn't in the registered list (e.g. a temp-repo session used
         // by e2e tests) — the `if (proj)` guard was skipping setView and leaving
         // the Home overlay covering the tabbed panel.
-        if (ss.length > 0) {
-          setActiveId(ss[0].id);
-          setView({ kind: 'project', path: ss[0].projectPath });
+        const firstRunning = ss.find((s) => s.running !== false);
+        if (firstRunning) {
+          setActiveId(firstRunning.id);
+          setView({ kind: 'project', path: firstRunning.projectPath });
+        } else if (ss.length > 0) {
+          setView({ kind: 'project', path: ss[0].projectPath }); // land on the project; do NOT auto-resume
         }
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : String(e));
@@ -216,11 +219,31 @@ export default function App() {
   }, [activeProject]);
 
   // --- actions -----------------------------------------------------------------
-  const activate = useCallback((id: string) => {
-    setActiveId(id);
+  const activate = useCallback(async (id: string) => {
     const s = sessions.find((x) => x.id === id);
+    if (s && s.running === false) {
+      if (!s.transcriptId) {
+        await dialog.alert('This session has no transcript to resume.', { title: 'Cannot resume' });
+        return;
+      }
+      try {
+        const live = await postJSON<SessionSummary>(`/api/sessions/${id}/resume`, {
+          transcriptId: s.transcriptId, path: s.cwd, project: s.project, feature: s.feature,
+        });
+        setSessions((prev) => {
+          const rest = prev.filter((x) => x.id !== id && x.id !== live.id);
+          return [...rest, live];
+        });
+        setActiveId(live.id);
+        setView({ kind: 'project', path: live.projectPath });
+      } catch (e) {
+        await dialog.alert(`Could not resume: ${e instanceof Error ? e.message : String(e)}`, { title: 'Error' });
+      }
+      return;
+    }
+    setActiveId(id);
     if (s) setView({ kind: 'project', path: s.projectPath });
-  }, [sessions]);
+  }, [sessions, dialog]);
 
   // --- Plan-5 navigation: this app has no URL router, so every "jump-to" routes
   // through setView/setActiveId/setSelectedOpId. The backend hrefs are advisory.
@@ -288,10 +311,22 @@ export default function App() {
   }, [activeProject, dialog]);
 
   const closeSession = useCallback(async (id: string) => {
+    const s = sessions.find((x) => x.id === id);
+    if (s && s.running === false) {
+      const ok = await dialog.confirm(
+        `Hide “${s.name || s.label}”? It stays on disk and can be restored later.`,
+        { title: 'Hide session', okLabel: 'Hide' },
+      );
+      if (!ok) return;
+      try { await postJSON(`/api/sessions/${id}/archive`, { project: s.project, feature: s.feature }); } catch { /* ignore */ }
+      setSessions((prev) => prev.filter((x) => x.id !== id));
+      setActiveId((cur) => (cur === id ? null : cur));
+      return;
+    }
     try { await rest(`/api/sessions/${id}`, { method: 'DELETE' }); } catch { /* ignore */ }
-    setSessions((prev) => prev.filter((s) => s.id !== id));
+    setSessions((prev) => prev.filter((x) => x.id !== id));
     setActiveId((cur) => (cur === id ? null : cur));
-  }, []);
+  }, [sessions, dialog]);
 
   const addProject = useCallback(async () => {
     const dir = await dialog.prompt('Project absolute path:', { title: 'Add project' });
