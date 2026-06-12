@@ -33,10 +33,13 @@ function tokenize(cmd: string) {
   return out;
 }
 
-// NOTE: __dirname here resolves to <repo>/server, not repo root. This differs from
-// server.js's __dirname (repo root). Latent until cutover; server.js stays authoritative.
-const FLEET_SETTINGS = path.join(__dirname, '.claude', 'settings.json');
-const FLEET_MCP = path.join(__dirname, '.mcp.json');
+// server.js used __dirname (= repo root) for repo-root paths. This module lives at
+// server/config.ts, so __dirname here is <repo>/server — anchor to repo root explicitly
+// (one level up) and EXPORT it so every module that needs a repo-root path (the static
+// public/ dir in index.ts, the ops plugin dir in ops/register.ts) reuses the same anchor.
+const REPO_ROOT = path.join(__dirname, '..');
+const FLEET_SETTINGS = path.join(REPO_ROOT, '.claude', 'settings.json');
+const FLEET_MCP = path.join(REPO_ROOT, '.mcp.json');
 function withFleetConfig(file: string, args: string[]) {
   if (path.basename(file) !== 'claude') return args;
   const extra: string[] = [];
@@ -45,4 +48,4 @@ function withFleetConfig(file: string, args: string[]) {
   return [...args, ...extra];
 }
 
-export { DEFAULT_CMD, PORT, BUFFER_LIMIT, RESUME_BASE, tokenize, withFleetConfig, optionalRequire };
+export { REPO_ROOT, DEFAULT_CMD, PORT, BUFFER_LIMIT, RESUME_BASE, tokenize, withFleetConfig, optionalRequire };
