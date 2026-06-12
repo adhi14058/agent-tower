@@ -18,7 +18,7 @@ async function post(path: string, body?: unknown): Promise<unknown> {
   return res.status === 204 ? null : res.json();
 }
 
-type MenuAction = 'rename' | 'duplicate' | 'restart' | 'add-dir' | 'reveal' | 'close';
+type MenuAction = 'rename' | 'duplicate' | 'restart' | 'add-dir' | 'reveal' | 'move' | 'close';
 
 interface SessionMenuBarProps {
   session: SessionSummary | null;
@@ -86,6 +86,18 @@ export default function SessionMenuBar({ session, onRenamed, onClose, onChanged 
       } else if (kind === 'reveal') {
         // Vault reveal is a Plan-2/host concern; surface the derived path.
         await dialog.alert(`vault scope:\nprojects/${session.project}/features/${session.feature}/sessions/${session.id}`, { title: 'Reveal vault' });
+        return;
+      } else if (kind === 'move') {
+        const res = await fetch(`/api/features?project=${encodeURIComponent(session.project)}`);
+        const features: string[] = res.ok ? await res.json() : ['Unfiled'];
+        const choice = await dialog.pick({
+          title: 'Move to feature',
+          options: features.map((f) => ({ value: f, label: f })),
+          allowCreate: true,
+        });
+        if (!choice) return;
+        await post(`/api/sessions/${session.id}/move`, { feature: choice });
+        onChanged && onChanged();
         return;
       } else if (kind === 'close') {
         await fetch(`/api/sessions/${session.id}`, { method: 'DELETE' });
@@ -175,6 +187,7 @@ export default function SessionMenuBar({ session, onRenamed, onClose, onChanged 
               ['restart', 'Restart'],
               ['add-dir', 'Add dir…'],
               ['reveal', 'Reveal vault'],
+              ['move', 'Move to feature…'],
               ['close', 'Close'],
             ] as [MenuAction, string][]).map(([k, label]) => (
               <button
