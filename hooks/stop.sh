@@ -8,4 +8,4 @@ set -euo pipefail
 cat >/dev/null  # drain stdin
 curl -s -XPOST "$FLEET_NOTIFY_URL/api/sessions/$FLEET_SESSION/status" \
   -H 'content-type: application/json' \
-  -d '{"status":"idle","source":"stop"}' >/dev/null 2>&1 || true
+  -d '{"status":"active","source":"stop"}' >/dev/null 2>&1 || true

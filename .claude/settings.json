@@ -32,6 +32,14 @@
           { "type": "command", "command": "/home/adhi/Projects/Personal/claude-over-web/hooks/post-tool-use-artifact.sh", "timeout": 15 }
         ]
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "matcher": "",
+        "hooks": [
+          { "type": "command", "command": "/home/adhi/Projects/Personal/claude-over-web/hooks/user-prompt-submit.sh", "timeout": 15 }
+        ]
+      }
     ]
   }
 }
