@@ -4,21 +4,31 @@ import path from 'path';
 import type { Deps } from '../types';
 import { scopeOfSession } from '../registry';
 import { RESUME_BASE, REPO_ROOT, optionalRequire } from '../config';
+import { listPersisted } from '../persisted';
 
 // lib (CommonJS, allowJs → any)
-const { writeMeta } = require('../../lib/vault/meta');
+const { writeMeta, readMeta } = require('../../lib/vault/meta');
 const { scopePath, sanitizeSeg } = require('../../lib/vault/paths');
-const { reindexScope } = require('../../lib/vault/manifest');
+const { reindexScope, getManifest } = require('../../lib/vault/manifest');
 const { trackProject } = require('../../lib/projects');
 const { nameFromTranscript } = require('../../lib/vault/naming');
 
 export function makeSessionsRouter(deps: Deps): express.Router {
   const r = express.Router();
 
-  // GET /api/sessions
+  // GET /api/sessions — live sessions merged with persisted (stopped) ones from disk.
+  // Reserved (ops/internal) sessions are hidden; persisted rows are deduped against live
+  // ones by BOTH registry id and transcriptId so a resumable session never double-lists.
   r.get('/api/sessions', (_req: express.Request, res: express.Response) => {
-    // Hide reserved (ops/internal) sessions from the normal listing.
-    res.json([...deps.sessions.values()].filter((s) => !s.reserved).map(deps.summarize));
+    const live = [...deps.sessions.values()].filter((s: any) => !s.reserved).map(deps.summarize);
+    const liveIds = new Set(live.map((s: any) => s.id));
+    const liveTranscripts = new Set(live.map((s: any) => s.transcriptId).filter(Boolean));
+    // Drop a persisted row when it shares the SAME registry id as a live session (a live
+    // session's meta.json is on disk; a no-transcript session can't be deduped by transcript),
+    // OR when its transcript is already live under a different id (resume re-keys the id).
+    const persisted = listPersisted().filter((p) =>
+      !liveIds.has(p.id) && (!p.transcriptId || !liveTranscripts.has(p.transcriptId)));
+    res.json([...live, ...persisted]);
   });
 
   // POST /api/sessions
@@ -144,26 +154,40 @@ export function makeSessionsRouter(deps: Deps): express.Router {
 
   // POST /api/sessions/:id/resume
   r.post('/api/sessions/:id/resume', (req: express.Request, res: express.Response) => {
-    const { transcriptId } = (req.body || {}) as any;
+    const { transcriptId, path: cwd, project, feature } = (req.body || {}) as any;
     if (!transcriptId) return res.status(400).json({ error: 'transcriptId is required' });
-    // Focus an existing live session mapped to this transcript, if any (§9).
     const liveId = deps.transcripts.get(transcriptId);
     if (liveId && deps.sessions.has(liveId)) {
       return res.json({ ...deps.summarize(deps.sessions.get(liveId)!), resumed: 'focus' });
     }
-    // Otherwise spawn a new session that resumes the transcript.
     const base = deps.sessions.get(req.params.id);
+    const scope = base
+      ? { path: base.cwd, project: base.project, feature: base.feature }
+      : { path: cwd || process.cwd(), project, feature };
     try {
-      const fresh = deps.spawnSession({
-        path: base ? base.cwd : process.cwd(),
-        project: base ? base.project : undefined,
-        feature: base ? base.feature : undefined,
-        cmd: `${RESUME_BASE} ${transcriptId}`,
-      });
+      const fresh = deps.spawnSession({ ...scope, cmd: `${RESUME_BASE} ${transcriptId}` });
+      deps.broadcastAll({ type: 'tree', sessionId: fresh.id });
       res.status(201).json({ ...deps.summarize(fresh), resumed: 'spawn' });
-    } catch (e) {
-      res.status(500).json({ error: `resume failed: ${(e as any).message}` });
+    } catch (e: any) {
+      res.status(500).json({ error: `resume failed: ${e.message}` });
     }
+  });
+
+  // POST /api/sessions/:id/archive — soft-archive a persisted session (never deletes,
+  // invariant 9): flag archived:true in meta, reindex, tell clients the tree changed.
+  r.post('/api/sessions/:id/archive', (req: express.Request, res: express.Response) => {
+    const id = req.params.id;
+    const rec = (getManifest() as any).sessions?.[id];
+    const project = rec?.project ?? (req.body || {}).project;
+    const feature = rec?.feature ?? (req.body || {}).feature;
+    if (!project || !feature) return res.status(404).json({ error: 'session not found on disk' });
+    const scope = { project, feature, session: id };
+    const meta = readMeta(scope);
+    if (!meta) return res.status(404).json({ error: 'meta not found' });
+    writeMeta(scope, { ...meta, archived: true }); // atomic temp+rename; never deletes (invariant 9)
+    reindexScope(scopePath(scope));
+    deps.broadcastAll({ type: 'tree', sessionId: id });
+    res.json({ ok: true });
   });
 
   // POST /api/sessions/:id/status  (local bus — hook ingestion)

@@ -4,12 +4,13 @@ import fs from 'fs';
 import * as pty from 'node-pty';
 
 import { DEFAULT_CMD, PORT, BUFFER_LIMIT, tokenize, withFleetConfig } from './config';
-import { broadcast } from './broadcast';
+import { broadcast, broadcastAll } from './broadcast';
 import type { Session, SpawnInput, SessionStatus } from './types';
 
 // lib (CommonJS, allowJs → typed `any` across this boundary).
 const { scopePath, sanitizeSeg } = require('../lib/vault/paths');
 const { writeMeta, defaultMeta } = require('../lib/vault/meta');
+const { reindexScope } = require('../lib/vault/manifest');
 const { isInternalPath } = require('../lib/ops/internalProject');
 const { trackProject } = require('../lib/projects');
 
@@ -169,12 +170,24 @@ function spawnSession(project: SpawnInput): Session {
     // On restart we mark the old session replaced so its exit doesn't delete the
     // freshly-respawned session (same id) or emit a spurious 'exit' to clients.
     if (session._replaced) return;
+    // Distinguish a natural PTY exit (still in the registry here) from an explicit
+    // DELETE (the route already ran sessions.delete() before pty.kill(), so we're
+    // already gone). Only a natural exit should resurface as a 'stopped' row; a
+    // DELETE must stay gone.
+    const naturalExit = sessions.get(id) === session;
     broadcast(session, { type: 'exit', sessionId: id });
-    if (sessions.get(id) === session) {
+    if (naturalExit) {
       if (session.transcriptId) transcripts.delete(session.transcriptId);
       sessions.delete(id);
     }
     try { session._settingsWatcher && session._settingsWatcher.close(); } catch { /* ignore */ }
+    // On a natural exit the PTY is gone but meta.json remains on disk — reindex so it
+    // surfaces as a 'stopped' (resumable) row, and tell clients the tree changed. Skip
+    // this on DELETE so a deliberately-removed session doesn't reappear.
+    if (naturalExit) {
+      try { reindexScope(scopePath({ project: session.project, feature: session.feature, session: id })); } catch { /* ignore */ }
+      broadcastAll({ type: 'tree', sessionId: id });
+    }
   });
 
   return session;
