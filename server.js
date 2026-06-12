@@ -548,7 +548,14 @@ app.post('/api/features', (req, res) => {
 app.post('/api/artifacts', (req, res) => {
   const body = req.body || {};
   const result = registerArtifact(body);
-  if (!result.ok) return res.status(result.code || 400).json({ error: result.error });
+  if (!result.ok) {
+    // Diagnostic: a rejected artifact notify is otherwise invisible (the html-over-md
+    // skill's `curl -f` just reports a non-2xx). Log the code, reason, and the exact
+    // body so a failing notify is debuggable. 127.0.0.1-only; the body carries no
+    // secrets (project/feature/session/slug/title only).
+    console.warn(`[artifacts] reject ${result.code || 400}: ${result.error} :: ${JSON.stringify(body)}`);
+    return res.status(result.code || 400).json({ error: result.error });
+  }
 
   const { project, feature, session, slug, title, entry } = result.record;
   const msg = { type: 'artifact', sessionId: session, project, feature, slug, title, entry };
