@@ -75,3 +75,14 @@ test('PUT requires a string content; missing -> 400', async () => {
     expect(p.status).toBe(400);
   } finally { await srv.stop(); }
 });
+
+test('raw mode returns bytes with a content-type from the extension', async () => {
+  const srv = await startServer();
+  try {
+    await fetch(`${srv.baseURL}/api/vault/x/page.html`, { method: 'PUT',
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ content: '<h1>hi</h1>' }) });
+    const res = await fetch(`${srv.baseURL}/api/vault/x/page.html?raw=1`);
+    expect(res.headers.get('content-type')).toContain('text/html');
+    expect(await res.text()).toContain('<h1>hi</h1>');
+  } finally { await srv.stop(); }
+});
