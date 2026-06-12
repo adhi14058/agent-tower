@@ -3,7 +3,7 @@
 // the WS protocol in server.js.
 
 // --- REST: a session as returned by summarize() (server.js) ------------------
-export type SessionStatus = 'active' | 'idle' | 'needs-you' | 'exited';
+export type SessionStatus = 'working' | 'active' | 'idle' | 'needs-you' | 'exited';
 export type NameSource = 'default' | 'auto' | 'manual';
 
 export interface SessionSummary {

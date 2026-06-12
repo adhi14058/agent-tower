@@ -1,5 +1,5 @@
 // The Feature ▸ Session tree for the selected project. Status dots roll UP: a
-// feature shows its worst child status (needs-you > active > idle > exited).
+// feature shows its worst child status (needs-you > working > active > idle > exited).
 // Supports + feature / + session, an always-present "Unfiled" feature, a by-tag
 // grouping toggle, and drag-to-reorder of sessions with a keyboard/ARIA-equivalent
 // (focus a session, Space to pick up, ↑/↓ to move, Space to drop). Reorder
@@ -7,9 +7,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ProjectSummary, SessionStatus, SessionSummary } from '../types';
 
-const STATUS_RANK: Record<string, number> = { 'needs-you': 3, active: 2, idle: 1, exited: 0 };
+const STATUS_RANK: Record<string, number> = { 'needs-you': 4, working: 3, active: 2, idle: 1, exited: 0 };
 const STATUS_COLOR: Record<string, string> = {
   'needs-you': 'var(--warn)',
+  working: 'var(--warn)',   // amber; pulsing via the dot class below
   active: 'var(--ok)',
   idle: 'var(--text-3)',
   exited: 'var(--err)',
@@ -31,7 +32,7 @@ function StatusDot({ status, testid }: { status: string; testid: string }) {
       data-testid={testid}
       data-status={status}
       title={status}
-      className="inline-block w-2 h-2 rounded-full shrink-0"
+      className={'inline-block w-2 h-2 rounded-full shrink-0' + (status === 'working' ? ' animate-pulse' : '')}
       style={{ background: STATUS_COLOR[status] || 'var(--text-3)' }}
     />
   );
