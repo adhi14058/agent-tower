@@ -64,12 +64,42 @@ export default function Terminal({ session, active }: TerminalProps) {
     try { fit.fit(); } catch { /* host not laid out yet */ }
 
     // Shift+Enter -> literal newline. Tagged per session. (app.js:75-82 verbatim.)
+    // Ctrl/Cmd+Shift+C -> copy selection; Ctrl/Cmd+C with selection -> copy+clear;
+    // Ctrl/Cmd+C without selection -> pass through (SIGINT \x03).
+    // Ctrl/Cmd+Shift+V -> paste from clipboard.
     term.attachCustomKeyEventHandler((ev: KeyboardEvent) => {
-      if (ev.type === 'keydown' && ev.key === 'Enter' && ev.shiftKey) {
+      if (ev.type !== 'keydown') return true;
+
+      // Shift+Enter: literal newline for Claude (ESC+CR).
+      if (ev.key === 'Enter' && ev.shiftKey) {
         ev.preventDefault();
         send({ type: 'input', sessionId, data: '\x1b\r' });
         return false;
       }
+
+      const mod = ev.ctrlKey || ev.metaKey;
+      const key = ev.key.toLowerCase();
+
+      // Ctrl/Cmd+Shift+C or Ctrl/Cmd+C with selection -> copy.
+      if (mod && key === 'c' && (ev.shiftKey || term.getSelection())) {
+        const sel = term.getSelection();
+        if (sel) {
+          navigator.clipboard?.writeText(sel).catch(() => {});
+          if (!ev.shiftKey) term.clearSelection(); // Ctrl+C with sel: clear after copy
+        }
+        ev.preventDefault();
+        return false;
+      }
+
+      // Ctrl/Cmd+Shift+V -> paste from clipboard.
+      if (mod && ev.shiftKey && key === 'v') {
+        navigator.clipboard?.readText().then((text) => {
+          if (text) send({ type: 'input', sessionId, data: text });
+        }).catch(() => {});
+        ev.preventDefault();
+        return false;
+      }
+
       return true;
     });
     term.onData((data: string) => send({ type: 'input', sessionId, data }));
@@ -91,9 +121,20 @@ export default function Terminal({ session, active }: TerminalProps) {
     };
     window.addEventListener('resize', onWinResize);
 
+    // Right-click on the terminal -> paste from clipboard (no OS context menu).
+    const host = hostRef.current!;
+    const onContextMenu = (ev: MouseEvent) => {
+      ev.preventDefault();
+      navigator.clipboard?.readText().then((text) => {
+        if (text) send({ type: 'input', sessionId, data: text });
+      }).catch(() => {});
+    };
+    host.addEventListener('contextmenu', onContextMenu);
+
     return () => {
       off();
       window.removeEventListener('resize', onWinResize);
+      host.removeEventListener('contextmenu', onContextMenu);
       term.dispose();
       termRef.current = null;
       fitRef.current = null;
