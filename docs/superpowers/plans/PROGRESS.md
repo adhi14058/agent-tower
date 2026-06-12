@@ -1,0 +1,44 @@
+# Build progress — Agent Control Tower flat-vault redesign
+
+> Durable thread-of-record for the autonomous build. If resumed, read this top-to-bottom,
+> then `git log --oneline -15`, then the relevant plan file, and continue from **Next**.
+
+**Spec (source of truth):** `docs/superpowers/specs/2026-06-12-flat-vault-multiproject-memory-gallery-design.md` (Draft v4)
+**Branch:** `feat/agent-control-tower`
+**Build order (spec §19):** P1 → P2 → P3 → P4 (each shippable + e2e-green before the next)
+
+## Current status
+
+- **Phase:** 0 — PLANS (4 plans drafted + reviewed; committing next)
+- **Done:** Oriented; mapped code; advisor pre-flight; drafted 4 plans + PROGRESS; review round 1 (5 agents) → revised; review round 2 (2 agents) → all 11 R1 + 7 cross-plan classes resolved, 3 new mediums + 2 lows fixed; advisor final cross-phase pass → folded in the **phase green-gate / suite-transition strategy** (the gap all 5 reviewers missed).
+- **Next:** Commit the 4 plans + PROGRESS. Then implement **Phase 1** (flat vault + migrator + rehydration) per plan 1.
+- **Per-phase GATE (hardened):** `npm run typecheck && npm run build && npm test` ALL GREEN. `typecheck` (`tsc --noEmit` over `server/**/*.ts`) is mandatory — `tsx`/Vite don't typecheck the server, so a wrong `{scope,key}` arg compiles clean; typecheck catches the call-site-conversion class.
+- **Test status:** baseline 41 specs green (not re-run yet this session). Suite-transition rule below.
+- **Last commit:** c79f449 (spec v4) — no new commits yet this session.
+
+## Phase green-gate & suite transition (Plan-1 §0.9 — critical)
+
+- Model-agnostic specs (ws/terminal/hooks) stay green throughout.
+- Backend specs asserting the OLD vault shape are **rewritten** by the plan that changes them (P1/P2).
+- Frontend browser specs asserting the OLD project-first UI are **`test.skip`-ped during P1–P2** with reason `'feature-first rewrite — restored in Plan 3'` (a recorded skip = green). **Plan 3 must un-skip/rewrite every one** (its green gate forbids leftover skips). The exact skipped-file list goes in the P1 commit body + here.
+- Migrator: **dry-run against a COPY of the real `~/.fleet/vault` before the first real boot** (it deletes nested `projects/` at finalize; `vault.v1/` snapshot retained).
+
+## Plan files (spec §19)
+
+1. `2026-06-13-1-flat-vault-migrator-rehydration.md` — flat layout, scope-as-data meta (session+feature), `web.json` + `rebuildWebIndex()`, project registry, one-time migrator (§9), boot rehydration of the registry from `web.json` (§20). **Owns the shared contracts.**
+2. `2026-06-13-2-running-log-memory-injection.md` — per-turn capture instruction, `POST /api/memory` delta-enqueue, `pending` + new `UserPromptSubmit` injection + per-session cursor, 3-layer SessionStart, `fleet-consolidate` retention. Depends on 1.
+3. `2026-06-13-3-feature-first-frontend-slate.md` — feature-first rail + global views, project-grouped tree, feature board, Projects page, menu bar, right panel (Artifacts pills + type-aware viewer; Memory 3-layer + running-log + pending indicator), ⌘K, dormant restored sessions + reassign/adopt flows (§20), Slate theme. Depends on 1; surfaces 2.
+4. `2026-06-13-4-artifacts-gallery-thumbnails.md` — multi-type artifact registration/indexing (§8), Playwright type-aware `thumb.png` (+ degrade backstop), flat per-layer roll-ups, global Artifact Gallery view. Depends on 1 + 3.
+
+## Key decisions (with reasons)
+
+- **Plan format = e2e-only, not TDD.** CLAUDE.md + the build prompt override the writing-plans skill's TDD default. Each plan = impl tasks (with code at decision points) + **Produced Interfaces** + **E2E Test List** (Playwright/ws against `test/helpers/server.js`+`ws.js`, `cat` CMD, recorded fixtures).
+- **Server is already `server/*.ts` modularized** (not a single `server.js` as CLAUDE.md's prose implies). Plans target `server/registry.ts`, `server/persisted.ts`, `server/routes/*`, `server/ops/register.ts`, etc.
+- **Contracts defined once in Plan 1, referenced by 2–4** (web.json schema, fid/pseg derivation, both meta shapes, flat paths, scope keys) — interface-consistency defense.
+- **Resolved spec seams** (recorded in plans, not escalated): keep `name_source` in session meta (§5 omits it but §6 mandates the lifecycle); MCP `remember` write-enum drops `session` → `['feature','project']` while the display/recall set stays `preferences→project→feature`; remove the 200-byte transcript drop at `server/persisted.ts:16` → dormant row; deterministic fid/pseg so migrator + live spawn agree; §17 backstops are requirements (UserPromptSubmit→SessionStart fold; thumbnail degrade).
+
+## Log (newest first)
+
+- 2026-06-13 — Phase 0: review round 2 (2 agents) confirmed all R1 + cross-plan resolved; fixed 3 new mediums (reindexScope call-site enumeration + struck false build-proof; note `session` provenance field; `/log` endpoint test) + 2 lows. Advisor final pass added the phase green-gate/suite-transition strategy (typecheck gate, skip-with-reason in P1–P2 + un-skip in P3, migrator real-vault dry-run). Plans converged; committing.
+- 2026-06-13 — Phase 0: drafted all 4 plans + PROGRESS. Review round 1 (5 subagents: 4 per-plan + 1 cross-plan) → P1: 2H/9M, P2: 1H/3M, P3: 1H/4M, P4: 2H/2M, cross: 0H/4M. Revised to address all H/M.
+- 2026-06-13 — Phase 0 started. Mapped code; advisor pre-flight done.
