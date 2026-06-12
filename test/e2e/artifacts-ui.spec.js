@@ -1,0 +1,144 @@
+// Plan 3 Artifacts UI (Task 5). Drives the REAL React build in chromium against the
+// REAL server.js (cat PTYs). Fixture-based: a fixture artifact is dropped on disk +
+// POSTed (never the live skill). Asserts: the file switcher lists the artifact, the
+// 2px-bordered light iframe loads its content, switching artifacts swaps the iframe,
+// a second POSTed artifact AUTO-OPENS via the {type:'artifact'} WS frame (with the
+// transient "auto-opened" indicator), and a broadcast for a DIFFERENT session is
+// ignored.
+//
+// CONVENTION: build once in beforeAll; the real artifact skill is never invoked.
+const { test, expect } = require('@playwright/test');
+const { execFileSync } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const { startServer, REPO_ROOT } = require('../helpers/server');
+
+const CWD = process.cwd();
+const ACCENT = 'rgb(74, 222, 128)'; // --accent = #4ade80
+
+test.beforeAll(() => {
+  execFileSync('npm', ['run', 'build'], { cwd: REPO_ROOT, stdio: 'ignore' });
+});
+
+async function post(baseURL, p, body) {
+  const res = await fetch(`${baseURL}${p}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body || {}),
+  });
+  return { status: res.status, json: await res.json().catch(() => null) };
+}
+async function newSession(baseURL, extra) {
+  const r = await post(baseURL, '/api/sessions', { path: CWD, cmd: 'cat', ...(extra || {}) });
+  expect(r.status).toBe(201);
+  return r.json;
+}
+const artifactsDir = (srv, s) =>
+  path.join(srv.vaultDir, 'projects', s.project, 'features', s.feature || 'Unfiled', 'sessions', s.id, 'artifacts');
+
+function seedArtifact(srv, s, slug, html) {
+  const dir = path.join(artifactsDir(srv, s), slug);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'index.html'), html);
+}
+
+// Open the app, wait for the seeded session to be the active one, click Artifacts.
+async function openArtifactsTab(page, srv, s) {
+  await page.goto(srv.baseURL);
+  await page.waitForSelector('[data-testid="app-shell"]');
+  // The session's project is in /api/projects (the real .claude scan includes CWD),
+  // so boot activates it and shows the tree. Activate explicitly to be deterministic.
+  await page.waitForSelector(`[data-testid="tree-session-${s.id}"]`, { timeout: 8000 });
+  await page.locator(`[data-testid="tree-session-${s.id}"]`).click();
+  await page.locator('[data-testid="tab-artifacts"]').click();
+  await page.waitForSelector('[data-testid="artifacts-tab"]', { timeout: 8000 });
+}
+
+test('artifacts tab: switcher lists, iframe loads (2px border), switching swaps the iframe', async ({ page }) => {
+  const srv = await startServer();
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    seedArtifact(srv, s, 'demo', '<h1>fixture-one</h1>');
+    seedArtifact(srv, s, 'beta', '<h1>fixture-two</h1>');
+    await post(srv.baseURL, '/api/artifacts', { project: s.project, feature: s.feature, session: s.id, slug: 'demo', title: 'Demo One' });
+    await post(srv.baseURL, '/api/artifacts', { project: s.project, feature: s.feature, session: s.id, slug: 'beta', title: 'Beta Two' });
+
+    await openArtifactsTab(page, srv, s);
+
+    // The switcher lists both artifacts by title.
+    await expect(page.locator('[data-testid="artifacts-switcher"]')).toContainText('Demo One', { timeout: 8000 });
+    await expect(page.locator('[data-testid="artifacts-switcher"]')).toContainText('Beta Two');
+
+    // The iframe is present and framed with a 2px solid border (Appendix A).
+    const iframe = page.locator('[data-testid="artifact-iframe"]');
+    await expect(iframe).toBeVisible({ timeout: 8000 });
+    await expect(iframe).toHaveCSS('border-top-width', '2px');
+    await expect(iframe).toHaveCSS('border-top-style', 'solid');
+
+    // Select 'demo' explicitly → its body (served text/html) renders in the iframe.
+    await page.locator('[data-testid="artifact-item-demo"]').click();
+    await expect(page.locator('[data-testid="artifact-item-demo"]')).toHaveAttribute('data-selected', 'true');
+    const frame1 = page.frameLocator('[data-testid="artifact-iframe"]');
+    await expect(frame1.locator('h1')).toContainText('fixture-one', { timeout: 8000 });
+
+    // Switch to 'beta' → the iframe swaps to its body.
+    await page.locator('[data-testid="artifact-item-beta"]').click();
+    await expect(page.locator('[data-testid="artifact-item-beta"]')).toHaveAttribute('data-selected', 'true');
+    const frame2 = page.frameLocator('[data-testid="artifact-iframe"]');
+    await expect(frame2.locator('h1')).toContainText('fixture-two', { timeout: 8000 });
+  } finally { await srv.stop(); }
+});
+
+test('artifacts tab: a second POSTed artifact auto-opens via the {type:artifact} WS frame', async ({ page }) => {
+  const srv = await startServer();
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    seedArtifact(srv, s, 'demo', '<h1>fixture-one</h1>');
+    await post(srv.baseURL, '/api/artifacts', { project: s.project, feature: s.feature, session: s.id, slug: 'demo', title: 'Demo One' });
+
+    await openArtifactsTab(page, srv, s);
+    await expect(page.locator('[data-testid="artifact-iframe"]')).toBeVisible({ timeout: 8000 });
+
+    // With the tab open, POST a NEW artifact for this session → it auto-opens.
+    seedArtifact(srv, s, 'live', '<h1>fixture-live</h1>');
+    await post(srv.baseURL, '/api/artifacts', { project: s.project, feature: s.feature, session: s.id, slug: 'live', title: 'Live Three' });
+
+    // (a) the switcher gains the new artifact.
+    await expect(page.locator('[data-testid="artifact-item-live"]')).toBeVisible({ timeout: 8000 });
+    // (b) the iframe auto-switches to the new artifact.
+    await expect(page.locator('[data-testid="artifact-item-live"]')).toHaveAttribute('data-selected', 'true', { timeout: 8000 });
+    const frame = page.frameLocator('[data-testid="artifact-iframe"]');
+    await expect(frame.locator('h1')).toContainText('fixture-live', { timeout: 8000 });
+    // (c) the "auto-opened" indicator appears (then fades — we assert it appeared).
+    const badge = page.locator('[data-testid="artifacts-autoopened"]');
+    await expect(badge).toBeVisible({ timeout: 8000 });
+    await expect(badge).toHaveCSS('color', ACCENT);
+    // It fades after ~3s (opacity → 0) without crashing.
+    await expect.poll(async () => badge.evaluate((el) => Number(getComputedStyle(el).opacity)).catch(() => 0),
+      { timeout: 6000 }).toBeLessThan(0.2);
+  } finally { await srv.stop(); }
+});
+
+test('artifacts tab: a broadcast for a DIFFERENT session does not change this tab', async ({ page }) => {
+  const srv = await startServer();
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    const other = await newSession(srv.baseURL, { feature: 'Auth' });
+    seedArtifact(srv, s, 'demo', '<h1>fixture-one</h1>');
+    await post(srv.baseURL, '/api/artifacts', { project: s.project, feature: s.feature, session: s.id, slug: 'demo', title: 'Demo One' });
+
+    await openArtifactsTab(page, srv, s);
+    const frame = page.frameLocator('[data-testid="artifact-iframe"]');
+    await expect(frame.locator('h1')).toContainText('fixture-one', { timeout: 8000 });
+
+    // POST an artifact for the OTHER session → this tab's iframe must NOT change.
+    seedArtifact(srv, other, 'elsewhere', '<h1>fixture-elsewhere</h1>');
+    await post(srv.baseURL, '/api/artifacts', { project: other.project, feature: other.feature, session: other.id, slug: 'elsewhere', title: 'Elsewhere' });
+
+    // Give the broadcast time to (not) act, then assert the iframe is still demo.
+    await page.waitForTimeout(500);
+    await expect(page.locator('[data-testid="artifact-item-demo"]')).toHaveAttribute('data-selected', 'true');
+    await expect(page.locator('[data-testid="artifact-item-elsewhere"]')).toHaveCount(0);
+    await expect(frame.locator('h1')).toContainText('fixture-one');
+    await expect(page.locator('[data-testid="artifacts-autoopened"]')).toHaveCount(0);
+  } finally { await srv.stop(); }
+});

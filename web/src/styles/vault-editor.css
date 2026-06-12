@@ -1,0 +1,124 @@
+/* Phosphor re-skin of the Toast UI Editor chrome (Appendix A tokens).
+   Toast UI ships a dark theme tuned to its own slate/blue palette; these rules
+   repaint its toolbar, mode tabs, borders, surface, and scrollbars onto the
+   Phosphor tokens so the editor reads as part of the dark mono surface — never a
+   default-blue widget. Mono everywhere; near-square radii; accent on hover. */
+
+.toastui-editor-defaultUI {
+  border-color: var(--border-1) !important;
+  background: var(--bg-1) !important;
+  font-family: var(--font-mono) !important;
+}
+
+/* toolbar ("Google-Docs-style" formatting row) */
+.toastui-editor-defaultUI .toastui-editor-toolbar {
+  background: var(--bg-1) !important;
+  border-bottom: 1px solid var(--border-1) !important;
+}
+.toastui-editor-defaultUI .toastui-editor-toolbar-icons {
+  border-color: var(--border-1) !important;
+  background: transparent !important;
+}
+.toastui-editor-defaultUI .toastui-editor-toolbar-icons:not(:disabled):hover {
+  border-color: var(--accent) !important;
+  background: var(--bg-2) !important;
+}
+.toastui-editor-defaultUI .toastui-editor-toolbar-divider {
+  background-color: var(--border-2) !important;
+}
+.toastui-editor-defaultUI .toastui-editor-toolbar-group {
+  border-color: var(--border-1) !important;
+}
+
+/* the editing/markdown surfaces */
+.toastui-editor-defaultUI .toastui-editor-md-container,
+.toastui-editor-defaultUI .toastui-editor-ww-container,
+.toastui-editor-main .toastui-editor-md-splitter {
+  background: var(--bg-0) !important;
+}
+.toastui-editor-contents {
+  font-family: var(--font-mono) !important;
+  color: var(--text-1) !important;
+}
+.toastui-editor-md-preview,
+.toastui-editor-ww-container .toastui-editor-contents {
+  background: var(--bg-0) !important;
+  color: var(--text-1) !important;
+}
+.toastui-editor .CodeMirror,
+.toastui-editor-md-mode .toastui-editor {
+  background: var(--bg-0) !important;
+  color: var(--text-1) !important;
+}
+
+/* mode-switch tabs (we hide the built-in switch, but theme it for safety) */
+.toastui-editor-mode-switch {
+  background: var(--bg-1) !important;
+  border-top: 1px solid var(--border-1) !important;
+}
+.toastui-editor-mode-switch .tab-item {
+  background: var(--bg-1) !important;
+  border-color: var(--border-1) !important;
+  color: var(--text-2) !important;
+  font-family: var(--font-mono) !important;
+}
+.toastui-editor-mode-switch .tab-item.active {
+  color: var(--accent) !important;
+  border-bottom-color: var(--bg-1) !important;
+}
+
+/* popups / dropdowns (heading style, link, table) */
+.toastui-editor-popup,
+.toastui-editor-dropdown-toolbar,
+.toastui-editor-context-menu {
+  background: var(--bg-2) !important;
+  border: 1px solid var(--border-2) !important;
+  color: var(--text-1) !important;
+  font-family: var(--font-mono) !important;
+}
+.toastui-editor-popup-body input[type='text'] {
+  background: var(--bg-0) !important;
+  border: 1px solid var(--border-2) !important;
+  color: var(--text-1) !important;
+}
+.toastui-editor-ok-button,
+.toastui-editor-close-button {
+  background: var(--bg-1) !important;
+  border: 1px solid var(--border-2) !important;
+  color: var(--text-1) !important;
+  border-radius: var(--radius-sm) !important;
+}
+.toastui-editor-ok-button:hover {
+  border-color: var(--accent) !important;
+  color: var(--accent) !important;
+}
+
+/* our own clean preview render (#preview mode) */
+.vault-preview {
+  font-family: var(--font-mono);
+  line-height: 1.7;
+}
+.vault-preview h3 {
+  color: var(--text-1);
+  font-size: 14px;
+  margin: 14px 0 6px;
+  font-weight: 600;
+}
+.vault-preview p {
+  color: var(--text-1);
+  font-size: 13px;
+  margin: 8px 0;
+}
+.vault-preview-link {
+  color: var(--accent);
+  background: transparent;
+  border: none;
+  border-bottom: 1px dashed var(--accent);
+  font-family: var(--font-mono);
+  font-size: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+.vault-preview-link:hover {
+  border-bottom-style: solid;
+}

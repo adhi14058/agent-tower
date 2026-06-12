@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "fleet": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["/home/adhi/Projects/Personal/claude-over-web/mcp/fleet-mcp.js"]
+    }
+  }
+}

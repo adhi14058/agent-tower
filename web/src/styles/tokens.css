@@ -1,0 +1,33 @@
+/* Phosphor design tokens — spec Appendix A, verbatim.
+   JetBrains Mono is loaded via the Google Fonts CSS API (a CDN fallback per the
+   plan); the UI and terminal both fall back to ui-monospace so the headless
+   tests pass regardless of network. */
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+:root {
+  --bg-0: #0a0e0c;
+  --bg-1: #0e1411;
+  --bg-2: #15201a;
+  --bg-terminal: #0a0e0c;
+
+  --text-1: #cfe3d6;
+  --text-2: #8aa896;
+  --text-3: #5c7567;
+
+  --border-1: #16241d;
+  --border-2: #284334;
+
+  --accent: #4ade80;
+  --accent-text: #04130a;
+
+  --ok: #4ade80;
+  --warn: #d9b45b;
+  --err: #e07070;
+
+  --font-ui: "JetBrains Mono", ui-monospace, monospace;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --gap: 8px;
+}

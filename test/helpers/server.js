@@ -1,0 +1,80 @@
+// Boot the REAL server.js on an ephemeral port in a child process, with a
+// deterministic CMD backstop (cat). Each test owns its own server so it can pick
+// the command + env (e.g. TERM_PROGRAM) independently. The deterministic command
+// is normally passed per-session via the POST body `cmd`; CMD here is the default.
+//
+// CONVENTION (whole suite): graphify / the real html-over-md artifact skill / LLM
+// ops are exercised downstream with RECORDED FIXTURES, never the live thing.
+const { spawn } = require('child_process');
+const net = require('net');
+const path = require('path');
+const os = require('os');
+const fs = require('fs');
+
+const REPO_ROOT = path.join(__dirname, '..', '..');
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+// Start server.js. opts: { cmd = 'cat', env = {}, vaultDir? }.
+// Each boot gets a hermetic temp FLEET_VAULT_DIR (cleaned on stop) unless one is
+// passed, so tests never touch the real ~/.fleet/vault.
+async function startServer({ cmd = 'cat', env = {}, vaultDir } = {}) {
+  const port = await freePort();
+  const createdVault = !vaultDir;
+  const vDir = vaultDir || fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-vault-'));
+  const child = spawn('node', ['server.js'], {
+    cwd: REPO_ROOT,
+    env: {
+      ...process.env,
+      FLEET_VAULT_DIR: vDir,
+      FLEET_PROJECTS_JSON: path.join(vDir, 'projects.json'), // hermetic: never touch the repo's projects.json
+      ...env,
+      PORT: String(port),
+      CMD: cmd,
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let stderr = '';
+  child.stderr.on('data', (d) => { stderr += d.toString(); });
+
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('server boot timeout\n' + stderr)), 15000);
+    child.stdout.on('data', (d) => {
+      if (d.toString().includes('Claude web terminal:')) { clearTimeout(timer); resolve(); }
+    });
+    child.on('error', (e) => { clearTimeout(timer); reject(e); });
+    child.on('exit', (code) => { clearTimeout(timer); reject(new Error(`server exited early code=${code}\n${stderr}`)); });
+  });
+
+  const baseURL = `http://127.0.0.1:${port}`;
+  return {
+    baseURL,
+    wsURL: `ws://127.0.0.1:${port}`,
+    port,
+    vaultDir: vDir,
+    stop() {
+      return new Promise((resolve) => {
+        const done = () => {
+          if (createdVault) { try { fs.rmSync(vDir, { recursive: true, force: true }); } catch { /* ignore */ } }
+          resolve();
+        };
+        if (child.exitCode !== null) return done();
+        child.once('exit', done);
+        child.kill('SIGTERM');
+        setTimeout(() => { try { child.kill('SIGKILL'); } catch { /* ignore */ } done(); }, 2000);
+      });
+    },
+  };
+}
+
+module.exports = { startServer, freePort, REPO_ROOT };

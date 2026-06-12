@@ -1,8 +1,11 @@
 # Agent Control Tower — frontend rewrite + persistent memory/artifacts platform
 
 Date: 2026-06-12
-Status: Draft v3.2 (design) — revised after three independent fresh-context reviews; pending user sign-off
+Status: Draft v3.3 (design) — signed off; adds the **Phosphor** visual theme + the **`frontend-design`** skill mandate (Appendix A); implementation plans live in `docs/superpowers/plans/`
 
+> v3.3 change: added the **Phosphor** visual theme (dark, terminal-native green-phosphor — full
+> token set in **Appendix A**) and mandated building all frontend UI with the **`frontend-design`
+> skill** using those tokens (see §Module 1 + Appendix A).
 > v3.2 changes (after a graphify-focused review of the actual skill source): the graph builder is an
 > **ops agent running the `/graphify --update` skill** (cwd=vault) — *not* a server CLI; no-key doc
 > extraction exists only via that skill's subagent dispatch. Removed the contradictory `index.md`
@@ -133,6 +136,11 @@ hooks / touched skills / Fleet MCP ──REST──► server (PTY registry, ato
 ```
 
 ### Module 1 — Shell & sessions (the frontend rewrite)
+- **Design system — the Phosphor theme** (Appendix A): a dark, terminal-native green-phosphor
+  aesthetic where the terminal and the app are *one surface*; **mono type everywhere** (incl. nav),
+  1px-bordered buttons (no fills), comment-style section labels, near-square radii, **no
+  glow/scanlines**. **Build all UI with the `frontend-design` skill** using the Appendix-A tokens;
+  Tailwind's theme is generated from them.
 - React + Tailwind (Vite). Runtime libs via CDN/npm: **xterm.js + addon-fit**, **Cytoscape.js +
   fcose**, **Toast UI Editor**. Server runtime deps stay `express` + `ws` + `node-pty`.
 - **Preserve the MVP terminal contract exactly** (per CLAUDE.md): one xterm per session, all
@@ -378,3 +386,54 @@ the dangerous flag. Escape vault/LLM-derived text rendered in the graph and inde
 - graphify's built-in HTML viz / dashboard (we render `graph.json` with Cytoscape ourselves).
 - Symlink-based cross-project linking (logical `[[links]]`).
 - A fully offline app bundle (internet assumed; only artifacts stay self-contained).
+
+## Appendix A — Visual design: the Phosphor theme
+
+**Build all frontend UI with the `frontend-design` skill**, themed with the tokens below. **Phosphor**
+is a dark, terminal-native take on a green-phosphor console: the terminal and the app are *one
+surface*. Mono type everywhere (including navigation). Opinionated — chosen because this OS's
+personality is "you live in the terminal."
+
+Design tokens (Tailwind's theme is generated from these):
+
+```css
+--bg-0: #0a0e0c;          /* green-black */
+--bg-1: #0e1411;
+--bg-2: #15201a;
+--bg-terminal: #0a0e0c;   /* terminal merges with the app bg — one surface */
+
+--text-1: #cfe3d6;
+--text-2: #8aa896;
+--text-3: #5c7567;
+
+--border-1: #16241d;
+--border-2: #284334;
+
+--accent: #4ade80;        /* phosphor green — desaturated enough to not glow */
+--accent-text: #04130a;
+
+--ok:   #4ade80;          /* ok intentionally shares the accent hue */
+--warn: #d9b45b;
+--err:  #e07070;
+
+--font-ui:   "JetBrains Mono", ui-monospace, monospace; /* yes, mono UI */
+--font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+--radius-sm: 2px;         /* near-square, hardware feel */
+--radius-md: 4px;
+--gap: 8px;
+```
+
+Component rules:
+- **No filled buttons** — every button is 1px bordered, text in `--text-1`, **accent border on hover**.
+- **Section labels render like code comments** — e.g. `# sessions` in `--text-3`.
+- **Never** add scanlines, glow, or CRT curvature — the palette alone carries it.
+- **Status colors:** `--ok` = active, `--warn` = needs-you, `--err` = exited/failed (`--ok` shares the
+  accent hue intentionally) — used for the tree/rail dots and the Home counters.
+- The **light editorial artifact iframe** (html-over-md output) contrasts hard against this — give its
+  frame a **2px border** so it reads as a deliberate window, not a rendering glitch.
+
+Scope: the theme applies across **all eight screens** (§6). The Cytoscape memory graph (cluster
+colors keyed off `--accent`/`--text-*`, faded superseded nodes) and the Toast UI editor chrome are
+styled to these tokens too; only the artifact iframe keeps its own light editorial style (framed as
+above).

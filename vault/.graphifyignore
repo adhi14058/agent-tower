@@ -1,0 +1,8 @@
+digest.md
+notes.md
+*.index.html
+index.html
+manifest.json
+meta.json
+artifacts/
+_archive/

@@ -1,0 +1,46 @@
+@import './tokens.css';
+@import '@xterm/xterm/css/xterm.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg-0);
+  color: var(--text-1);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+}
+
+* { box-sizing: border-box; }
+
+/* Phosphor scrollbars — thin, on-theme, no chrome. */
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--border-2);
+  border-radius: var(--radius-sm);
+}
+::-webkit-scrollbar-thumb:hover { background: var(--text-3); }
+
+/* The one load-bearing terminal rule (mirrors the MVP styles.css): inactive
+   terminals are hidden via VISIBILITY, never display:none, so they keep their
+   layout box and fit() stays correct. Tailwind's own `.hidden` is display:none,
+   so the terminal layer must never use it — it uses `.term-hidden`. */
+.term-hidden { visibility: hidden; }
+
+/* The xterm viewport should bleed the phosphor terminal background. */
+.xterm .xterm-viewport { background: var(--bg-terminal) !important; }
+
+/* Plan 3 Artifacts tab: the transient "auto-opened" indicator fades after ~3s. */
+@keyframes fadeOut {
+  0% { opacity: 1; }
+  70% { opacity: 1; }
+  100% { opacity: 0; }
+}

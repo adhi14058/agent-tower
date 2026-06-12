@@ -2,3 +2,8 @@ node_modules/
 .superpowers/
 graphify-out/
 *.log
+test-results/
+playwright-report/
+.last-run.json
+/public/
+.claude/settings.local.json

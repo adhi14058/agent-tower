@@ -1,0 +1,516 @@
+// The ▤ Vault global view (Plan 2, Task 11): a file tree of the vault + a
+// Toast-UI-Editor markdown surface, themed to the Phosphor tokens (dark, mono).
+//
+// Layout (matches the v2/v3 brainstorm mockups):
+//   [ file tree ] | [ file header: title · saved/dirty · Save · Delete ]
+//                   [ Google-Docs-style toolbar (Toast UI) + ✎ Edit / 👁 Preview ]
+//                   [ slim frontmatter chip strip ]
+//                   [ editor (markdown WYSIWYG) ⇄ preview (rendered) ]
+//
+// The Save/Delete and the Edit/Preview toggle are our OWN Phosphor buttons (1px
+// border, accent on hover, mono) — not theme-painted Toast internals — so the
+// Phosphor contract is assertable regardless of the third-party chrome. Toast UI's
+// own toolbar is themed via vault-editor.css to read as part of the dark surface.
+//
+// `[[link]]` navigation: clicking a backlink in the rendered preview (or via the
+// openInVault bus from the Memory tab) selects + opens the target note in the tree.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Editor from '@toast-ui/editor';
+import '@toast-ui/editor/dist/toastui-editor.css';
+import '@toast-ui/editor/dist/theme/toastui-editor-dark.css';
+import '../styles/vault-editor.css';
+import type { VaultEntry } from '../types';
+import Empty from '../components/states/Empty';
+
+// --- vault REST ---------------------------------------------------------------
+async function listDir(relPath: string): Promise<VaultEntry[]> {
+  const res = await fetch(`/api/vault/${relPath}`);
+  if (!res.ok) return [];
+  const data = await res.json();
+  return Array.isArray(data.entries) ? (data.entries as VaultEntry[]) : [];
+}
+async function getFile(relPath: string): Promise<string> {
+  const res = await fetch(`/api/vault/${relPath}`);
+  if (!res.ok) throw new Error(`GET ${relPath} → ${res.status}`);
+  const data = await res.json();
+  return typeof data.content === 'string' ? data.content : '';
+}
+async function putFile(relPath: string, content: string): Promise<void> {
+  const res = await fetch(`/api/vault/${relPath}`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ content }),
+  });
+  if (!res.ok) throw new Error(`PUT ${relPath} → ${res.status}`);
+}
+async function deleteFile(relPath: string): Promise<void> {
+  const res = await fetch(`/api/vault/${relPath}`, { method: 'DELETE' });
+  if (!res.ok) throw new Error(`DELETE ${relPath} → ${res.status}`);
+}
+
+// --- frontmatter parse (display-only chips) -----------------------------------
+function parseFrontmatter(md: string): { fm: Record<string, string>; body: string } {
+  const m = md.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
+  if (!m) return { fm: {}, body: md };
+  const fm: Record<string, string> = {};
+  for (const line of m[1].split('\n')) {
+    const kv = line.match(/^([\w-]+):\s*(.*)$/);
+    if (kv) fm[kv[1]] = kv[2].replace(/^["']|["']$/g, '').trim();
+  }
+  return { fm, body: m[2] };
+}
+
+// --- file tree ----------------------------------------------------------------
+interface TreeNodeProps {
+  name: string;
+  relPath: string;
+  type: 'file' | 'dir';
+  depth: number;
+  selected: string | null;
+  onOpen: (relPath: string, type: 'file' | 'dir') => void;
+  reloadKey: number;
+}
+
+function fileGlyph(name: string): string {
+  if (name.endsWith('.md')) return '📄';
+  if (name.endsWith('.html')) return '🌐';
+  return '·';
+}
+
+function TreeNode({ name, relPath, type, depth, selected, onOpen, reloadKey }: TreeNodeProps) {
+  const [open, setOpen] = useState(depth === 0);
+  const [children, setChildren] = useState<VaultEntry[] | null>(null);
+
+  const loadChildren = useCallback(() => {
+    listDir(relPath).then((entries) => {
+      // dirs first, then files, each alphabetical.
+      entries.sort((a, b) =>
+        a.type === b.type ? a.name.localeCompare(b.name) : a.type === 'dir' ? -1 : 1);
+      setChildren(entries);
+    });
+  }, [relPath]);
+
+  useEffect(() => {
+    if (type === 'dir' && open) loadChildren();
+  }, [type, open, loadChildren, reloadKey]);
+
+  const isSelected = type === 'file' && selected === relPath;
+
+  return (
+    <div>
+      <button
+        type="button"
+        data-testid={`vault-node-${relPath}`}
+        onClick={() => {
+          if (type === 'dir') setOpen((v) => !v);
+          else onOpen(relPath, type);
+        }}
+        className={
+          'w-full flex items-center gap-1.5 px-1.5 py-0.5 text-left font-mono text-xs rounded-sm ' +
+          'transition-colors ' +
+          (isSelected ? 'bg-bg-2 text-text-1 border border-accent' : 'text-text-2 hover:text-text-1 hover:bg-bg-2/50 border border-transparent')
+        }
+        style={{ paddingLeft: `${6 + depth * 12}px` }}
+      >
+        {type === 'dir' ? (
+          <span className="text-text-3 w-3 shrink-0">{open ? '▾' : '▸'}</span>
+        ) : (
+          <span className="w-3 shrink-0">{fileGlyph(name)}</span>
+        )}
+        <span className="truncate">{name}</span>
+      </button>
+      {type === 'dir' && open && children && (
+        <div>
+          {children.map((c) => (
+            <TreeNode
+              key={c.name}
+              name={c.name}
+              relPath={`${relPath}/${c.name}`}
+              type={c.type}
+              depth={depth + 1}
+              selected={selected}
+              onOpen={onOpen}
+              reloadKey={reloadKey}
+            />
+          ))}
+          {children.length === 0 && (
+            <div className="font-mono text-[10px] text-text-3 italic" style={{ paddingLeft: `${18 + depth * 12}px` }}>
+              empty
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// --- the page -----------------------------------------------------------------
+type Mode = 'edit' | 'preview';
+
+export default function VaultPage({ openPath }: { openPath?: string | null }) {
+  const [roots, setRoots] = useState<VaultEntry[] | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [fileType, setFileType] = useState<'md' | 'html' | null>(null);
+  const [loadingFile, setLoadingFile] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [mode, setMode] = useState<Mode>('edit');
+  const [fm, setFm] = useState<Record<string, string>>({});
+  const [treeReload, setTreeReload] = useState(0);
+
+  const previewHostRef = useRef<HTMLDivElement | null>(null);
+  const editorRef = useRef<Editor | null>(null);
+  const fmRef = useRef<Record<string, string>>({});
+  fmRef.current = fm;
+  // Markdown body queued before the editor host has mounted (a file opened while
+  // the editor column was showing the empty state) — applied on editor creation.
+  const pendingMdRef = useRef<string | null>(null);
+
+  // The editor host is mounted only when a .md file is open. A CALLBACK REF creates
+  // the Toast UI editor the moment the host appears and destroys it when it leaves,
+  // so initialization never races the conditional mount.
+  const attachEditor = useCallback((host: HTMLDivElement | null) => {
+    if (host) {
+      if (editorRef.current) return;
+      const ed = new Editor({
+        el: host,
+        height: '100%',
+        initialEditType: 'wysiwyg',
+        previewStyle: 'vertical',
+        theme: 'dark',
+        usageStatistics: false,
+        hideModeSwitch: true, // we drive Edit/Preview with our own Phosphor toggle
+        initialValue: pendingMdRef.current ?? '',
+        events: { change: () => setDirty(true) },
+      });
+      pendingMdRef.current = null;
+      editorRef.current = ed;
+      // Test seam: deterministic markdown injection for the e2e (mirrors __fleetWS).
+      window.__vaultEditor = {
+        setMarkdown: (md: string) => ed.setMarkdown(md),
+        getMarkdown: () => ed.getMarkdown(),
+      };
+    } else if (editorRef.current) {
+      try { editorRef.current.destroy(); } catch { /* ignore */ }
+      editorRef.current = null;
+      delete window.__vaultEditor;
+    }
+  }, []);
+
+  // Initial vault root listing.
+  const loadRoots = useCallback(() => {
+    listDir('').then((entries) => {
+      entries.sort((a, b) =>
+        a.type === b.type ? a.name.localeCompare(b.name) : a.type === 'dir' ? -1 : 1);
+      setRoots(entries);
+    });
+  }, []);
+  useEffect(() => { loadRoots(); }, [loadRoots]);
+
+  // Open a markdown file: load contents, strip frontmatter into chips, fill editor.
+  // If the editor host hasn't mounted yet (opening from the empty state), queue the
+  // body so the callback ref applies it as the editor's initial value.
+  const openMarkdown = useCallback(async (relPath: string) => {
+    setLoadingFile(true);
+    setFileError(null);
+    setMode('edit');
+    try {
+      const raw = await getFile(relPath);
+      const { fm: parsed, body } = parseFrontmatter(raw);
+      setFm(parsed);
+      if (editorRef.current) editorRef.current.setMarkdown(body);
+      else pendingMdRef.current = body;
+      setDirty(false);
+    } catch (e) {
+      setFileError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoadingFile(false);
+    }
+  }, []);
+
+  const onOpen = useCallback((relPath: string, type: 'file' | 'dir') => {
+    if (type !== 'file') return;
+    setSelected(relPath);
+    if (relPath.endsWith('.md')) {
+      setFileType('md');
+      openMarkdown(relPath);
+    } else if (relPath.endsWith('.html')) {
+      setFileType('html');
+    } else {
+      setFileType(null);
+    }
+  }, [openMarkdown]);
+
+  // External open request (Memory-tab `[[link]]` → openInVault bus, routed by App).
+  useEffect(() => {
+    if (openPath) onOpen(openPath, 'file');
+  }, [openPath, onOpen]);
+
+  // Re-render the preview when we flip to preview mode.
+  useEffect(() => {
+    if (mode === 'preview' && previewHostRef.current && editorRef.current) {
+      const md = reassemble(fmRef.current, editorRef.current.getMarkdown());
+      renderPreview(previewHostRef.current, md, (target) => {
+        const resolved = resolvePreviewLink(target, roots, selected);
+        if (resolved) onOpen(resolved, 'file');
+      });
+    }
+  }, [mode, roots, selected, onOpen]);
+
+  const onSave = useCallback(async () => {
+    if (!selected || !editorRef.current) return;
+    setSaving(true);
+    setFileError(null);
+    try {
+      const md = reassemble(fmRef.current, editorRef.current.getMarkdown());
+      await putFile(selected, md);
+      setDirty(false);
+    } catch (e) {
+      setFileError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  }, [selected]);
+
+  const onDelete = useCallback(async () => {
+    if (!selected) return;
+    // eslint-disable-next-line no-alert
+    if (!window.confirm(`Delete ${selected}?`)) return;
+    try {
+      await deleteFile(selected);
+      setSelected(null);
+      setFileType(null);
+      setFm({});
+      editorRef.current?.setMarkdown('');
+      setTreeReload((n) => n + 1);
+      loadRoots();
+    } catch (e) {
+      setFileError(e instanceof Error ? e.message : String(e));
+    }
+  }, [selected, loadRoots]);
+
+  const title = fm.title || (selected ? selected.split('/').pop() : '');
+  const showEditor = fileType === 'md';
+
+  return (
+    <div className="h-full w-full flex bg-bg-0 font-mono" data-testid="vault-page">
+      {/* file tree */}
+      <div className="w-60 shrink-0 h-full flex flex-col bg-bg-1 border-r border-border-1">
+        <div className="px-3 py-2 border-b border-border-1 font-mono text-text-3 text-xs"># vault</div>
+        <div className="flex-1 overflow-auto py-1.5 px-1" data-testid="vault-tree">
+          {roots == null && <div className="px-2 py-1 text-text-3 text-xs">loading…</div>}
+          {roots != null && roots.length === 0 && (
+            <div className="px-2 py-1 text-text-3 text-xs italic" data-testid="vault-tree-empty">
+              vault is empty
+            </div>
+          )}
+          {roots?.map((e) => (
+            <TreeNode
+              key={e.name}
+              name={e.name}
+              relPath={e.name}
+              type={e.type}
+              depth={0}
+              selected={selected}
+              onOpen={onOpen}
+              reloadKey={treeReload}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* editor column */}
+      <div className="flex-1 min-w-0 h-full flex flex-col bg-bg-1">
+        {!selected && (
+          <Empty label="# vault" hint="Select a note from the tree to view or edit it." />
+        )}
+
+        {selected && (
+          <>
+            {/* file header */}
+            <div className="flex items-center gap-3 px-4 py-2 border-b border-border-1 bg-bg-1 shrink-0">
+              <span className="font-mono text-text-1 text-sm truncate" data-testid="vault-file-title">{title}</span>
+              <span
+                className={'font-mono text-[11px] shrink-0 ' + (dirty ? 'text-warn' : 'text-ok')}
+                data-testid="vault-save-state"
+              >
+                ● {dirty ? 'unsaved' : 'saved'}
+              </span>
+              <span className="ml-auto flex gap-2 shrink-0">
+                {showEditor && (
+                  <button
+                    type="button"
+                    data-testid="vault-save"
+                    onClick={onSave}
+                    disabled={saving}
+                    className="px-3 py-1 rounded-sm border border-border-2 font-mono text-xs text-text-1 hover:border-accent hover:text-accent transition-colors disabled:opacity-50"
+                  >
+                    {saving ? 'saving…' : 'Save'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  data-testid="vault-delete"
+                  onClick={onDelete}
+                  className="px-3 py-1 rounded-sm border border-border-2 font-mono text-xs text-text-2 hover:border-err hover:text-err transition-colors"
+                >
+                  Delete
+                </button>
+              </span>
+            </div>
+
+            {showEditor && (
+              <>
+                {/* edit/preview toggle bar — Toast UI's own toolbar lives inside the
+                    editor host below; this bar carries our Phosphor mode toggle. */}
+                <div className="flex items-center gap-2 px-4 py-1.5 border-b border-border-1 bg-bg-1 shrink-0">
+                  <span className="font-mono text-text-3 text-[10px]"># markdown</span>
+                  <span className="ml-auto inline-flex rounded-sm border border-border-2 overflow-hidden" role="group" aria-label="Edit/Preview">
+                    <button
+                      type="button"
+                      data-testid="vault-mode-edit"
+                      aria-pressed={mode === 'edit'}
+                      onClick={() => setMode('edit')}
+                      className={
+                        'px-3 py-1 font-mono text-xs transition-colors ' +
+                        (mode === 'edit' ? 'bg-bg-2 text-accent' : 'text-text-2 hover:text-text-1')
+                      }
+                    >
+                      ✎ Edit
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="vault-mode-preview"
+                      aria-pressed={mode === 'preview'}
+                      onClick={() => setMode('preview')}
+                      className={
+                        'px-3 py-1 font-mono text-xs border-l border-border-2 transition-colors ' +
+                        (mode === 'preview' ? 'bg-bg-2 text-accent' : 'text-text-2 hover:text-text-1')
+                      }
+                    >
+                      👁 Preview
+                    </button>
+                  </span>
+                </div>
+
+                {/* frontmatter chip strip */}
+                <div className="flex flex-wrap items-center gap-1.5 px-4 py-1.5 border-b border-border-1 bg-bg-1 shrink-0" data-testid="vault-frontmatter">
+                  {Object.entries(fm)
+                    .filter(([k]) => k !== 'title' && k !== 'summary')
+                    .slice(0, 8)
+                    .map(([k, v]) => (
+                      <span key={k} className="px-2 py-0.5 rounded-full border border-border-1 bg-bg-0/40 font-mono text-[10px] text-text-2">
+                        {k}: {v}
+                      </span>
+                    ))}
+                  {Object.keys(fm).length === 0 && (
+                    <span className="font-mono text-[10px] text-text-3 italic">no frontmatter</span>
+                  )}
+                </div>
+              </>
+            )}
+
+            {/* body: loading / error / editor / preview / html */}
+            <div className="flex-1 min-h-0 relative" data-testid="vault-body">
+              {loadingFile && (
+                <div className="absolute inset-0 grid place-items-center font-mono text-text-3 text-xs z-10 bg-bg-1/80">
+                  loading…
+                </div>
+              )}
+              {fileError && (
+                <div className="absolute top-2 left-4 right-4 font-mono text-err text-xs z-10">{fileError}</div>
+              )}
+
+              {/* The Toast UI editor host mounts whenever a .md file is open; the
+                  callback ref creates/destroys the instance with it. We hide it in
+                  preview mode rather than unmount it (preserves edit state). */}
+              {showEditor && (
+                <div
+                  ref={attachEditor}
+                  data-testid="vault-editor"
+                  className="h-full"
+                  style={{ display: mode === 'edit' ? 'block' : 'none' }}
+                />
+              )}
+
+              {showEditor && mode === 'preview' && (
+                <div
+                  ref={previewHostRef}
+                  data-testid="vault-preview"
+                  className="h-full overflow-auto px-6 py-5 text-text-1 vault-preview"
+                />
+              )}
+
+              {fileType === 'html' && selected && (
+                <iframe
+                  data-testid="vault-html-iframe"
+                  title={selected}
+                  src={`/api/vault/${selected}`}
+                  className="w-full h-full bg-white"
+                  style={{ border: '2px solid var(--border-2)' }}
+                />
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// --- helpers ------------------------------------------------------------------
+
+// Reassemble a markdown document from its frontmatter chips + edited body.
+function reassemble(fm: Record<string, string>, body: string): string {
+  if (!fm || Object.keys(fm).length === 0) return body;
+  const lines = Object.entries(fm).map(([k, v]) => `${k}: ${/[:#]/.test(v) ? JSON.stringify(v) : v}`);
+  return `---\n${lines.join('\n')}\n---\n${body}`;
+}
+
+// Minimal markdown → HTML preview that keeps `[[link]]` clickable. We let Toast
+// UI's WYSIWYG own editing; the preview is a clean read render with live backlinks.
+function renderPreview(host: HTMLElement, md: string, onLink: (target: string) => void): void {
+  const { body } = parseFrontmatter(md);
+  host.innerHTML = '';
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  for (const block of body.split(/\n{2,}/)) {
+    const trimmed = block.trim();
+    if (!trimmed) continue;
+    const el = document.createElement(/^#{1,6}\s/.test(trimmed) ? 'h3' : 'p');
+    const text = trimmed.replace(/^#{1,6}\s/, '');
+    // tokenise [[links]] so each becomes a clickable span.
+    const re = /\[\[([^\]]+)\]\]/g;
+    let last = 0;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(text)) !== null) {
+      if (m.index > last) el.appendChild(document.createTextNode(unescapeMd(text.slice(last, m.index))));
+      const a = document.createElement('button');
+      a.textContent = `[[${m[1]}]]`;
+      a.className = 'vault-preview-link';
+      a.setAttribute('data-testid', 'vault-preview-link');
+      a.onclick = () => onLink(m![1].trim());
+      el.appendChild(a);
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) el.appendChild(document.createTextNode(unescapeMd(text.slice(last))));
+    void esc; // (esc retained for future raw-HTML hardening)
+    host.appendChild(el);
+  }
+}
+function unescapeMd(s: string): string {
+  return s.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1');
+}
+
+// Resolve a preview `[[target]]` to a vault-rel path by scanning the sibling dir of
+// the currently-open file (best-effort; falls back to a same-dir basename match).
+function resolvePreviewLink(target: string, roots: VaultEntry[] | null, current: string | null): string | null {
+  const t = target.replace(/\.md$/, '');
+  if (target.includes('/')) return target.endsWith('.md') ? target : `${target}.md`;
+  if (current) {
+    const dir = current.split('/').slice(0, -1).join('/');
+    return dir ? `${dir}/${t}.md` : `${t}.md`;
+  }
+  void roots;
+  return `${t}.md`;
+}
