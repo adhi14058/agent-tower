@@ -22,7 +22,8 @@ import { makeInboxRouter } from './routes/inbox';
 import { makeFilesRouter } from './routes/files';
 
 // lib (CommonJS, allowJs)
-const { rebuildManifest } = require('../lib/vault/manifest');
+const { migrateIfNeeded } = require('../lib/vault/migrate');
+const { rebuildWebIndex } = require('../lib/vault/webindex');
 const { ensureGraphifyignore } = require('../lib/vault/graphifyignore');
 const { VAULT_ROOT } = require('../lib/vault/paths');
 
@@ -56,7 +57,11 @@ attachWebSocket(wss, deps);
 startIdleReaper();
 
 // SECURITY: bind to 127.0.0.1 only — UNAUTHENTICATED PTYs with --dangerously-skip-permissions.
-rebuildManifest(); // derive the manifest from disk before serving (invariant 12)
+// Migrate a pre-schema nested vault to the flat layout (gated, one-time), THEN derive
+// web.json from disk before serving (invariant 12). The session registry rehydrates
+// lazily via GET /api/sessions (listPersisted) — no PTYs are spawned at boot (§20).
+try { migrateIfNeeded(); } catch (e) { console.error('migrate failed:', (e as any)?.message); }
+rebuildWebIndex();
 try { ensureGraphifyignore(VAULT_ROOT); } catch { /* non-fatal backstop */ }
 
 server.listen(Number(PORT), '127.0.0.1', () => {

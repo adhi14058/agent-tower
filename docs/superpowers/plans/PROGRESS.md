@@ -9,9 +9,10 @@
 
 ## Current status
 
-- **Phase:** 0 — PLANS (4 plans drafted + reviewed; committing next)
+- **Phase:** 1 — IMPLEMENT flat vault + migrator + rehydration (plans committed at e8d9e0a)
 - **Done:** Oriented; mapped code; advisor pre-flight; drafted 4 plans + PROGRESS; review round 1 (5 agents) → revised; review round 2 (2 agents) → all 11 R1 + 7 cross-plan classes resolved, 3 new mediums + 2 lows fixed; advisor final cross-phase pass → folded in the **phase green-gate / suite-transition strategy** (the gap all 5 reviewers missed).
-- **Next:** Commit the 4 plans + PROGRESS. Then implement **Phase 1** (flat vault + migrator + rehydration) per plan 1.
+- **Next (Phase 1):** vault core + server core REWRITTEN + typecheck/build green + in-process smokes pass (vault logic, migrator round-trip incl. pseg consistency). REMAINING: triage/rewrite the e2e suite (write new flat-vault/migrator/rehydration specs; skip old project-first browser specs w/ reason; rewrite old-nested backend specs), get `npm run typecheck && npm run build && npm test` ALL GREEN, then review loop + advisor + mark Phase 1 done.
+- **Phase 1 code map (done):** `lib/vault/{paths,layout,meta,policy,notes,digest,webindex,context,recall,memory-router,migrate}.js` rewritten flat; `manifest.js` deleted. `server/{registry,persisted,index}.ts`, `server/routes/{sessions,features}.ts`, `lib/projects.js#listFeatures` rewritten. Mechanical consumer conversion (artifacts/*, ops handlers, conflicts, ops/graph routes, ops/register) done by subagent. Known: `newestVaultMtime`→0 (web.json has no .files map; rebuild-graph idle more eager — Plan 5 concern); old-nested test specs will fail until triaged.
 - **Per-phase GATE (hardened):** `npm run typecheck && npm run build && npm test` ALL GREEN. `typecheck` (`tsc --noEmit` over `server/**/*.ts`) is mandatory — `tsx`/Vite don't typecheck the server, so a wrong `{scope,key}` arg compiles clean; typecheck catches the call-site-conversion class.
 - **Test status:** baseline 41 specs green (not re-run yet this session). Suite-transition rule below.
 - **Last commit:** c79f449 (spec v4) — no new commits yet this session.

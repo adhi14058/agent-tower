@@ -1,51 +1,66 @@
 import express from 'express';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
+import crypto from 'crypto';
 import type { Deps } from '../types';
-import { scopeOfSession } from '../registry';
 import { RESUME_BASE, REPO_ROOT, optionalRequire } from '../config';
 import { listPersisted } from '../persisted';
 
 // lib (CommonJS, allowJs → any)
-const { writeMeta, readMeta } = require('../../lib/vault/meta');
-const { scopePath, sanitizeSeg } = require('../../lib/vault/paths');
-const { reindexScope, getManifest } = require('../../lib/vault/manifest');
+const { writeSessionMeta, readSessionMeta, defaultSessionMeta, readFeatureMeta, ensureFeature, allocateFid, bumpNextIndex } = require('../../lib/vault/meta');
+const { slugify } = require('../../lib/vault/paths');
+const { reindexSession, getWebIndex, rebuildWebIndex } = require('../../lib/vault/webindex');
 const { trackProject } = require('../../lib/projects');
 const { nameFromTranscript } = require('../../lib/vault/naming');
+
+// Encode an absolute repo path the lossy way ~/.claude/projects/ does ('/'→'-').
+function encodeProjectDir(absPath: string): string {
+  return String(absPath).replace(/\//g, '-');
+}
+function claudeProjectsDir(): string { return path.join(os.homedir(), '.claude', 'projects'); }
+
+// Best-effort first user prompt from a transcript .jsonl (chunked head read).
+function firstPromptOf(jsonlPath: string): string {
+  try {
+    const fd = fs.openSync(jsonlPath, 'r');
+    const buf = Buffer.alloc(64 * 1024);
+    const n = fs.readSync(fd, buf, 0, buf.length, 0);
+    fs.closeSync(fd);
+    for (const line of buf.slice(0, n).toString('utf8').split('\n')) {
+      if (!line.trim()) continue;
+      let rec: any; try { rec = JSON.parse(line); } catch { continue; }
+      const msg = rec.message || rec;
+      const role = msg.role || rec.type;
+      if (role === 'user') {
+        const c = msg.content;
+        const text = typeof c === 'string' ? c : Array.isArray(c) ? c.map((b: any) => b?.text || '').join(' ') : '';
+        if (text && text.trim()) return text.trim().slice(0, 120);
+      }
+    }
+  } catch { /* ignore */ }
+  return '';
+}
 
 export function makeSessionsRouter(deps: Deps): express.Router {
   const r = express.Router();
 
-  // GET /api/sessions — live sessions merged with persisted (stopped) ones from disk.
-  // Reserved (ops/internal) sessions are hidden; persisted rows are deduped against live
-  // ones by BOTH registry id and transcriptId so a resumable session never double-lists.
+  // GET /api/sessions — live ∪ dormant (persisted). Reserved hidden; deduped by id + transcriptId.
   r.get('/api/sessions', (_req: express.Request, res: express.Response) => {
     const live = [...deps.sessions.values()].filter((s: any) => !s.reserved).map(deps.summarize);
     const liveIds = new Set(live.map((s: any) => s.id));
     const liveTranscripts = new Set(live.map((s: any) => s.transcriptId).filter(Boolean));
-    // Drop a persisted row when it shares the SAME registry id as a live session (a live
-    // session's meta.json is on disk; a no-transcript session can't be deduped by transcript),
-    // OR when its transcript is already live under a different id (resume re-keys the id).
     const persisted = listPersisted().filter((p) =>
       !liveIds.has(p.id) && (!p.transcriptId || !liveTranscripts.has(p.transcriptId)));
     res.json([...live, ...persisted]);
   });
 
-  // POST /api/sessions
+  // POST /api/sessions — spawn. `feature` is a display name (spawnSession allocates the fid).
   r.post('/api/sessions', (req: express.Request, res: express.Response) => {
     const { path: projectPath, name, cmd, project, feature } = (req.body || {}) as any;
-    if (!projectPath || typeof projectPath !== 'string') {
-      return res.status(400).json({ error: 'path is required' });
-    }
-    // node-pty doesn't reliably throw for a missing cwd (the child just dies
-    // asynchronously), so validate the directory here for a clean error.
-    try {
-      if (!fs.statSync(projectPath).isDirectory()) {
-        return res.status(400).json({ error: `not a directory: ${projectPath}` });
-      }
-    } catch {
-      return res.status(400).json({ error: `directory not found: ${projectPath}` });
-    }
+    if (!projectPath || typeof projectPath !== 'string') return res.status(400).json({ error: 'path is required' });
+    try { if (!fs.statSync(projectPath).isDirectory()) return res.status(400).json({ error: `not a directory: ${projectPath}` }); }
+    catch { return res.status(400).json({ error: `directory not found: ${projectPath}` }); }
     try {
       const session = deps.spawnSession({
         path: projectPath,
@@ -56,22 +71,63 @@ export function makeSessionsRouter(deps: Deps): express.Router {
       });
       res.status(201).json(deps.summarize(session));
     } catch (err) {
-      // e.g. the project directory no longer exists, or the command isn't found.
       res.status(500).json({ error: `failed to start session: ${(err as any).message}` });
     }
   });
 
-  // DELETE /api/sessions/:id
+  // POST /api/sessions/adopt — §20(b): adopt a raw (never-Fleet) transcript into a feature.
+  // Creates a NEW dormant session (no PTY); first open runs `claude --resume <transcriptId>`.
+  r.post('/api/sessions/adopt', (req: express.Request, res: express.Response) => {
+    const { feature, project, transcriptId, cwd } = (req.body || {}) as any;
+    if (!transcriptId || typeof transcriptId !== 'string') return res.status(400).json({ error: 'transcriptId is required' });
+    if (!feature) return res.status(400).json({ error: 'feature is required' });
+    const fid = allocateFid(feature);
+    ensureFeature(feature, fid);
+    const n = bumpNextIndex(fid);
+    const id = crypto.randomUUID();
+    const pseg = project || 'adopted';
+    const meta = defaultSessionMeta({
+      id, name: `${slugify(feature)}-${n}`, feature: fid, project: pseg,
+      cwd: cwd || '', transcriptId, status: 'stopped',
+    });
+    writeSessionMeta(id, meta);
+    try { reindexSession(id); } catch { /* derived — non-fatal */ }
+    deps.broadcastAll({ type: 'tree', sessionId: id });
+    res.status(201).json({
+      id, name: meta.name, name_source: 'default', project: pseg, feature: fid, session: id,
+      cwd: meta.cwd, transcriptId, status: 'stopped', running: false, cost: null, tags: [], cmd: '',
+      projectPath: meta.cwd, projectName: pseg, label: meta.name,
+    });
+  });
+
+  // GET /api/projects/:pseg/transcripts — §20(b): list a project's raw .jsonl conversations.
+  r.get('/api/projects/:pseg/transcripts', (req: express.Request, res: express.Response) => {
+    const pseg = req.params.pseg;
+    const proj = (getWebIndex().projects || {})[pseg];
+    if (!proj || !proj.path) return res.json({ transcripts: [] });
+    const dir = path.join(claudeProjectsDir(), encodeProjectDir(proj.path));
+    // known transcriptIds across all sessions (abs path OR basename uuid)
+    const known = new Set<string>();
+    for (const m of Object.values(getWebIndex().sessions || {}) as any[]) {
+      if (m && m.transcriptId) { known.add(m.transcriptId); known.add(path.basename(m.transcriptId, '.jsonl')); }
+    }
+    let files: string[] = [];
+    try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')); } catch { /* none */ }
+    const out = files.map((f) => {
+      const abs = path.join(dir, f);
+      let mtime = 0; try { mtime = fs.statSync(abs).mtimeMs; } catch { /* ignore */ }
+      return { transcriptId: abs, firstPrompt: firstPromptOf(abs), mtime, alreadyFleet: known.has(abs) || known.has(path.basename(f, '.jsonl')) };
+    }).sort((a, b) => b.mtime - a.mtime);
+    res.json({ transcripts: out });
+  });
+
+  // DELETE /api/sessions/:id — archive (invariant 9) + kill; does NOT resurface as dormant.
   r.delete('/api/sessions/:id', (req: express.Request, res: express.Response) => {
     const session = deps.sessions.get(req.params.id);
     if (!session) return res.status(404).json({ error: 'no such session' });
-    // Closing ARCHIVES (invariant 9: never hard-delete) so the session does not resurface as a
-    // 'stopped'/resumable row — now or after a restart (rebuildManifest re-scans meta.json on boot).
-    // A natural PTY exit, by contrast, leaves the session resumable (handled in registry onExit).
     try {
-      const scope = scopeOfSession(session);
-      writeMeta(scope, { ...session.meta, archived: true });
-      reindexScope(scopePath(scope));
+      writeSessionMeta(session.id, { ...session.meta, archived: true });
+      reindexSession(session.id);
     } catch { /* best-effort archival */ }
     session.pty.kill();
     if (session.transcriptId) deps.transcripts.delete(session.transcriptId);
@@ -88,32 +144,27 @@ export function makeSessionsRouter(deps: Deps): express.Router {
     session.meta.name = name;
     session.meta.name_source = 'manual';
     session.label = name;
-    writeMeta(scopeOfSession(session), session.meta);
+    writeSessionMeta(session.id, session.meta);
     deps.broadcast(session, { type: 'renamed', sessionId: session.id, name, name_source: 'manual' });
     res.json({ ok: true, name });
   });
 
-  // POST /api/sessions/:id/move
+  // POST /api/sessions/:id/move — FIELD REWRITE (flat id-keyed folders; no folder move).
+  // body.feature is an EXISTING fid; reject unknown (404). Recomputes both features' rollups.
   r.post('/api/sessions/:id/move', (req: express.Request, res: express.Response) => {
     const session = deps.sessions.get(req.params.id);
-    if (!session) return res.status(404).json({ error: 'no such session' });
-    const { project, feature } = (req.body || {}) as any;
-    const oldDir = scopePath(scopeOfSession(session));
-    if (project) session.project = sanitizeSeg(project);
-    if (feature) session.feature = sanitizeSeg(feature);
-    const newDir = scopePath(scopeOfSession(session));
-    try {
-      if (fs.existsSync(oldDir) && oldDir !== newDir) {
-        fs.mkdirSync(path.dirname(newDir), { recursive: true });
-        fs.renameSync(oldDir, newDir); // atomic on one filesystem
-      }
-    } catch (e) {
-      return res.status(500).json({ error: `move failed: ${(e as any).message}` });
-    }
-    writeMeta(scopeOfSession(session), session.meta);
-    reindexScope(newDir);
-    deps.broadcast(session, { type: 'tree', sessionId: session.id });
-    res.json({ ok: true, project: session.project, feature: session.feature });
+    const { feature } = (req.body || {}) as any;
+    if (!feature || typeof feature !== 'string') return res.status(400).json({ error: 'feature (fid) is required' });
+    if (!readFeatureMeta(feature)) return res.status(404).json({ error: `no such feature: ${feature}` });
+    // live session OR dormant meta on disk
+    const meta = session ? session.meta : readSessionMeta(req.params.id);
+    if (!meta) return res.status(404).json({ error: 'no such session' });
+    meta.feature = feature;
+    if (session) session.feature = feature;
+    writeSessionMeta(req.params.id, meta);
+    rebuildWebIndex(); // recompute both features' sessionIds/projects + the session slice
+    deps.broadcastAll({ type: 'tree', sessionId: req.params.id });
+    res.json({ ok: true, feature });
   });
 
   // POST /api/sessions/:id/duplicate
@@ -121,30 +172,23 @@ export function makeSessionsRouter(deps: Deps): express.Router {
     const session = deps.sessions.get(req.params.id);
     if (!session) return res.status(404).json({ error: 'no such session' });
     try {
-      const dup = deps.spawnSession({
-        path: session.cwd, name: session.projectName,
-        project: session.project, feature: session.feature, cmd: session.cmd,
-      });
+      const dup = deps.spawnSession({ path: session.cwd, name: session.projectName, feature: session.feature, cmd: session.cmd });
       res.status(201).json(deps.summarize(dup));
-    } catch (e) {
-      res.status(500).json({ error: `duplicate failed: ${(e as any).message}` });
-    }
+    } catch (e) { res.status(500).json({ error: `duplicate failed: ${(e as any).message}` }); }
   });
 
   // POST /api/sessions/:id/restart
   r.post('/api/sessions/:id/restart', (req: express.Request, res: express.Response) => {
     const session = deps.sessions.get(req.params.id);
     if (!session) return res.status(404).json({ error: 'no such session' });
-    const { id, cwd, project, feature, meta, cmd } = session;
-    session._replaced = true;          // suppress the old PTY's exit delete/broadcast
+    const { id, cwd, meta, cmd } = session;
+    session._replaced = true;
     try { session.pty.kill(); } catch { /* ignore */ }
     deps.sessions.delete(id);
     try {
-      const fresh = deps.spawnSession({ path: cwd, project, feature, cmd, id, meta });
+      const fresh = deps.spawnSession({ path: cwd, cmd, id, meta });
       res.json(deps.summarize(fresh));
-    } catch (e) {
-      res.status(500).json({ error: `restart failed: ${(e as any).message}` });
-    }
+    } catch (e) { res.status(500).json({ error: `restart failed: ${(e as any).message}` }); }
   });
 
   // POST /api/sessions/:id/add-dir
@@ -154,85 +198,65 @@ export function makeSessionsRouter(deps: Deps): express.Router {
     const { dir } = (req.body || {}) as any;
     if (!dir || typeof dir !== 'string') return res.status(400).json({ error: 'dir is required' });
     if (!session.meta.added_dirs.includes(dir)) session.meta.added_dirs.push(dir);
-    writeMeta(scopeOfSession(session), session.meta);
+    writeSessionMeta(session.id, session.meta);
     try { trackProject(dir); } catch { /* ignore */ }
     deps.broadcast(session, { type: 'tree', sessionId: session.id });
     res.json({ ok: true, added_dirs: session.meta.added_dirs });
   });
 
-  // Soft-archive a persisted (on-disk) session by id so it stops appearing in the tree
-  // (invariant 9: never hard-delete). Best-effort. Used by resume (kill the cascade) + the
-  // archive route. Scope resolved from the manifest, falling back to caller-provided hints.
-  function archivePersisted(id: string, projectHint?: string, featureHint?: string): void {
+  // Soft-archive a persisted (on-disk) session by id (invariant 9). Best-effort.
+  function archivePersisted(id: string): void {
     try {
-      const rec = (getManifest() as any).sessions?.[id];
-      const project = rec?.project ?? projectHint;
-      const feature = rec?.feature ?? featureHint;
-      if (!project || !feature) return;
-      const scope = { project, feature, session: id };
-      const meta = readMeta(scope);
+      const meta = readSessionMeta(id);
       if (!meta || meta.archived) return;
-      writeMeta(scope, { ...meta, archived: true });
-      reindexScope(scopePath(scope));
+      writeSessionMeta(id, { ...meta, archived: true });
+      reindexSession(id);
     } catch { /* best-effort */ }
   }
 
-  // POST /api/sessions/:id/resume
+  // POST /api/sessions/:id/resume — focus-or-spawn (no cascade).
   r.post('/api/sessions/:id/resume', (req: express.Request, res: express.Response) => {
-    const { transcriptId, path: cwd, project, feature } = (req.body || {}) as any;
-    if (!transcriptId) return res.status(400).json({ error: 'transcriptId is required' });
-    const liveId = deps.transcripts.get(transcriptId);
+    const { transcriptId, path: cwd } = (req.body || {}) as any;
+    const persistedMeta = readSessionMeta(req.params.id);
+    const tid = transcriptId || (persistedMeta && persistedMeta.transcriptId);
+    const liveId = tid && deps.transcripts.get(tid);
     if (liveId && deps.sessions.has(liveId)) {
       return res.json({ ...deps.summarize(deps.sessions.get(liveId)!), resumed: 'focus' });
     }
     const base = deps.sessions.get(req.params.id);
     const scope = base
-      ? { path: base.cwd, project: base.project, feature: base.feature }
-      : { path: cwd || process.cwd(), project, feature };
-    // `claude --resume` expects the session UUID, but transcriptId is stored as an absolute
-    // <uuid>.jsonl path. Pass the basename UUID so it actually resumes the conversation instead
-    // of silently starting a fresh one.
-    const resumeArg = (typeof transcriptId === 'string' && transcriptId.endsWith('.jsonl'))
-      ? path.basename(transcriptId, '.jsonl')
-      : transcriptId;
+      ? { path: base.cwd, feature: base.feature }
+      : { path: (persistedMeta && persistedMeta.cwd) || cwd || process.cwd(), feature: persistedMeta && persistedMeta.feature };
+    // No transcript → open a FRESH PTY in the same home (resumable only if a transcript exists).
+    const resumeArg = (typeof tid === 'string' && tid.endsWith('.jsonl')) ? path.basename(tid, '.jsonl') : tid;
+    const spawnInput: any = { ...scope };
+    if (resumeArg) spawnInput.cmd = `${RESUME_BASE} ${resumeArg}`;
+    // reuse the dormant meta so the same scope/name persist
+    if (persistedMeta) spawnInput.meta = { ...persistedMeta };
     try {
-      const fresh = deps.spawnSession({ ...scope, cmd: `${RESUME_BASE} ${resumeArg}` });
-      // Resuming a NOT-live (persisted) row: archive the source so the stopped row doesn't
-      // linger and re-spawn on the next click (the cascade that made clicks pile up sessions).
-      if (!base) archivePersisted(req.params.id, project, feature);
+      const fresh = deps.spawnSession(spawnInput);
+      if (!base) archivePersisted(req.params.id);
       deps.broadcastAll({ type: 'tree', sessionId: fresh.id });
       res.status(201).json({ ...deps.summarize(fresh), resumed: 'spawn' });
-    } catch (e: any) {
-      res.status(500).json({ error: `resume failed: ${e.message}` });
-    }
+    } catch (e: any) { res.status(500).json({ error: `resume failed: ${e.message}` }); }
   });
 
-  // POST /api/sessions/:id/archive — soft-archive a persisted session (never deletes,
-  // invariant 9): flag archived:true in meta, reindex, tell clients the tree changed.
+  // POST /api/sessions/:id/archive — soft-archive a persisted session (invariant 9).
   r.post('/api/sessions/:id/archive', (req: express.Request, res: express.Response) => {
     const id = req.params.id;
-    const rec = (getManifest() as any).sessions?.[id];
-    const project = rec?.project ?? (req.body || {}).project;
-    const feature = rec?.feature ?? (req.body || {}).feature;
-    if (!project || !feature) return res.status(404).json({ error: 'session not found on disk' });
-    const scope = { project, feature, session: id };
-    const meta = readMeta(scope);
-    if (!meta) return res.status(404).json({ error: 'meta not found' });
-    writeMeta(scope, { ...meta, archived: true }); // atomic temp+rename; never deletes (invariant 9)
-    reindexScope(scopePath(scope));
+    const meta = readSessionMeta(id);
+    if (!meta) return res.status(404).json({ error: 'session not found on disk' });
+    writeSessionMeta(id, { ...meta, archived: true });
+    reindexSession(id);
     deps.broadcastAll({ type: 'tree', sessionId: id });
     res.json({ ok: true });
   });
 
-  // POST /api/sessions/:id/status  (local bus — hook ingestion)
+  // POST /api/sessions/:id/status — local bus (hook ingestion).
   r.post('/api/sessions/:id/status', (req: express.Request, res: express.Response) => {
     const session = deps.sessions.get(req.params.id);
     if (!session) return res.status(404).json({ error: 'no such session' });
     const { status, source } = (req.body || {}) as any;
-
-    // First Stop runs the auto-naming heuristic ONCE, never over a manual name.
-    // Keyed on source === 'stop' (not on the resulting status) so Stop→active still triggers it.
-    // Runs BEFORE setStatus so the single writeMeta in setStatus also persists the new name.
     if (source === 'stop' && session.meta.name_source !== 'manual' && !(session as any)._autoNamed) {
       (session as any)._autoNamed = true;
       const label = nameFromTranscript(session.transcriptId);
@@ -243,7 +267,6 @@ export function makeSessionsRouter(deps: Deps): express.Router {
         deps.broadcast(session, { type: 'renamed', sessionId: session.id, name: label, name_source: 'auto' });
       }
     }
-    // setStatus does the single writeMeta + broadcast, capturing any name change above.
     if (status) deps.setStatus(session, status);
     res.json({ ok: true, status: session.status });
   });
@@ -254,19 +277,16 @@ export function makeSessionsRouter(deps: Deps): express.Router {
     if (!session) return res.status(404).json({ error: 'no such session' });
     const { transcriptId, source } = (req.body || {}) as any;
     if (transcriptId) {
-      // startup|clear|resume|compact all keep the SAME Fleet session id under a
-      // possibly-new transcript id (invariant 2) — never spawn or kill here.
       if (session.transcriptId) deps.transcripts.delete(session.transcriptId);
       session.transcriptId = transcriptId;
       session.meta.transcriptId = transcriptId;
       deps.transcripts.set(transcriptId, session.id);
-      writeMeta(scopeOfSession(session), session.meta);
+      writeSessionMeta(session.id, session.meta);
     }
     const out: any = { ok: true, sessionId: session.id, transcriptId: session.transcriptId, source };
-    // SessionStart context seam (Plan 2): attach the assembled context block if built.
     const mem = optionalRequire(path.join(REPO_ROOT, 'lib', 'memory'));
     if (mem && typeof mem.buildSessionStartContext === 'function') {
-      try { out.context = mem.buildSessionStartContext(session); } catch { /* ignore */ }
+      try { out.context = mem.buildSessionStartContext(session, { source }); } catch { /* ignore */ }
     }
     res.json(out);
   });

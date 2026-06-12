@@ -1,11 +1,10 @@
 import express from 'express';
-import path from 'path';
 import type { Deps } from '../types';
 
 // lib (CommonJS, allowJs → any)
-const { writeDigest, rebuildSessionDigest } = require('../../lib/vault/digest');
-const { listConflicts, resolveConflict } = require('../../lib/conflicts');
-const { reindexScope } = require('../../lib/vault/manifest');
+const { writeDigest, rebuildScopeDigest } = require('../../lib/vault/digest');
+const { listConflicts, resolveConflict, scopeKeyOfNote } = require('../../lib/conflicts');
+const { reindexScope } = require('../../lib/vault/webindex');
 const { VAULT_ROOT } = require('../../lib/vault/paths');
 
 export function makeOpsRouter(deps: Deps): express.Router {
@@ -36,14 +35,15 @@ export function makeOpsRouter(deps: Deps): express.Router {
   });
 
   // POST /api/ops/:id/complete (local-bus callback the /fleet-* skills curl when done).
-  // { ok, error?, digest?, scopeDir? }. When ok + a digest is posted, the SERVER writes
-  // it under the op's still-held scope lock (the server is the sole digest writer).
+  // { ok, error?, digest?, scope?, key? }. When ok + a digest is posted, the SERVER
+  // writes it under the op's still-held scope lock (the server is the sole digest
+  // writer). FLAT vault: the digest is addressed by scope-as-data ({scope,key}).
   r.post('/api/ops/:id/complete', (req: express.Request, res: express.Response) => {
-    const { ok, error, digest, scopeDir } = (req.body || {}) as any;
+    const { ok, error, digest, scope, key } = (req.body || {}) as any;
     const op = deps.orchestrator.get(req.params.id);
     if (!op) return res.status(404).json({ error: 'no such op' });
-    if (ok && digest && scopeDir) {
-      try { writeDigest(scopeDir, digest); } catch { /* derived; non-fatal */ }
+    if (ok && digest && scope != null) {
+      try { writeDigest(scope, key == null ? '' : key, digest); } catch { /* derived; non-fatal */ }
     }
     if (ok === false) deps.orchestrator.fail(req.params.id, error || 'op failed');
     else deps.orchestrator.complete(req.params.id);
@@ -85,27 +85,28 @@ export function makeOpsRouter(deps: Deps): express.Router {
       });
       return res.status(202).json({ reconcile: deps.orchestrator._public(op) });
     }
-    // Mechanical annotation happened: refresh the manifest slice. Only rebuild the
-    // digest for SESSION-scope conflicts — the session digest is mechanical, but
+    // Mechanical annotation happened: refresh the web.json slice for the affected
+    // scope. FLAT vault: scope/key come from the note path (scopeKeyOfNote). The
     // feature/project digests are owned by the semantic `fleet-summarize` generator
-    // (rebuilding them here would clobber the synthesized prose with a bullet list).
+    // (rebuilding them mechanically here would clobber the synthesized prose with a
+    // bullet list — ownership boundary), so re-derive them by enqueuing `summarize`.
+    // Only `preferences` (which no semantic summarizer owns) is rebuilt mechanically.
     const annotatedAbs = result.annotatedAbs || result.newNoteAbs;
     try {
       if (annotatedAbs) {
-        // dir holding memory/ = grandparent of the note (notes live in <dir>/memory/).
-        const scopeDir = path.dirname(path.dirname(annotatedAbs));
-        reindexScope(path.join(scopeDir, 'memory'));
-        // A session-scope note lives under a `sessions/<id>/memory/` segment.
-        const isSessionScope = scopeDir.split(path.sep).includes('sessions');
-        if (isSessionScope) {
-          rebuildSessionDigest(scopeDir); // excludes superseded notes; stamps a new digest
-        } else {
-          // Feature/project: let the semantic generator re-derive the digest.
-          deps.orchestrator.enqueue({
-            name: 'summarize', scope: result.scope,
-            args: { scopeDir, scope: result.scope, level: 'feature' },
-            triggeredBy: 'system:resolve',
-          });
+        const { scope, key } = scopeKeyOfNote(annotatedAbs);
+        if (scope) {
+          reindexScope({ scope, key: key == null ? '' : key });
+          if (scope === 'preferences') {
+            rebuildScopeDigest(scope, key == null ? '' : key); // excludes superseded notes
+          } else {
+            // Feature/project: let the semantic generator re-derive the digest.
+            deps.orchestrator.enqueue({
+              name: 'summarize', scope: result.scope,
+              args: { scope, key, level: scope },
+              triggeredBy: 'system:resolve',
+            });
+          }
         }
       }
     } catch { /* derived/digest — non-fatal */ }

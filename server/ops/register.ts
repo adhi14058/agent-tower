@@ -13,7 +13,7 @@ const { makeMergeHandler } = require('../../lib/ops/handlers/merge');
 const { makeSemanticHandler } = require('../../lib/ops/handlers/semantic');
 const { makeRebuildGraphHandler } = require('../../lib/rebuildGraph');
 const { VAULT_ROOT } = require('../../lib/vault/paths');
-const { reindexScope, rebuildManifest, writeManifest, getManifest } = require('../../lib/vault/manifest');
+const { rebuildWebIndex, writeWebIndex, getWebIndex } = require('../../lib/vault/webindex');
 const graph = require('../../lib/graph');
 
 // --- Ops orchestrator (Module 4) --------------------------------------------
@@ -42,12 +42,12 @@ const OPS_CMD = (() => {
 
 // Mechanical handlers (server code, run instantly).
 orchestrator.registerOp('move', makeMoveHandler({
-  vaultRoot: VAULT_ROOT, reindexScope, enqueue: (o: any) => orchestrator.enqueue(o),
+  vaultRoot: VAULT_ROOT, enqueue: (o: any) => orchestrator.enqueue(o),
 }));
-orchestrator.registerOp('archive', makeArchiveHandler({ reindexScope }));
-orchestrator.registerOp('rebuild-indexes', makeRebuildIndexesHandler({ rebuildManifest, writeManifest }));
+orchestrator.registerOp('archive', makeArchiveHandler());
+orchestrator.registerOp('rebuild-indexes', makeRebuildIndexesHandler({ rebuildWebIndex, writeWebIndex }));
 orchestrator.registerOp('merge', makeMergeHandler({
-  reindexScope, enqueue: (o: any) => orchestrator.enqueue(o),
+  enqueue: (o: any) => orchestrator.enqueue(o),
 }));
 // Semantic handlers (agent in the pool; settled by the localhost completion bus).
 for (const opName of ['rehome-memory', 'consolidate', 'summarize', 'reconcile']) {
@@ -62,7 +62,7 @@ for (const opName of ['rehome-memory', 'consolidate', 'summarize', 'reconcile'])
 // than IDLE_MS. Not idle => the handler defers (re-enqueues + releases the lock).
 const GRAPH_IDLE_MS = Number(process.env.FLEET_GRAPH_IDLE_MS || 60_000);
 function newestVaultMtime() {
-  const m = getManifest();
+  const m = getWebIndex();
   let newest = graph.newestNoteMtime(m);
   for (const f of Object.values((m && m.files) || {})) {
     if (f && typeof (f as any).mtime === 'number' && (f as any).mtime > newest) newest = (f as any).mtime;

@@ -1,7 +1,7 @@
 import express from 'express';
 import type { Deps } from '../types';
 
-const { getManifest } = require('../../lib/vault/manifest');
+const { getWebIndex } = require('../../lib/vault/webindex');
 const graph = require('../../lib/graph');
 const { VAULT_ROOT } = require('../../lib/vault/paths');
 
@@ -10,7 +10,7 @@ export function makeGraphRouter(_deps: Deps): express.Router {
 
   r.get('/api/graph', (_req: express.Request, res: express.Response) => {
     try {
-      const m = getManifest();
+      const m = getWebIndex();
       const g = graph.readGraphJson(VAULT_ROOT);
       if (g && !graph.isStale(g._mtimeMs, m)) {
         return res.json({

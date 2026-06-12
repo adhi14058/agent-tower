@@ -1,44 +1,33 @@
-import fs from 'fs';
 import type { SessionSummary } from './types';
 
-// lib (CommonJS, allowJs → any) — match the require-style used in registry.ts / routes/sessions.ts.
-const { getManifest } = require('../lib/vault/manifest');
+// lib (CommonJS, allowJs → any).
+const { getWebIndex } = require('../lib/vault/webindex');
 const { listProjects } = require('../lib/projects');
 
 const INTERNAL_PROJECT_SEG = 'internal'; // reserved ops project — never user-visible
 
-// A persisted session is "empty"/non-resumable when it has no transcript, or its transcript file
-// (transcriptId is stored as an absolute .jsonl path) is gone or has no real content. Showing such
-// rows is pointless clutter — they can't be resumed — so we hide them from the tree.
-function hasUsableTranscript(transcriptId: unknown): boolean {
-  if (!transcriptId || typeof transcriptId !== 'string') return false;
-  if (transcriptId.endsWith('.jsonl')) {
-    try { return fs.statSync(transcriptId).size >= 200; } catch { return false; }
-  }
-  return true; // a non-path transcript id (e.g. a bare UUID) — assume usable
-}
-
-// Persisted (on-disk, not-live) sessions as stopped SessionSummary rows. Reserved and archived
-// sessions are excluded. status is forced to 'stopped' (the meta's last status is stale once the
-// PTY is gone). Caller dedups against live transcripts.
+// Persisted (on-disk, not-live) sessions as DORMANT ('stopped') SessionSummary rows,
+// rehydrated from web.json (spec §20). Only `archived:true` and reserved sessions are
+// excluded — a thin/absent transcript is NO LONGER dropped (the old 200-byte filter is
+// gone): such a row shows dormant and opens as a fresh PTY in the same home if it can't
+// resume. Caller dedups against live sessions by id + transcriptId.
 export function listPersisted(): SessionSummary[] {
-  const manifest = getManifest() as { sessions?: Record<string, { project: string; feature: string; meta: any }> };
+  const idx = getWebIndex() as { sessions?: Record<string, any> };
   const projects = (listProjects() as Array<{ name: string; path: string }>) || [];
   const byPath = new Map(projects.map((p) => [p.path, p.name]));
   const out: SessionSummary[] = [];
-  for (const [id, rec] of Object.entries(manifest.sessions || {})) {
-    if (rec.project === INTERNAL_PROJECT_SEG) continue;
-    const meta = rec.meta || {};
+  for (const [id, meta] of Object.entries(idx.sessions || {})) {
+    if (!meta) continue;
+    if (meta.project === INTERNAL_PROJECT_SEG || meta.reserved) continue;
     if (meta.archived) continue;
-    if (!hasUsableTranscript(meta.transcriptId)) continue; // hide empty/orphaned (non-resumable) rows
     const cwd = meta.cwd || '';
     out.push({
       id,
       projectPath: cwd,
-      projectName: byPath.get(cwd) || rec.project,
+      projectName: byPath.get(cwd) || meta.project,
       label: meta.name || id,
-      project: rec.project,
-      feature: rec.feature,
+      project: meta.project,
+      feature: meta.feature,
       session: id,
       name: meta.name || id,
       name_source: meta.name_source || 'default',
@@ -49,7 +38,9 @@ export function listPersisted(): SessionSummary[] {
       cmd: '',
       tags: meta.tags || [],
       running: false,
-    });
+      pendingMemory: false,
+      pendingCount: 0,
+    } as SessionSummary);
   }
   return out;
 }
