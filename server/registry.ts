@@ -199,4 +199,4 @@ const summarize = (s: Session) => ({
   reserved: !!s.reserved,
 });
 
-export { sessions, transcripts, spawnSession, summarize, setStatus, nextSessionLabel, autoTrackFromSettings, startIdleReaper };
+export { sessions, transcripts, spawnSession, summarize, setStatus, nextSessionLabel, autoTrackFromSettings, startIdleReaper, scopeOfSession };
