@@ -160,6 +160,23 @@ export function makeSessionsRouter(deps: Deps): express.Router {
     res.json({ ok: true, added_dirs: session.meta.added_dirs });
   });
 
+  // Soft-archive a persisted (on-disk) session by id so it stops appearing in the tree
+  // (invariant 9: never hard-delete). Best-effort. Used by resume (kill the cascade) + the
+  // archive route. Scope resolved from the manifest, falling back to caller-provided hints.
+  function archivePersisted(id: string, projectHint?: string, featureHint?: string): void {
+    try {
+      const rec = (getManifest() as any).sessions?.[id];
+      const project = rec?.project ?? projectHint;
+      const feature = rec?.feature ?? featureHint;
+      if (!project || !feature) return;
+      const scope = { project, feature, session: id };
+      const meta = readMeta(scope);
+      if (!meta || meta.archived) return;
+      writeMeta(scope, { ...meta, archived: true });
+      reindexScope(scopePath(scope));
+    } catch { /* best-effort */ }
+  }
+
   // POST /api/sessions/:id/resume
   r.post('/api/sessions/:id/resume', (req: express.Request, res: express.Response) => {
     const { transcriptId, path: cwd, project, feature } = (req.body || {}) as any;
@@ -172,8 +189,17 @@ export function makeSessionsRouter(deps: Deps): express.Router {
     const scope = base
       ? { path: base.cwd, project: base.project, feature: base.feature }
       : { path: cwd || process.cwd(), project, feature };
+    // `claude --resume` expects the session UUID, but transcriptId is stored as an absolute
+    // <uuid>.jsonl path. Pass the basename UUID so it actually resumes the conversation instead
+    // of silently starting a fresh one.
+    const resumeArg = (typeof transcriptId === 'string' && transcriptId.endsWith('.jsonl'))
+      ? path.basename(transcriptId, '.jsonl')
+      : transcriptId;
     try {
-      const fresh = deps.spawnSession({ ...scope, cmd: `${RESUME_BASE} ${transcriptId}` });
+      const fresh = deps.spawnSession({ ...scope, cmd: `${RESUME_BASE} ${resumeArg}` });
+      // Resuming a NOT-live (persisted) row: archive the source so the stopped row doesn't
+      // linger and re-spawn on the next click (the cascade that made clicks pile up sessions).
+      if (!base) archivePersisted(req.params.id, project, feature);
       deps.broadcastAll({ type: 'tree', sessionId: fresh.id });
       res.status(201).json({ ...deps.summarize(fresh), resumed: 'spawn' });
     } catch (e: any) {

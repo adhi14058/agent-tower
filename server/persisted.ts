@@ -1,3 +1,4 @@
+import fs from 'fs';
 import type { SessionSummary } from './types';
 
 // lib (CommonJS, allowJs → any) — match the require-style used in registry.ts / routes/sessions.ts.
@@ -5,6 +6,17 @@ const { getManifest } = require('../lib/vault/manifest');
 const { listProjects } = require('../lib/projects');
 
 const INTERNAL_PROJECT_SEG = 'internal'; // reserved ops project — never user-visible
+
+// A persisted session is "empty"/non-resumable when it has no transcript, or its transcript file
+// (transcriptId is stored as an absolute .jsonl path) is gone or has no real content. Showing such
+// rows is pointless clutter — they can't be resumed — so we hide them from the tree.
+function hasUsableTranscript(transcriptId: unknown): boolean {
+  if (!transcriptId || typeof transcriptId !== 'string') return false;
+  if (transcriptId.endsWith('.jsonl')) {
+    try { return fs.statSync(transcriptId).size >= 200; } catch { return false; }
+  }
+  return true; // a non-path transcript id (e.g. a bare UUID) — assume usable
+}
 
 // Persisted (on-disk, not-live) sessions as stopped SessionSummary rows. Reserved and archived
 // sessions are excluded. status is forced to 'stopped' (the meta's last status is stale once the
@@ -18,6 +30,7 @@ export function listPersisted(): SessionSummary[] {
     if (rec.project === INTERNAL_PROJECT_SEG) continue;
     const meta = rec.meta || {};
     if (meta.archived) continue;
+    if (!hasUsableTranscript(meta.transcriptId)) continue; // hide empty/orphaned (non-resumable) rows
     const cwd = meta.cwd || '';
     out.push({
       id,

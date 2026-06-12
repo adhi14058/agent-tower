@@ -27,9 +27,9 @@ test('persisted sessions enumerate as stopped; reserved hidden; archive hides (f
     let list = await (await request.get(`${srv.baseURL}/api/sessions`)).json();
     const byId = Object.fromEntries(list.map((s) => [s.id, s]));
 
-    // enumerated as stopped/not-running; reserved hidden; null-transcript present
+    // enumerated as stopped/not-running; reserved hidden; empty (null-transcript) hidden
     expect(byId['sess-a']).toMatchObject({ running: false, status: 'stopped', feature: 'auth' });
-    expect(byId['sess-b']).toMatchObject({ running: false, transcriptId: null });
+    expect(byId['sess-b']).toBeUndefined(); // null transcript → non-resumable → hidden
     expect(byId['sess-x']).toBeUndefined();
 
     // archive hides it; meta.json still on disk (never deleted); idempotent
@@ -76,6 +76,62 @@ test('a persisted row whose transcript goes live is deduped (live wins, by trans
     expect(dup.length).toBe(1);
     expect(dup[0].running).toBe(true);
     expect(list.find((s) => s.id === 'ghost')).toBeUndefined();
+  } finally {
+    await srv.stop();
+    fs.rmSync(vaultDir, { recursive: true, force: true });
+  }
+});
+
+test('resume passes the UUID (not the .jsonl path) to claude --resume, and archives the source row (no cascade)', async ({ request }) => {
+  const vaultDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-resume-'));
+  // A real transcript file so the row is shown (not hidden as empty); transcriptId is its PATH,
+  // exactly as the hooks store it (…/<uuid>.jsonl).
+  const uuid = 'c52a6ee1-5f21-466b-97c3-c3c6e40a78f4';
+  const tdir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-tx-'));
+  const tpath = path.join(tdir, `${uuid}.jsonl`);
+  fs.writeFileSync(tpath, 'x'.repeat(500)); // >=200 bytes so it counts as a usable transcript
+  seedSession(vaultDir, 'proj', 'auth', 'realsess', { name: 'real convo', transcriptId: tpath, cwd: '/tmp' });
+
+  const srv = await startServer({ vaultDir, env: { FLEET_RESUME_CMD: 'cat' } });
+  try {
+    let list = await (await request.get(`${srv.baseURL}/api/sessions`)).json();
+    expect(list.find((s) => s.id === 'realsess')).toMatchObject({ running: false, status: 'stopped' });
+
+    // resume it the way the UI does (transcriptId = the path + scope)
+    const resp = await request.post(`${srv.baseURL}/api/sessions/realsess/resume`, {
+      data: { transcriptId: tpath, path: '/tmp', project: 'proj', feature: 'auth' },
+    });
+    expect(resp.status()).toBe(201);
+    const fresh = await resp.json();
+    expect(fresh.running).toBe(true);
+    // the spawned command must use the bare UUID, NOT the .jsonl path
+    expect(fresh.cmd).toContain(uuid);
+    expect(fresh.cmd).not.toContain('.jsonl');
+    expect(fresh.cmd).not.toContain(tpath);
+
+    // the source row is archived → it no longer appears (clicking it again can't re-spawn)
+    list = await (await request.get(`${srv.baseURL}/api/sessions`)).json();
+    expect(list.find((s) => s.id === 'realsess')).toBeUndefined();
+    const metaPath = path.join(vaultDir, 'projects/proj/features/auth/sessions/realsess/meta.json');
+    expect(JSON.parse(fs.readFileSync(metaPath, 'utf8')).archived).toBe(true);
+  } finally {
+    await srv.stop();
+    fs.rmSync(vaultDir, { recursive: true, force: true });
+    fs.rmSync(tdir, { recursive: true, force: true });
+  }
+});
+
+test('empty/orphaned persisted sessions are hidden (null transcript or missing .jsonl)', async ({ request }) => {
+  const vaultDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-empty-'));
+  seedSession(vaultDir, 'proj', 'Unfiled', 'nulltx', { transcriptId: null });
+  seedSession(vaultDir, 'proj', 'Unfiled', 'missingtx', { transcriptId: '/tmp/does-not-exist-9c1f2.jsonl' });
+  seedSession(vaultDir, 'proj', 'Unfiled', 'realtx', { transcriptId: 'bare-usable-id' }); // non-path id → usable
+  const srv = await startServer({ vaultDir, env: { FLEET_RESUME_CMD: 'cat' } });
+  try {
+    const list = await (await request.get(`${srv.baseURL}/api/sessions`)).json();
+    expect(list.find((s) => s.id === 'nulltx')).toBeUndefined();
+    expect(list.find((s) => s.id === 'missingtx')).toBeUndefined();
+    expect(list.find((s) => s.id === 'realtx')).toMatchObject({ running: false, status: 'stopped' });
   } finally {
     await srv.stop();
     fs.rmSync(vaultDir, { recursive: true, force: true });
