@@ -41,5 +41,32 @@ test('an .html file renders in the preview iframe (not JSON)', async ({ page }) 
     await page.locator('[data-testid="vault-mode-preview"]').click();
     const frame = page.frameLocator('[data-testid="vault-html-iframe"]');
     await expect(frame.locator('#x')).toHaveText('Hi');
+    // No stale notice when preview is clean (dirty=false).
+    await expect(page.locator('[data-testid="vault-html-preview-stale"]')).not.toBeVisible();
+  } finally { await srv.stop(); }
+});
+
+test('html preview shows stale notice when there are unsaved edits', async ({ page }) => {
+  const srv = await startServer();
+  try {
+    await putVault(srv.baseURL, 'q.html', '<p>original</p>');
+    await page.goto(srv.baseURL);
+    await page.locator('[data-testid="rail-global-vault"]').click();
+    await page.waitForSelector('[data-testid="vault-tree"]');
+    await page.locator('[data-testid="vault-node-q.html"]').click();
+    // Edit the source to make it dirty.
+    const code = page.locator('[data-testid="vault-code"]');
+    await expect(code).toHaveValue('<p>original</p>');
+    await code.fill('<p>edited</p>');
+    await expect(page.locator('[data-testid="vault-save-state"]')).toContainText('unsaved');
+    // Switch to preview — stale notice must be visible.
+    await page.locator('[data-testid="vault-mode-preview"]').click();
+    await expect(page.locator('[data-testid="vault-html-preview-stale"]')).toBeVisible();
+    // Iframe must still be present.
+    await expect(page.locator('[data-testid="vault-html-iframe"]')).toBeVisible();
+    // Save clears the dirty flag → notice disappears.
+    await page.locator('[data-testid="vault-save"]').click();
+    await expect(page.locator('[data-testid="vault-save-state"]')).toContainText('saved', { timeout: 8000 });
+    await expect(page.locator('[data-testid="vault-html-preview-stale"]')).not.toBeVisible();
   } finally { await srv.stop(); }
 });

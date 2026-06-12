@@ -271,6 +271,7 @@ export default function VaultPage({ openPath }: { openPath?: string | null }) {
       setFm({});
       setMode('edit');
       setDirty(false);
+      setCodeText('');
     }
   }, [openMarkdown]);
 
@@ -492,13 +493,20 @@ export default function VaultPage({ openPath }: { openPath?: string | null }) {
                 />
               )}
               {fileType === 'html' && mode === 'preview' && selected && (
-                <iframe
-                  data-testid="vault-html-iframe"
-                  title={selected}
-                  src={`/api/vault/${selected}?raw=1`}
-                  className="w-full h-full bg-white"
-                  style={{ border: '2px solid var(--border-2)' }}
-                />
+                <div className="flex flex-col h-full">
+                  {dirty && (
+                    <div data-testid="vault-html-preview-stale" className="px-3 py-1 font-mono text-[10px] text-warn border-b border-border-1">
+                      Preview shows the last saved version — Save to update.
+                    </div>
+                  )}
+                  <iframe
+                    data-testid="vault-html-iframe"
+                    title={selected}
+                    src={`/api/vault/${selected}?raw=1`}
+                    className="w-full flex-1 bg-white"
+                    style={{ border: '2px solid var(--border-2)' }}
+                  />
+                </div>
               )}
 
               {/* image: inline display via ?raw=1 */}
