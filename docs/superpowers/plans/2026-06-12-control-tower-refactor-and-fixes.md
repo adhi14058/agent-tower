@@ -441,13 +441,39 @@ test('global views are opaque full-width; tree + panel are hidden behind', async
     const box = await overlay.boundingBox();
     const main = await page.locator('[data-testid="main-area"]').boundingBox();
     expect(Math.round(box.width)).toBe(Math.round(main.width));
-    // Back to the project view: terminal still attached (no re-replay needed).
-    await page.locator('[data-testid="rail-projects"]').click().catch(() => {}); // projects icon added in Phase C
+  } finally { await srv.stop(); }
+});
+
+// GUARDRAIL for the entire phase: the project layout must stay MOUNTED behind the
+// overlay. If the executor makes it conditional ({!showGlobalView && <layout>}),
+// switching through a global view unmounts <Terminals> → re-attach → double
+// scrollback. Round-trip through Home and assert exactly ONE attach for the id.
+test('switching through a global view does NOT re-attach the terminal', async ({ page }) => {
+  const srv = await startServer();
+  try {
+    const s = await (await fetch(`${srv.baseURL}/api/sessions`, { method: 'POST',
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: process.cwd(), cmd: 'cat' }) })).json();
+    await page.goto(srv.baseURL);
+    await page.waitForSelector(`[data-testid="terminal-${s.id}"]`);
+    await page.waitForTimeout(200); // let the initial attach land
+    const attachesFor = async () => page.evaluate((id) =>
+      (window.__fleetSent || []).filter((m) => m === 'attach' || (typeof m === 'object' && m.type === 'attach' && m.sessionId === id)).length, s.id);
+    const before = await attachesFor();
+    await page.locator('[data-testid="rail-global-home"]').click();
+    await expect(page.locator('[data-testid="global-home"]')).toBeVisible();
+    await page.locator('[data-testid="rail-global-vault"]').click();
+    await page.locator('[data-testid="rail-global-home"]').click();
+    // Return to the project view (activate the session via the command palette or tree).
+    await page.locator('[data-testid="rail-projects"]').click();
+    await page.locator(`[data-testid="project-open-${process.cwd()}"]`).click();
+    await page.waitForTimeout(200);
+    const after = await attachesFor();
+    expect(after).toBe(before); // no new attach — terminal never unmounted
   } finally { await srv.stop(); }
 });
 ```
 
-  (If Phase C isn't done yet, drop the last `rail-projects` line; re-add in Phase C.)
+  NOTE: `__fleetSent` records raw client sends; confirm its element shape in `useFleetSocket.ts` and adjust the filter (it may store the JSON string or the typed object). If Phase C's `rail-projects`/`project-open-*` aren't built yet, return to the project view by clicking a `tree-session-*` row instead, then re-tighten this test in Phase C.
 
 - [ ] **Step 6: Commit**
 
@@ -676,7 +702,10 @@ test('Projects icon: hover flyout lists projects; click opens the grid', async (
 });
 ```
 
-- [ ] **Step 4: Update `shell-layout.spec.js` test 1.** It asserts the rail has project circles directly; now they live in the flyout. Change any direct `rail-project-*` visibility assertion to first hover `rail-projects-wrap`. Keep the global-icons + add-project + settings assertions.
+- [ ] **Step 4: Reconcile EVERY spec that touches a project circle.** The flyout circles are `invisible opacity-0` until hover, and Playwright will not click an invisible element. Grep all specs and fix each hit to hover `rail-projects-wrap` first (or use the grid page):
+
+Run: `grep -rn "rail-project-" test/e2e`
+Expected: a list (likely `shell-layout`, `mvp-contract`, `projects`, and any command-palette/project-open flow). For each, insert `await page.locator('[data-testid="rail-projects-wrap"]').hover();` before the circle is clicked/asserted-visible. Keep the global-icons + add-project + settings assertions in shell-layout test 1.
 
 - [ ] **Step 5: Run**
 
@@ -773,6 +802,8 @@ setInterval(() => {
 const noneRunning = [...sessions.values()].every((s) => s.status !== 'active' && s.status !== 'working');
 ```
 
+- [ ] **Step 4b: Inbox vocab check.** The `/api/inbox` handler (server.js:740) builds the needs-you count. Confirm it keys on `status === 'needs-you'` (not a status allow/deny-list that a new `working` value would wrongly fall into). If it branches on any status string, ensure `working` is classified as "not an inbox item" (working sessions are busy, not waiting). Run `grep -n "status" server.js | sed -n '/inbox/,+20p'` or read lines 740-772 and reconcile.
+
 - [ ] **Step 5: Reactivate on input.** In the WS `input` handler (where `lastActivity` is stamped in Step 2), if `session.status === 'idle'` flip it back to `active` and broadcast a `status`:
 ```js
 if (session.status === 'idle') {
@@ -820,10 +851,20 @@ curl -s -XPOST "$FLEET_NOTIFY_URL/api/sessions/$FLEET_SESSION/status" \
 ```
   Then `chmod +x hooks/user-prompt-submit.sh`.
 
-- [ ] **Step 3: Register the hook.** Find how the other hooks are wired (grep the repo for `stop.sh` / `session-start.sh` in `.claude/`), and add a `UserPromptSubmit` entry pointing at `hooks/user-prompt-submit.sh` in the same settings file, matching the existing format.
+- [ ] **Step 3: Register the hook (verified mechanism).** The server passes `--settings <repo>/.claude/settings.json` to every spawned Claude (server.js:159-164), so hooks added there reach all sessions. Add a `UserPromptSubmit` block to `.claude/settings.json` alongside the existing `SessionStart`/`Stop`/`Notification`/`PostToolUse` blocks, using the **absolute** path format the others use:
 
-Run: `grep -rn "stop.sh\|session-start.sh\|UserPromptSubmit\|hooks/" .claude/ 2>/dev/null`
-Expected: shows the hooks config; add the new entry alongside.
+```json
+"UserPromptSubmit": [
+  {
+    "matcher": "",
+    "hooks": [
+      { "type": "command", "command": "/home/adhi/Projects/Personal/claude-over-web/hooks/user-prompt-submit.sh", "timeout": 15 }
+    ]
+  }
+]
+```
+
+  ⚠️ **The e2e in D4 drives `/api/sessions/:id/status` directly — it does NOT exercise the hook firing.** So this registration is the *only* thing that makes `working` appear in the real app, and no automated test guards it. After wiring, do a manual smoke (D4 Step 4) confirming a real prompt flips the dot to amber.
 
 - [ ] **Step 4: Commit**
 
@@ -856,26 +897,29 @@ async function postStatus(baseURL, id, body) {
     headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 }
 
-test('working → amber pulsing dot; Stop → active (green) and auto-names', async ({ page }) => {
+// NOTE: this drives the status bus directly — it verifies the SERVER + UI mapping,
+// not the hook trigger. The naming re-key (D2 Step 1) is guarded by hooks.spec.js
+// (see Step 1b), not here (a cat session's transcript yields no name).
+test('working → amber pulsing dot; active → green', async ({ page }) => {
   const srv = await startServer();
   try {
     const s = await newSession(srv.baseURL);
     await page.goto(srv.baseURL);
     await page.waitForSelector(`[data-testid="session-dot-${s.id}"]`);
+    const dot = page.locator(`[data-testid="session-dot-${s.id}"]`);
 
     await postStatus(srv.baseURL, s.id, { status: 'working', source: 'user-prompt-submit' });
-    const dot = page.locator(`[data-testid="session-dot-${s.id}"]`);
     await expect(dot).toHaveAttribute('data-status', 'working');
     await expect(dot).toHaveCSS('background-color', 'rgb(217, 180, 91)'); // --warn #d9b45b
 
-    await postStatus(srv.baseURL, s.id, { status: 'idle', source: 'stop' }); // hook posts 'active'; verify server keeps active path
-    // The server's stop handler keys naming on source==='stop'; the resulting status is what was posted.
     await postStatus(srv.baseURL, s.id, { status: 'active', source: 'stop' });
     await expect(dot).toHaveAttribute('data-status', 'active');
     await expect(dot).toHaveCSS('background-color', 'rgb(74, 222, 128)'); // --accent/--ok
   } finally { await srv.stop(); }
 });
 ```
+
+- [ ] **Step 1b: Guard the naming re-key in `hooks.spec.js`.** The naming re-key is the real regression risk. Inspect `hooks.spec.js`: confirm its Stop simulation posts `{source:'stop'}` (not a bare `{status:'idle'}`). If it posts bare idle, update it to `{status:'active', source:'stop'}` so the first-Stop naming path is exercised and the spec stays meaningful. This spec — not the UI spec above — is what proves auto-naming survived the re-key.
 
 - [ ] **Step 2: Run**
 
