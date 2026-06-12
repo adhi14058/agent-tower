@@ -21,6 +21,7 @@ import '@toast-ui/editor/dist/theme/toastui-editor-dark.css';
 import '../styles/vault-editor.css';
 import type { VaultEntry } from '../types';
 import Empty from '../components/states/Empty';
+import { useDialog } from '../hooks/useDialog';
 
 // --- vault REST ---------------------------------------------------------------
 async function listDir(relPath: string): Promise<VaultEntry[]> {
@@ -148,6 +149,7 @@ function TreeNode({ name, relPath, type, depth, selected, onOpen, reloadKey }: T
 type Mode = 'edit' | 'preview';
 
 export default function VaultPage({ openPath }: { openPath?: string | null }) {
+  const dialog = useDialog();
   const [roots, setRoots] = useState<VaultEntry[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [fileType, setFileType] = useState<'md' | 'html' | null>(null);
@@ -275,8 +277,7 @@ export default function VaultPage({ openPath }: { openPath?: string | null }) {
 
   const onDelete = useCallback(async () => {
     if (!selected) return;
-    // eslint-disable-next-line no-alert
-    if (!window.confirm(`Delete ${selected}?`)) return;
+    if (!(await dialog.confirm(`Delete ${selected}?`, { title: 'Delete note', danger: true, okLabel: 'Delete' }))) return;
     try {
       await deleteFile(selected);
       setSelected(null);
@@ -288,7 +289,7 @@ export default function VaultPage({ openPath }: { openPath?: string | null }) {
     } catch (e) {
       setFileError(e instanceof Error ? e.message : String(e));
     }
-  }, [selected, loadRoots]);
+  }, [selected, loadRoots, dialog]);
 
   const title = fm.title || (selected ? selected.split('/').pop() : '');
   const showEditor = fileType === 'md';

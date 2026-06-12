@@ -5,6 +5,7 @@
 // accent-on-hover (no filled buttons).
 import { useEffect, useRef, useState } from 'react';
 import { useFleetSocket } from '../hooks/useFleetSocket';
+import { useDialog } from '../hooks/useDialog';
 import type { SessionSummary } from '../types';
 
 async function post(path: string, body?: unknown): Promise<unknown> {
@@ -27,6 +28,7 @@ interface SessionMenuBarProps {
 }
 
 export default function SessionMenuBar({ session, onRenamed, onClose, onChanged }: SessionMenuBarProps) {
+  const dialog = useDialog();
   const { status } = useFleetSocket();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -79,11 +81,11 @@ export default function SessionMenuBar({ session, onRenamed, onClose, onChanged 
       if (kind === 'duplicate') { await post(`/api/sessions/${session.id}/duplicate`); }
       else if (kind === 'restart') { await post(`/api/sessions/${session.id}/restart`); }
       else if (kind === 'add-dir') {
-        const dir = window.prompt('Add a directory to this session:');
+        const dir = await dialog.prompt('Add a directory to this session:', { title: 'Add dir' });
         if (dir) await post(`/api/sessions/${session.id}/add-dir`, { dir });
       } else if (kind === 'reveal') {
         // Vault reveal is a Plan-2/host concern; surface the derived path.
-        window.alert(`vault scope:\nprojects/${session.project}/features/${session.feature}/sessions/${session.id}`);
+        await dialog.alert(`vault scope:\nprojects/${session.project}/features/${session.feature}/sessions/${session.id}`, { title: 'Reveal vault' });
         return;
       } else if (kind === 'close') {
         await fetch(`/api/sessions/${session.id}`, { method: 'DELETE' });
@@ -92,7 +94,7 @@ export default function SessionMenuBar({ session, onRenamed, onClose, onChanged 
       }
       onChanged && onChanged();
     } catch (e) {
-      window.alert(`Action failed: ${e instanceof Error ? e.message : String(e)}`);
+      await dialog.alert(`Action failed: ${e instanceof Error ? e.message : String(e)}`, { title: 'Error' });
     }
   }
 

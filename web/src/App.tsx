@@ -5,6 +5,7 @@
 // plans. The single multiplexed socket drives live updates (renamed/status/tree)
 // and the live/reconnecting pill + Disconnected overlay.
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useDialog } from './hooks/useDialog';
 import Rail from './components/Rail';
 import SessionTree from './components/SessionTree';
 import Terminals from './components/Terminals';
@@ -63,6 +64,7 @@ async function postJSON<T = unknown>(path: string, body?: unknown): Promise<T> {
 }
 
 export default function App() {
+  const dialog = useDialog();
   const { onMessage } = useFleetSocket();
 
   const [loading, setLoading] = useState(true);
@@ -268,9 +270,9 @@ export default function App() {
       setActiveId(s.id);
       setView({ kind: 'project', path: project.path });
     } catch (e) {
-      window.alert(`Could not start session: ${e instanceof Error ? e.message : String(e)}`);
+      await dialog.alert(`Could not start session: ${e instanceof Error ? e.message : String(e)}`, { title: 'Error' });
     }
-  }, []);
+  }, [dialog]);
 
   const openProjectInTree = useCallback((p: ProjectSummary) => {
     setView({ kind: 'project', path: p.path });
@@ -281,15 +283,15 @@ export default function App() {
 
   const addFeature = useCallback(async () => {
     if (!activeProject) return;
-    const name = window.prompt('New feature name:');
+    const name = await dialog.prompt('New feature name:', { title: 'New feature' });
     if (!name) return;
     try {
       const r = await postJSON<{ features: string[] }>('/api/features', { project: activeProject.path, name });
       if (r && r.features) setFeatures(r.features);
     } catch (e) {
-      window.alert(`Could not create feature: ${e instanceof Error ? e.message : String(e)}`);
+      await dialog.alert(`Could not create feature: ${e instanceof Error ? e.message : String(e)}`, { title: 'Error' });
     }
-  }, [activeProject]);
+  }, [activeProject, dialog]);
 
   const closeSession = useCallback(async (id: string) => {
     try { await rest(`/api/sessions/${id}`, { method: 'DELETE' }); } catch { /* ignore */ }
@@ -298,7 +300,7 @@ export default function App() {
   }, []);
 
   const addProject = useCallback(async () => {
-    const dir = window.prompt('Project absolute path:');
+    const dir = await dialog.prompt('Project absolute path:', { title: 'Add project' });
     if (!dir) return;
     try {
       const s = await postJSON<SessionSummary>('/api/sessions', { path: dir });
@@ -306,9 +308,9 @@ export default function App() {
       setActiveId(s.id);
       setView({ kind: 'project', path: s.projectPath });
     } catch (e) {
-      window.alert(`Could not add project: ${e instanceof Error ? e.message : String(e)}`);
+      await dialog.alert(`Could not add project: ${e instanceof Error ? e.message : String(e)}`, { title: 'Error' });
     }
-  }, [refresh]);
+  }, [dialog, refresh]);
 
   // --- splitter resize handlers (clamp + persist) ------------------------------
   const onTreeResize = useCallback((dx: number) => {
