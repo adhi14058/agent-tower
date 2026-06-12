@@ -23,16 +23,15 @@ type ListState =
   | { kind: 'error'; message: string }
   | { kind: 'ready'; artifacts: Artifact[] };
 
-// Build the iframe src for an artifact (raw bytes, text/html).
+// Build the iframe src for an artifact (raw bytes, text/html). The scope + entry live
+// in the URL PATH (not a query string) so the document URL ends at the real nested
+// file — that's what lets a multi-file artifact's RELATIVE refs (assets/atlas.css,
+// pages/x.html) resolve against the right artifact dir instead of losing the scope.
+// Each segment is encoded individually; the entry's own '/' separators are preserved.
 function fileSrc(session: string, a: Artifact): string {
-  const qs = new URLSearchParams({
-    project: a.project ?? '',
-    feature: a.feature ?? '',
-    session,
-    slug: a.slug,
-    entry: a.entry || 'index.html',
-  });
-  return `/api/artifacts/file?${qs.toString()}`;
+  const seg = (s: string) => encodeURIComponent(s);
+  const entry = (a.entry || 'index.html').split('/').map(seg).join('/');
+  return `/api/artifacts/file/${seg(a.project ?? '')}/${seg(a.feature ?? '')}/${seg(session)}/${seg(a.slug)}/${entry}`;
 }
 
 export default function ArtifactsTab({ session }: { session: SessionSummary }) {

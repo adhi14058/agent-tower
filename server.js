@@ -139,9 +139,11 @@ setInterval(() => {
 app.use(memoryRouter({ sessions, broadcast }));
 app.use(sessionBusRouter({ sessions }));
 app.use(filesRouter());
-// Plan 3 (Artifacts): GET /api/artifacts (list) + GET /api/artifacts/file (raw bytes
-// with text/html so an <iframe src> renders the artifact). POST /api/artifacts is
-// defined below (after broadcast helpers); Express dispatches the same path by method.
+// Plan 3 (Artifacts): GET /api/artifacts (list) + GET /api/artifacts/file/<scope>/<entry>
+// (raw bytes with the right Content-Type so an <iframe src> renders the artifact — the
+// scope + entry are in the PATH, not a query string, so a multi-file artifact's relative
+// sub-resources resolve). POST /api/artifacts is defined below (after broadcast helpers);
+// Express dispatches the same path by method.
 app.use(artifactsRouter());
 
 // Best-effort: read a project's .claude/settings.json for already-added dirs and

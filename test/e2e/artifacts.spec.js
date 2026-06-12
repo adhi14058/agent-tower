@@ -168,6 +168,13 @@ test('validation + idempotency: traversal 400, missing dir 404, re-post is singl
   } finally { await srv.stop(); }
 });
 
+// Build the path-based file URL the iframe uses (scope + entry in the PATH).
+function fileUrl(srv, s, slug, entry) {
+  const seg = (x) => encodeURIComponent(x);
+  const e = (entry || 'index.html').split('/').map(seg).join('/');
+  return `${srv.baseURL}/api/artifacts/file/${seg(s.project)}/${seg(s.feature)}/${seg(s.id)}/${seg(slug)}/${e}`;
+}
+
 test('GET /api/artifacts/file serves the artifact as text/html for the iframe', async () => {
   const srv = await startServer();
   try {
@@ -175,17 +182,56 @@ test('GET /api/artifacts/file serves the artifact as text/html for the iframe', 
     seedArtifact(srv, s, 'demo', '<h1>fixture-body</h1>');
     await post(srv.baseURL, '/api/artifacts', { project: s.project, feature: s.feature, session: s.id, slug: 'demo', title: 'Demo' });
 
-    const url = `${srv.baseURL}/api/artifacts/file?project=${encodeURIComponent(s.project)}`
-      + `&feature=${encodeURIComponent(s.feature)}&session=${encodeURIComponent(s.id)}&slug=demo&entry=index.html`;
-    const res = await fetch(url);
+    const res = await fetch(fileUrl(srv, s, 'demo', 'index.html'));
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toMatch(/text\/html/);
     expect(await res.text()).toContain('fixture-body');
 
-    // Traversal on the file route is rejected.
-    const bad = await fetch(`${srv.baseURL}/api/artifacts/file?project=${encodeURIComponent(s.project)}`
-      + `&feature=${encodeURIComponent(s.feature)}&session=${encodeURIComponent(s.id)}&slug=demo&entry=../../../etc/passwd`);
+    // Traversal is rejected by the handler's own scope guard. Encoded slashes (`%2f`)
+    // keep the `..` segments inside ONE splat segment so it reaches this route (rather
+    // than being shadowed by express.static's own `..` rejection) — proving the guard.
+    const bad = await fetch(`${srv.baseURL}/api/artifacts/file/${encodeURIComponent(s.project)}`
+      + `/${encodeURIComponent(s.feature)}/${encodeURIComponent(s.id)}/demo/..%2f..%2f..%2fetc%2fpasswd`);
     expect(bad.status).toBe(400);
+    expect(await bad.text()).not.toContain('root:');
+  } finally { await srv.stop(); }
+});
+
+test('multi-file artifact: a relative <link> sub-resource resolves against the entry URL', async () => {
+  // The html-over-md handbook keeps its CSS/JS in external files and links sibling
+  // pages — all RELATIVE. The iframe loads index.html; the browser resolves those refs
+  // against the document URL. With the path scheme that URL ends at the real nested
+  // file, so `assets/atlas.css` reaches the artifact's own assets dir (regression test
+  // for the query-string scheme that dropped the scope and left the page unstyled).
+  const srv = await startServer();
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'demo 1' }); // a feature name with a space
+    const dir = seedArtifact(srv, s, 'handbook',
+      '<!doctype html><link rel="stylesheet" href="assets/atlas.css"><a href="pages/x.html">x</a>');
+    fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'assets', 'atlas.css'), 'body{color:#bada55}');
+    fs.mkdirSync(path.join(dir, 'pages'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'pages', 'x.html'), '<h1>page x</h1>');
+    await post(srv.baseURL, '/api/artifacts', { project: s.project, feature: s.feature, session: s.id, slug: 'handbook' });
+
+    // The entry the iframe loads.
+    const indexUrl = fileUrl(srv, s, 'handbook', 'index.html');
+    const index = await fetch(indexUrl);
+    expect(index.status).toBe(200);
+
+    // Resolve the relative stylesheet ref exactly as the browser would, then fetch it.
+    const cssUrl = new URL('assets/atlas.css', indexUrl).toString();
+    const css = await fetch(cssUrl);
+    expect(css.status).toBe(200);
+    expect(css.headers.get('content-type')).toMatch(/text\/css/);
+    expect(await css.text()).toContain('#bada55');
+
+    // A relative sibling-page link resolves too (served as html).
+    const pageUrl = new URL('pages/x.html', indexUrl).toString();
+    const page = await fetch(pageUrl);
+    expect(page.status).toBe(200);
+    expect(page.headers.get('content-type')).toMatch(/text\/html/);
+    expect(await page.text()).toContain('page x');
   } finally { await srv.stop(); }
 });
 
