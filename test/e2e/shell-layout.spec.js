@@ -265,3 +265,18 @@ test('9: switching through a global view does NOT re-attach the terminal', async
     expect(after).toBe(before); // no new attach — terminal never unmounted
   } finally { await srv.stop(); }
 });
+
+test('10: Esc closes the ⋯ session menu (small-UI sweep, issue 11)', async ({ page }) => {
+  const srv = await startServer();
+  try {
+    await newSession(srv.baseURL, 'cat');
+    await page.goto(srv.baseURL);
+    await page.waitForSelector('[data-testid="session-menu"]');
+    await page.locator('[data-testid="session-menu"]').click();
+    // Menu is open.
+    await expect(page.locator('[role="menu"]')).toBeVisible();
+    // Esc should close it without navigating.
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[role="menu"]')).toHaveCount(0);
+  } finally { await srv.stop(); }
+});

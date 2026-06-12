@@ -43,7 +43,6 @@ interface RailProps {
   activeProjectPath: string | null;
   onSelectProject: (p: ProjectSummary) => void;
   needsYouCount?: number;
-  linkedPaths?: Set<string>;
   onAddProject?: () => void;
   onSettings?: () => void;
   onCommandPalette?: () => void;

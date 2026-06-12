@@ -45,7 +45,10 @@ export default function SessionMenuBar({ session, onRenamed, onClose, onChanged 
   }
 
   useEffect(() => {
-    const onDocKey = (e: KeyboardEvent) => { if (e.key === 'F2' && session && !editing) startEdit(); };
+    const onDocKey = (e: KeyboardEvent) => {
+      if (e.key === 'F2' && session && !editing) { startEdit(); }
+      else if (e.key === 'Escape' && menuOpen) { setMenuOpen(false); }
+    };
     const onDocClick = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
     };
@@ -53,7 +56,7 @@ export default function SessionMenuBar({ session, onRenamed, onClose, onChanged 
     document.addEventListener('mousedown', onDocClick);
     return () => { document.removeEventListener('keydown', onDocKey); document.removeEventListener('mousedown', onDocClick); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, editing]);
+  }, [session, editing, menuOpen]);
 
   if (!session) {
     return (

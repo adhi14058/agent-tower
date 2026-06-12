@@ -174,7 +174,6 @@ export interface TabEntry {
   key: TabKey;
   label: string;
   Component: TabComponent | null;
-  stubLabel: string;
 }
 
 // --- Module 5: memory graph (GET /api/graph) ---------------------------------

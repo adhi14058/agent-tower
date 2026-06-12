@@ -28,7 +28,7 @@ import { useOps } from './pages/useOps';
 import { onOpenInVault } from './lib/vaultNav';
 import { useFleetSocket } from './hooks/useFleetSocket';
 import type {
-  AppView, GlobalViewKey, InboxItem, ProjectSummary, SessionSummary,
+  AppView, InboxItem, ProjectSummary, SessionSummary,
 } from './types';
 
 // --- localStorage-persisted pane sizes (px) ---------------------------------
@@ -40,17 +40,6 @@ const readSize = (k: string, fallback: number) => {
 };
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-// The ▤ Vault view is owned by Plan 2 (<VaultPage>); ▦ Home, ◔ Memory-graph, and
-// ⚑ Inbox are Plan 5 (real pages below); ⚒ Ops is Plan 4. Any remaining global key
-// falls back to this labeled placeholder.
-const GLOBAL_LABELS: Record<GlobalViewKey, string> = {
-  home: '# home — built by Plan 5',
-  memory: '# memory — graph view built by Plan 5',
-  vault: '# vault — built by Plan 2',
-  ops: '# ops — built by Plan 4',
-  inbox: '# inbox — built by Plan 5',
-  projects: '# projects',
-};
 
 async function rest<T = unknown>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
@@ -400,13 +389,13 @@ export default function App() {
             onNewSession={(p) => spawnSession(p)} />
         );
       default: {
-        // Fallback placeholder for any unhandled global key (e.g. future 'projects').
+        // Fallback for any unhandled global key (defensive; all known keys have cases above).
         const key = view.key as string;
         return (
           <div className="h-full w-full grid place-items-center font-mono text-text-3 text-sm">
             {error
               ? <ErrorState message={error} onRetry={() => { setError(null); refresh().catch((e) => setError(String(e))); }} />
-              : <span>{GLOBAL_LABELS[key as GlobalViewKey] ?? `# ${key}`}</span>}
+              : <span>{`# ${key}`}</span>}
           </div>
         );
       }

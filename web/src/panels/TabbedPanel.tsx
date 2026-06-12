@@ -1,11 +1,10 @@
 // The tabbed-panel SHELL. Fixed tab order: Artifacts · Notes · Diff · Cost ·
-// Files · Memory. Each tab is a labeled STUB until a sibling plan supplies a real
-// Component for its key.
+// Files · Memory. All six tabs have real components registered in the registry
+// below. The fallback (no active session) renders a neutral "# no session" message.
 //
 // CANONICAL CONTRACT (P3 A7): `tabsFor(sessionId)` returns entries shaped
-// `{ key, label, Component }`. Stub tabs have `Component: null` (and a `stubLabel`
-// the shell renders). Sibling plans replace a stub by supplying a real Component
-// for its key in the registry below — e.g. `setTabComponent('artifacts', ArtifactsTab)`.
+// `{ key, label, Component }`. Sibling plans install a real Component for their
+// key via `setTabComponent(key, Component)`.
 import { useState } from 'react';
 import type { SessionSummary, TabComponent, TabEntry, TabKey } from '../types';
 import MemoryTab from '../components/tabs/MemoryTab';
@@ -14,16 +13,6 @@ import DiffTab from '../components/tabs/DiffTab';
 import CostTab from '../components/tabs/CostTab';
 import NotesTab from '../components/tabs/NotesTab';
 import FilesTab from '../components/tabs/FilesTab';
-
-// The six stub labels, rendered as code comments in --text-3.
-const STUB_LABELS: Record<TabKey, string> = {
-  artifacts: '# artifacts — built by Plan 3',
-  notes: '# notes — built by Plan 2',
-  diff: '# diff — built by Plan 5',
-  cost: '# cost — built by Plan 5',
-  files: '# files — built by Plan 3',
-  memory: '# memory — built by Plan 2',
-};
 
 // Fixed display order + labels. `Component` starts null (stub); siblings override.
 const TAB_ORDER: { key: TabKey; label: string }[] = [
@@ -57,13 +46,12 @@ setTabComponent('notes', NotesTab);
 setTabComponent('files', FilesTab);
 
 // The canonical registry accessor. `sessionId` is accepted so a sibling could
-// vary tabs per session; the stub set is identical for every session.
+// vary tabs per session; all tabs are uniform across sessions.
 export function tabsFor(_sessionId?: string): TabEntry[] {
   return TAB_ORDER.map(({ key, label }) => ({
     key,
     label,
     Component: componentRegistry.get(key) ?? null,
-    stubLabel: STUB_LABELS[key],
   }));
 }
 
@@ -140,7 +128,7 @@ export default function TabbedPanel({ session, collapsed, onToggleCollapse }: Ta
           ? <Active session={session} />
           : (
             <div className="h-full w-full p-3 font-mono text-text-3 text-xs" data-testid="tab-stub">
-              {active.stubLabel}
+              # no session
             </div>
           )}
       </div>
