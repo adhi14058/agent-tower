@@ -1,0 +1,48 @@
+import path from 'path';
+import fs from 'fs';
+
+// What to run inside each PTY by default. A project in projects.json may override
+// it with its own `cmd`. node-pty execs a binary directly (no shell), so the
+// `clauded` alias is baked in here: `claude` + flags, ENABLE_TOOL_SEARCH in env.
+const DEFAULT_CMD = process.env.CMD || 'claude --dangerously-skip-permissions --ide';
+const PORT = process.env.PORT || 3000;
+// The command used to resume a Claude transcript (focus-or-spawn, §9). Overridable
+// so tests can substitute a deterministic command instead of launching claude.
+const RESUME_BASE = process.env.FLEET_RESUME_CMD || 'claude --resume';
+
+// Per-session retained output (bytes), replayed once when a browser attaches so a
+// reconnecting/switching client sees scrollback. Bounded to bound memory.
+const BUFFER_LIMIT = 1_500_000;
+
+function optionalRequire(p: string) { try { return require(p); } catch { return null; } }
+
+// Split a command string into [file, ...args], respecting single/double quotes so
+// a quoted argument with spaces (e.g. bash -c "echo a; echo b") stays one token.
+// node-pty execs the binary directly (no shell), so this is the whole parse.
+// The default `claude --flags` cmd has no quotes and tokenizes identically to the
+// old `split(' ')`, so existing behavior is unchanged.
+function tokenize(cmd: string) {
+  const out = [];
+  const re = /"((?:[^"\\]|\\.)*)"|'([^']*)'|(\S+)/g;
+  let m;
+  while ((m = re.exec(cmd)) !== null) {
+    if (m[1] !== undefined) out.push(m[1].replace(/\\(.)/g, '$1'));
+    else if (m[2] !== undefined) out.push(m[2]);
+    else out.push(m[3]);
+  }
+  return out;
+}
+
+// NOTE: __dirname here resolves to <repo>/server, not repo root. This differs from
+// server.js's __dirname (repo root). Latent until cutover; server.js stays authoritative.
+const FLEET_SETTINGS = path.join(__dirname, '.claude', 'settings.json');
+const FLEET_MCP = path.join(__dirname, '.mcp.json');
+function withFleetConfig(file: string, args: string[]) {
+  if (path.basename(file) !== 'claude') return args;
+  const extra: string[] = [];
+  if (fs.existsSync(FLEET_SETTINGS)) extra.push('--settings', FLEET_SETTINGS);
+  if (fs.existsSync(FLEET_MCP)) extra.push('--mcp-config', FLEET_MCP);
+  return [...args, ...extra];
+}
+
+export { DEFAULT_CMD, PORT, BUFFER_LIMIT, RESUME_BASE, tokenize, withFleetConfig, optionalRequire };

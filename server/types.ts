@@ -1,0 +1,148 @@
+// Shared wire types: server registry shapes + the WebSocket protocol.
+// SessionSummary, SessionStatus, NameSource, and the ServerMessage union are
+// copied VERBATIM from web/src/types.ts so the client and server share one contract.
+
+// --- REST: a session as returned by summarize() (server.js) ------------------
+export type SessionStatus = 'working' | 'active' | 'idle' | 'needs-you' | 'exited';
+export type NameSource = 'default' | 'auto' | 'manual';
+
+export interface SessionSummary {
+  id: string;
+  projectPath: string;
+  projectName: string;
+  label: string;
+  project: string;
+  feature: string;
+  session: string; // === id
+  name: string;
+  name_source: NameSource;
+  status: SessionStatus;
+  cost: unknown | null;
+  cwd: string;
+  transcriptId: string | null;
+  cmd: string;
+  tags: string[];
+}
+
+// --- Ops (Plan 4) ------------------------------------------------------------
+export type OpState = 'queued' | 'running' | 'done' | 'failed' | 'needs-you';
+
+export interface OpLogLine {
+  at: number;
+  line: string;
+}
+
+export interface OpRecord {
+  id: string;
+  name: string;
+  args: Record<string, unknown>;
+  triggeredBy: string;
+  scopeKeys: string[];
+  state: OpState;
+  retries: number;
+  sessionId: string | null;
+  error: string | null;
+  createdAt: number;
+  startedAt: number | null;
+  endedAt: number | null;
+  log: OpLogLine[];
+}
+
+// --- Memory & vault (Plan 2) -------------------------------------------------
+export type MemoryScope = 'session' | 'feature' | 'project' | 'preferences';
+
+// --- WebSocket protocol (one socket per page, sessionId-tagged) --------------
+// server -> client
+export interface OutputMessage { type: 'output'; sessionId: string; data: string }
+export interface ExitMessage { type: 'exit'; sessionId: string }
+export interface RenamedMessage { type: 'renamed'; sessionId: string; name: string; name_source: NameSource }
+export interface StatusMessage { type: 'status'; sessionId: string; status: SessionStatus }
+export interface TreeMessage { type: 'tree'; sessionId: string }
+// Plan 2: a memory note was written / a digest rebuilt for a session+scope.
+export interface MemoryMessage {
+  type: 'memory';
+  sessionId: string;
+  scope: MemoryScope;
+  notePath: string;
+}
+// Plan 3: an artifact was registered for a session (skill curl or PostToolUse hook).
+// The Artifacts tab auto-opens it when sessionId matches the open session.
+export interface ArtifactMessage {
+  type: 'artifact';
+  sessionId: string;
+  project: string;
+  feature: string;
+  slug: string;
+  title: string;
+  entry: string;
+}
+// Plan 4: an op's state changed. Rides the multiplexed socket via broadcastAll
+// (server.js), so it is NOT sessionId-tagged at the top level — the op record is
+// nested under `op` (the watch-terminal reads op.sessionId).
+export interface OpMessage {
+  type: 'op';
+  op: OpRecord;
+}
+
+export type ServerMessage =
+  | OutputMessage
+  | ExitMessage
+  | RenamedMessage
+  | StatusMessage
+  | TreeMessage
+  | MemoryMessage
+  | ArtifactMessage
+  | OpMessage;
+
+// --- Server registry: the Session object -------------------------------------
+// Mirrors the object literal built inside spawnSession (server.js ~lines 238-259)
+// plus dynamic fields set elsewhere in the session lifecycle.
+export interface Session {
+  id: string;
+  projectPath: string;
+  projectName: string;
+  label: string;
+  pty: import('node-pty').IPty;
+  buffer: string;
+  clients: Set<import('ws').WebSocket>;
+  project: string;
+  feature: string;
+  session: string; // === id
+  cwd: string;
+  status: SessionStatus;
+  cost: any;
+  meta: any;
+  transcriptId: string | null;
+  cmd: string;
+  reserved: boolean;
+  lastActivity: number;
+  // Set to true when a session is replaced (restart) so the old PTY's onExit
+  // doesn't delete the freshly-respawned session or emit a spurious 'exit'.
+  _replaced?: boolean;
+  // Watcher on .claude/settings.json for auto-tracking added dirs.
+  _settingsWatcher?: { close(): void };
+}
+
+// --- spawnSession argument shape ---------------------------------------------
+export interface SpawnInput {
+  path: string;
+  project?: string;
+  name?: string;
+  feature?: string;
+  id?: string;
+  cmd?: string;
+  meta?: any;
+  env?: Record<string, string>;
+}
+
+// --- Dependency-injection context threaded to routers/ws ---------------------
+export interface Deps {
+  sessions: Map<string, Session>;
+  transcripts: Map<string, string>;
+  spawnSession: (project: SpawnInput) => Session;
+  summarize: (s: Session) => SessionSummary;
+  setStatus: (s: Session, next: SessionStatus) => void;
+  broadcast: (s: Session, msg: ServerMessage) => void;
+  broadcastAll: (msg: ServerMessage) => void;
+  orchestrator: any; // lib/ops Orchestrator (JS, typed any under allowJs)
+}
