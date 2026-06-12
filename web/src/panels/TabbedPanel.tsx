@@ -12,6 +12,8 @@ import MemoryTab from '../components/tabs/MemoryTab';
 import ArtifactsTab from '../components/tabs/ArtifactsTab';
 import DiffTab from '../components/tabs/DiffTab';
 import CostTab from '../components/tabs/CostTab';
+import NotesTab from '../components/tabs/NotesTab';
+import FilesTab from '../components/tabs/FilesTab';
 
 // The six stub labels, rendered as code comments in --text-3.
 const STUB_LABELS: Record<TabKey, string> = {
@@ -50,6 +52,9 @@ setTabComponent('artifacts', ArtifactsTab);
 // and transcript token usage × the bundled price table).
 setTabComponent('diff', DiffTab);
 setTabComponent('cost', CostTab);
+// Phase E installs the real Notes + Files tabs.
+setTabComponent('notes', NotesTab);
+setTabComponent('files', FilesTab);
 
 // The canonical registry accessor. `sessionId` is accepted so a sibling could
 // vary tabs per session; the stub set is identical for every session.

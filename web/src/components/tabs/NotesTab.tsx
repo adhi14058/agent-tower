@@ -1,0 +1,53 @@
+// Per-session markdown scratchpad, saved to the session's vault dir as notes.md
+// via the existing /api/vault/* routes. Autosave on blur + explicit Save.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { SessionSummary } from '../../types';
+
+const notesPath = (s: SessionSummary) =>
+  `projects/${s.project}/features/${s.feature}/sessions/${s.id}/notes.md`;
+
+export default function NotesTab({ session }: { session: SessionSummary }) {
+  const path = notesPath(session);
+  const [text, setText] = useState('');
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const loadedFor = useRef<string>('');
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/vault/${path}`).then((r) => (r.ok ? r.json() : { content: '' }))
+      .then((d) => { if (!cancelled) { setText(typeof d.content === 'string' ? d.content : ''); setDirty(false); loadedFor.current = path; } })
+      .catch(() => { if (!cancelled) { setText(''); setDirty(false); } });
+    return () => { cancelled = true; };
+  }, [path]);
+
+  const save = useCallback(async () => {
+    setSaving(true);
+    try {
+      await fetch(`/api/vault/${path}`, { method: 'PUT',
+        headers: { 'content-type': 'application/json' }, body: JSON.stringify({ content: text }) });
+      setDirty(false);
+    } finally { setSaving(false); }
+  }, [path, text]);
+
+  return (
+    <div className="h-full flex flex-col" data-testid="notes-tab">
+      <div className="flex items-center gap-2 px-3 py-1.5 border-b border-border-1 shrink-0">
+        <span className="text-text-3 text-[10px] font-mono"># notes.md</span>
+        <span className={'text-[10px] font-mono ' + (dirty ? 'text-warn' : 'text-ok')}>● {dirty ? 'unsaved' : 'saved'}</span>
+        <button type="button" data-testid="notes-save" onClick={save} disabled={saving || !dirty}
+          className="ml-auto px-2 py-0.5 rounded-sm border border-border-2 text-text-1 text-xs font-mono hover:border-accent disabled:opacity-50 transition-colors">
+          {saving ? 'saving…' : 'Save'}
+        </button>
+      </div>
+      <textarea
+        data-testid="notes-textarea"
+        value={text}
+        onChange={(e) => { setText(e.target.value); setDirty(true); }}
+        onBlur={() => { if (dirty) save(); }}
+        placeholder="Notes for this session…"
+        className="flex-1 min-h-0 resize-none bg-bg-0 text-text-1 font-mono text-xs p-3 outline-none"
+      />
+    </div>
+  );
+}
