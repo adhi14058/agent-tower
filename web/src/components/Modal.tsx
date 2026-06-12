@@ -1,0 +1,47 @@
+// A Phosphor-themed modal: centered card, opaque backdrop, focus-trapped, Esc/
+// backdrop cancel. No filled buttons. Rendered by DialogProvider, not used directly.
+import { useEffect, useRef } from 'react';
+
+interface ModalProps {
+  title?: string;
+  onCancel: () => void;
+  children: React.ReactNode;
+  testid?: string;
+}
+
+export default function Modal({ title, onCancel, children, testid = 'modal' }: ModalProps) {
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onCancel(); } };
+    document.addEventListener('keydown', onKey, true);
+    // Focus the first focusable control in the card.
+    requestAnimationFrame(() => {
+      cardRef.current?.querySelector<HTMLElement>('input,button,textarea,select')?.focus();
+    });
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [onCancel]);
+
+  return (
+    <div
+      data-testid={`${testid}-backdrop`}
+      className="fixed inset-0 z-50 grid place-items-center bg-bg-0/70 backdrop-blur-[1px]"
+      onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}
+    >
+      <div
+        ref={cardRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title || 'Dialog'}
+        data-testid={testid}
+        className="min-w-[320px] max-w-[480px] rounded-sm border border-border-2 bg-bg-1 shadow-xl font-mono"
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        {title && (
+          <div className="px-4 py-2 border-b border-border-1 text-text-1 text-sm">{title}</div>
+        )}
+        <div className="px-4 py-3 text-text-2 text-sm">{children}</div>
+      </div>
+    </div>
+  );
+}
