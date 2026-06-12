@@ -11,12 +11,18 @@ export default function NotesTab({ session }: { session: SessionSummary }) {
   const [text, setText] = useState('');
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  // `loading` is true while the initial fetch is in flight. The textarea is
+  // disabled during this window so that Playwright's .fill() waits for the
+  // load to complete before typing — preventing the fetch from clobbering the
+  // typed text and resetting dirty=false (which kept Save permanently disabled).
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
     fetch(`/api/vault/${path}`).then((r) => (r.ok ? r.json() : { content: '' }))
-      .then((d) => { if (!cancelled) { setText(typeof d.content === 'string' ? d.content : ''); setDirty(false); } })
-      .catch(() => { if (!cancelled) { setText(''); setDirty(false); } });
+      .then((d) => { if (!cancelled) { setText(typeof d.content === 'string' ? d.content : ''); setDirty(false); setLoading(false); } })
+      .catch(() => { if (!cancelled) { setText(''); setDirty(false); setLoading(false); } });
     return () => { cancelled = true; };
   }, [path]);
 
@@ -42,6 +48,7 @@ export default function NotesTab({ session }: { session: SessionSummary }) {
       <textarea
         data-testid="notes-textarea"
         value={text}
+        disabled={loading}
         onChange={(e) => { setText(e.target.value); setDirty(true); }}
         onBlur={(e) => {
           // Skip autosave when blur is caused by clicking the Save button itself —

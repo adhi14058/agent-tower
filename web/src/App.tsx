@@ -145,10 +145,13 @@ export default function App() {
         const { ss, pp } = await refresh();
         if (cancelled) return;
         // Activate the first session and focus its project in the tree.
+        // Always land on the project view when there's a session, even if the
+        // project isn't in the registered list (e.g. a temp-repo session used
+        // by e2e tests) — the `if (proj)` guard was skipping setView and leaving
+        // the Home overlay covering the tabbed panel.
         if (ss.length > 0) {
           setActiveId(ss[0].id);
-          const proj = pp.find((p) => p.path === ss[0].projectPath);
-          if (proj) setView({ kind: 'project', path: proj.path });
+          setView({ kind: 'project', path: ss[0].projectPath });
         }
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : String(e));
