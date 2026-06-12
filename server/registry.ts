@@ -196,6 +196,7 @@ const summarize = (s: Session) => ({
   transcriptId: s.transcriptId,
   cmd: s.cmd,
   tags: s.meta ? s.meta.tags : [],
+  running: true,
   reserved: !!s.reserved,
 });
 
