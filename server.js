@@ -109,6 +109,19 @@ function broadcastAll(msg) {
   }
 }
 
+// Backgrounded sweep: an 'active' (ready) session with no PTY activity for
+// FLEET_IDLE_MS becomes 'idle'. working/needs-you/exited are never demoted.
+const IDLE_MS = Number(process.env.FLEET_IDLE_MS || 5 * 60 * 1000);
+setInterval(() => {
+  const now = Date.now();
+  for (const s of sessions.values()) {
+    if (s.status === 'active' && s.lastActivity && now - s.lastActivity > IDLE_MS) {
+      s.status = 'idle'; s.meta.status = 'idle';
+      broadcast(s, { type: 'status', sessionId: s.id, status: 'idle' });
+    }
+  }
+}, 30_000).unref();
+
 // Plan 2 (Vault, memory & event bus): mount the memory bus, sibling read route, and
 // the vault file API. Thin routers over the live registry + broadcast (mounted here,
 // after both are declared, so the factory captures the real Map/function).
@@ -229,6 +242,7 @@ function spawnSession(project) {
     // Ops/internal sessions appear in the registry but are hidden from the normal
     // picker + session listing; the ops surface shows them. Flagged by cwd.
     reserved: isInternalPath(project.path),
+    lastActivity: Date.now(),
   };
   sessions.set(id, session);
   if (session.transcriptId) transcripts.set(session.transcriptId, id);
@@ -240,6 +254,7 @@ function spawnSession(project) {
     if (session.buffer.length > BUFFER_LIMIT) {
       session.buffer = session.buffer.slice(-BUFFER_LIMIT);
     }
+    session.lastActivity = Date.now();
     broadcast(session, { type: 'output', sessionId: id, data });
   });
 
@@ -331,7 +346,7 @@ function newestVaultMtime() {
   return newest;
 }
 function isVaultIdle(now = Date.now) {
-  const noneRunning = [...sessions.values()].every((s) => s.status !== 'running' && s.status !== 'active');
+  const noneRunning = [...sessions.values()].every((s) => s.status !== 'active' && s.status !== 'working');
   if (!noneRunning) return false;
   const newest = newestVaultMtime();
   if (!newest) return true; // empty vault — nothing to wait on
@@ -773,11 +788,12 @@ app.get('/api/inbox', (_req, res) => {
 app.post('/api/sessions/:id/status', (req, res) => {
   const session = sessions.get(req.params.id);
   if (!session) return res.status(404).json({ error: 'no such session' });
-  const { status } = req.body || {};
+  const { status, source } = req.body || {};
   if (status) { session.status = status; session.meta.status = status; }
 
-  // First Stop (idle) runs the auto-naming heuristic ONCE, never over a manual name.
-  if (status === 'idle' && session.meta.name_source !== 'manual' && !session._autoNamed) {
+  // First Stop runs the auto-naming heuristic ONCE, never over a manual name.
+  // Keyed on source === 'stop' (not on the resulting status) so Stop→active still triggers it.
+  if (source === 'stop' && session.meta.name_source !== 'manual' && !session._autoNamed) {
     session._autoNamed = true;
     const label = nameFromTranscript(session.transcriptId);
     if (label) {
@@ -843,6 +859,11 @@ wss.on('connection', (ws) => {
       session.clients.add(ws);
       attached.add(session.id);
     } else if (msg.type === 'input') {
+      session.lastActivity = Date.now();
+      if (session.status === 'idle') {
+        session.status = 'active'; session.meta.status = 'active';
+        broadcast(session, { type: 'status', sessionId: session.id, status: 'active' });
+      }
       session.pty.write(msg.data);
     } else if (msg.type === 'resize') {
       session.pty.resize(msg.cols, msg.rows);
