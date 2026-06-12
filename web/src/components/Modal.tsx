@@ -1,5 +1,5 @@
-// A Phosphor-themed modal: centered card, opaque backdrop, focus-trapped, Esc/
-// backdrop cancel. No filled buttons. Rendered by DialogProvider, not used directly.
+// A Phosphor-themed modal: centered card, opaque backdrop, Esc-cancel + initial-focus
+// (no Tab trap). No filled buttons. Rendered by DialogProvider, not used directly.
 import { useEffect, useRef } from 'react';
 
 interface ModalProps {
@@ -12,13 +12,19 @@ interface ModalProps {
 export default function Modal({ title, onCancel, children, testid = 'modal' }: ModalProps) {
   const cardRef = useRef<HTMLDivElement>(null);
 
+  // Mount-only: focus the first focusable element once when the dialog opens.
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      cardRef.current?.querySelector<HTMLElement>('input,button,textarea,select')?.focus();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  // Re-registers the Esc listener when onCancel changes (fresh arrow each render from
+  // DialogProvider), but never triggers a focus steal.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onCancel(); } };
     document.addEventListener('keydown', onKey, true);
-    // Focus the first focusable control in the card.
-    requestAnimationFrame(() => {
-      cardRef.current?.querySelector<HTMLElement>('input,button,textarea,select')?.focus();
-    });
     return () => document.removeEventListener('keydown', onKey, true);
   }, [onCancel]);
 

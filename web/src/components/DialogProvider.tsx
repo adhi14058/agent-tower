@@ -1,6 +1,6 @@
 // Imperative dialog API mounted once at the app root. useDialog() returns
 // promise-based alert/confirm/prompt/pick that replace window.alert/confirm/prompt.
-import { createContext, useCallback, useMemo, useState } from 'react';
+import { createContext, useCallback, useMemo, useRef, useState } from 'react';
 import Modal from './Modal';
 
 export interface PickOption { value: string; label: string }
@@ -17,7 +17,7 @@ export const DialogContext = createContext<DialogApi | null>(null);
 type Req =
   | { kind: 'alert'; message: string; title?: string; resolve: (v: void) => void }
   | { kind: 'confirm'; message: string; title?: string; danger?: boolean; okLabel?: string; resolve: (v: boolean) => void }
-  | { kind: 'prompt'; label: string; title?: string; def?: string; placeholder?: string; resolve: (v: string | null) => void }
+  | { kind: 'prompt'; label: string; title?: string; placeholder?: string; resolve: (v: string | null) => void }
   | { kind: 'pick'; title?: string; options: PickOption[]; allowCreate?: boolean; resolve: (v: string | null) => void };
 
 const btn = 'px-3 py-1 rounded-sm border font-mono text-xs transition-colors ';
@@ -29,16 +29,47 @@ export default function DialogProvider({ children }: { children: React.ReactNode
   const [req, setReq] = useState<Req | null>(null);
   const [field, setField] = useState('');
 
+  // reqRef tracks the live req value so the memoised api methods can read it
+  // without taking req as a dependency (which would recreate api on every open/close).
+  const reqRef = useRef<Req | null>(null);
+  reqRef.current = req;
+
   const close = useCallback(() => setReq(null), []);
 
   const api = useMemo<DialogApi>(() => ({
-    alert: (message, opts) => new Promise((resolve) => setReq({ kind: 'alert', message, title: opts?.title, resolve })),
-    confirm: (message, opts) => new Promise((resolve) =>
-      setReq({ kind: 'confirm', message, title: opts?.title, danger: opts?.danger, okLabel: opts?.okLabel, resolve })),
-    prompt: (label, opts) => { setField(opts?.default ?? ''); return new Promise((resolve) =>
-      setReq({ kind: 'prompt', label, title: opts?.title, def: opts?.default, placeholder: opts?.placeholder, resolve })); },
-    pick: (opts) => { setField(''); return new Promise((resolve) =>
-      setReq({ kind: 'pick', title: opts.title, options: opts.options, allowCreate: opts.allowCreate, resolve })); },
+    alert: (message, opts) => {
+      if (reqRef.current !== null) {
+        console.warn('[dialog] a dialog is already open; ignoring concurrent request');
+        return Promise.resolve(undefined);
+      }
+      return new Promise((resolve) => setReq({ kind: 'alert', message, title: opts?.title, resolve }));
+    },
+    confirm: (message, opts) => {
+      if (reqRef.current !== null) {
+        console.warn('[dialog] a dialog is already open; ignoring concurrent request');
+        return Promise.resolve(false);
+      }
+      return new Promise((resolve) =>
+        setReq({ kind: 'confirm', message, title: opts?.title, danger: opts?.danger, okLabel: opts?.okLabel, resolve }));
+    },
+    prompt: (label, opts) => {
+      if (reqRef.current !== null) {
+        console.warn('[dialog] a dialog is already open; ignoring concurrent request');
+        return Promise.resolve(null);
+      }
+      setField(opts?.default ?? '');
+      return new Promise((resolve) =>
+        setReq({ kind: 'prompt', label, title: opts?.title, placeholder: opts?.placeholder, resolve }));
+    },
+    pick: (opts) => {
+      if (reqRef.current !== null) {
+        console.warn('[dialog] a dialog is already open; ignoring concurrent request');
+        return Promise.resolve(null);
+      }
+      setField('');
+      return new Promise((resolve) =>
+        setReq({ kind: 'pick', title: opts.title, options: opts.options, allowCreate: opts.allowCreate, resolve }));
+    },
   }), []);
 
   const settle = (value: unknown) => { const r = req; close(); if (r) (r.resolve as (v: unknown) => void)(value); };
