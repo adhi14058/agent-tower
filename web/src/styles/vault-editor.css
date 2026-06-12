@@ -17,11 +17,15 @@
 }
 .toastui-editor-defaultUI .toastui-editor-toolbar-icons {
   border-color: var(--border-1) !important;
-  background: transparent !important;
+  /* Use background-color longhand (not background shorthand) so we don't reset
+     background-image. The shorthand `background: transparent` would clobber the
+     data-URI sprite that Toast ships for its toolbar icons.  */
+  background-color: transparent !important;
 }
 .toastui-editor-defaultUI .toastui-editor-toolbar-icons:not(:disabled):hover {
   border-color: var(--accent) !important;
-  background: var(--bg-2) !important;
+  /* Same: longhand only — preserve the icon sprite on hover. */
+  background-color: var(--bg-2) !important;
 }
 .toastui-editor-defaultUI .toastui-editor-toolbar-divider {
   background-color: var(--border-2) !important;
