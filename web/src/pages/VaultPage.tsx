@@ -145,6 +145,19 @@ function TreeNode({ name, relPath, type, depth, selected, onOpen, reloadKey }: T
   );
 }
 
+// --- file kind classifier -----------------------------------------------------
+type FileKind = 'md' | 'html' | 'image' | 'text' | 'binary';
+const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'];
+const TEXT_EXT = ['json', 'js', 'ts', 'tsx', 'css', 'txt', 'yml', 'yaml', 'sh', 'py', 'toml', 'xml', 'csv', 'log'];
+function classify(rel: string): FileKind {
+  const ext = (rel.split('.').pop() || '').toLowerCase();
+  if (ext === 'md') return 'md';
+  if (ext === 'html' || ext === 'htm') return 'html';
+  if (IMAGE_EXT.includes(ext)) return 'image';
+  if (TEXT_EXT.includes(ext)) return 'text';
+  return 'binary';
+}
+
 // --- the page -----------------------------------------------------------------
 type Mode = 'edit' | 'preview';
 
@@ -152,7 +165,8 @@ export default function VaultPage({ openPath }: { openPath?: string | null }) {
   const dialog = useDialog();
   const [roots, setRoots] = useState<VaultEntry[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const [fileType, setFileType] = useState<'md' | 'html' | null>(null);
+  const [fileType, setFileType] = useState<FileKind | null>(null);
+  const [codeText, setCodeText] = useState('');
   const [loadingFile, setLoadingFile] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -234,13 +248,29 @@ export default function VaultPage({ openPath }: { openPath?: string | null }) {
   const onOpen = useCallback((relPath: string, type: 'file' | 'dir') => {
     if (type !== 'file') return;
     setSelected(relPath);
-    if (relPath.endsWith('.md')) {
-      setFileType('md');
+    const kind = classify(relPath);
+    setFileType(kind);
+    if (kind === 'md') {
       openMarkdown(relPath);
-    } else if (relPath.endsWith('.html')) {
-      setFileType('html');
+    } else if (kind === 'text' || kind === 'html') {
+      // Reset md-specific state; load content into codeText.
+      setFm({});
+      setMode('edit');
+      setLoadingFile(true);
+      setFileError(null);
+      setDirty(false);
+      getFile(relPath).then((content) => {
+        setCodeText(content);
+        setLoadingFile(false);
+      }).catch((e) => {
+        setFileError(e instanceof Error ? e.message : String(e));
+        setLoadingFile(false);
+      });
     } else {
-      setFileType(null);
+      // image / binary: no content fetch needed
+      setFm({});
+      setMode('edit');
+      setDirty(false);
     }
   }, [openMarkdown]);
 
@@ -261,19 +291,25 @@ export default function VaultPage({ openPath }: { openPath?: string | null }) {
   }, [mode, roots, selected, onOpen]);
 
   const onSave = useCallback(async () => {
-    if (!selected || !editorRef.current) return;
+    if (!selected) return;
     setSaving(true);
     setFileError(null);
     try {
-      const md = reassemble(fmRef.current, editorRef.current.getMarkdown());
-      await putFile(selected, md);
+      if (fileType === 'text' || fileType === 'html') {
+        await putFile(selected, codeText);
+      } else if (editorRef.current) {
+        const md = reassemble(fmRef.current, editorRef.current.getMarkdown());
+        await putFile(selected, md);
+      } else {
+        return;
+      }
       setDirty(false);
     } catch (e) {
       setFileError(e instanceof Error ? e.message : String(e));
     } finally {
       setSaving(false);
     }
-  }, [selected]);
+  }, [selected, fileType, codeText]);
 
   const onDelete = useCallback(async () => {
     if (!selected) return;
@@ -283,6 +319,7 @@ export default function VaultPage({ openPath }: { openPath?: string | null }) {
       setSelected(null);
       setFileType(null);
       setFm({});
+      setCodeText('');
       editorRef.current?.setMarkdown('');
       setTreeReload((n) => n + 1);
       loadRoots();
@@ -293,6 +330,8 @@ export default function VaultPage({ openPath }: { openPath?: string | null }) {
 
   const title = fm.title || (selected ? selected.split('/').pop() : '');
   const showEditor = fileType === 'md';
+  const showSave = fileType === 'md' || fileType === 'text' || fileType === 'html';
+  const showModeToggle = fileType === 'md' || fileType === 'html';
 
   return (
     <div className="h-full w-full flex bg-bg-0 font-mono" data-testid="vault-page">
@@ -339,7 +378,7 @@ export default function VaultPage({ openPath }: { openPath?: string | null }) {
                 ● {dirty ? 'unsaved' : 'saved'}
               </span>
               <span className="ml-auto flex gap-2 shrink-0">
-                {showEditor && (
+                {showSave && (
                   <button
                     type="button"
                     data-testid="vault-save"
@@ -361,55 +400,55 @@ export default function VaultPage({ openPath }: { openPath?: string | null }) {
               </span>
             </div>
 
-            {showEditor && (
-              <>
-                {/* edit/preview toggle bar — Toast UI's own toolbar lives inside the
-                    editor host below; this bar carries our Phosphor mode toggle. */}
-                <div className="flex items-center gap-2 px-4 py-1.5 border-b border-border-1 bg-bg-1 shrink-0">
-                  <span className="font-mono text-text-3 text-[10px]"># markdown</span>
-                  <span className="ml-auto inline-flex rounded-sm border border-border-2 overflow-hidden" role="group" aria-label="Edit/Preview">
-                    <button
-                      type="button"
-                      data-testid="vault-mode-edit"
-                      aria-pressed={mode === 'edit'}
-                      onClick={() => setMode('edit')}
-                      className={
-                        'px-3 py-1 font-mono text-xs transition-colors ' +
-                        (mode === 'edit' ? 'bg-bg-2 text-accent' : 'text-text-2 hover:text-text-1')
-                      }
-                    >
-                      ✎ Edit
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="vault-mode-preview"
-                      aria-pressed={mode === 'preview'}
-                      onClick={() => setMode('preview')}
-                      className={
-                        'px-3 py-1 font-mono text-xs border-l border-border-2 transition-colors ' +
-                        (mode === 'preview' ? 'bg-bg-2 text-accent' : 'text-text-2 hover:text-text-1')
-                      }
-                    >
-                      👁 Preview
-                    </button>
-                  </span>
-                </div>
+            {showModeToggle && (
+              /* edit/preview toggle bar — Toast UI's own toolbar lives inside the
+                 editor host below; this bar carries our Phosphor mode toggle. */
+              <div className="flex items-center gap-2 px-4 py-1.5 border-b border-border-1 bg-bg-1 shrink-0">
+                <span className="font-mono text-text-3 text-[10px]"># {fileType === 'md' ? 'markdown' : 'html'}</span>
+                <span className="ml-auto inline-flex rounded-sm border border-border-2 overflow-hidden" role="group" aria-label="Edit/Preview">
+                  <button
+                    type="button"
+                    data-testid="vault-mode-edit"
+                    aria-pressed={mode === 'edit'}
+                    onClick={() => setMode('edit')}
+                    className={
+                      'px-3 py-1 font-mono text-xs transition-colors ' +
+                      (mode === 'edit' ? 'bg-bg-2 text-accent' : 'text-text-2 hover:text-text-1')
+                    }
+                  >
+                    ✎ Edit
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="vault-mode-preview"
+                    aria-pressed={mode === 'preview'}
+                    onClick={() => setMode('preview')}
+                    className={
+                      'px-3 py-1 font-mono text-xs border-l border-border-2 transition-colors ' +
+                      (mode === 'preview' ? 'bg-bg-2 text-accent' : 'text-text-2 hover:text-text-1')
+                    }
+                  >
+                    👁 Preview
+                  </button>
+                </span>
+              </div>
+            )}
 
-                {/* frontmatter chip strip */}
-                <div className="flex flex-wrap items-center gap-1.5 px-4 py-1.5 border-b border-border-1 bg-bg-1 shrink-0" data-testid="vault-frontmatter">
-                  {Object.entries(fm)
-                    .filter(([k]) => k !== 'title' && k !== 'summary')
-                    .slice(0, 8)
-                    .map(([k, v]) => (
-                      <span key={k} className="px-2 py-0.5 rounded-full border border-border-1 bg-bg-0/40 font-mono text-[10px] text-text-2">
-                        {k}: {v}
-                      </span>
-                    ))}
-                  {Object.keys(fm).length === 0 && (
-                    <span className="font-mono text-[10px] text-text-3 italic">no frontmatter</span>
-                  )}
-                </div>
-              </>
+            {showEditor && (
+              /* frontmatter chip strip (md only) */
+              <div className="flex flex-wrap items-center gap-1.5 px-4 py-1.5 border-b border-border-1 bg-bg-1 shrink-0" data-testid="vault-frontmatter">
+                {Object.entries(fm)
+                  .filter(([k]) => k !== 'title' && k !== 'summary')
+                  .slice(0, 8)
+                  .map(([k, v]) => (
+                    <span key={k} className="px-2 py-0.5 rounded-full border border-border-1 bg-bg-0/40 font-mono text-[10px] text-text-2">
+                      {k}: {v}
+                    </span>
+                  ))}
+                {Object.keys(fm).length === 0 && (
+                  <span className="font-mono text-[10px] text-text-3 italic">no frontmatter</span>
+                )}
+              </div>
             )}
 
             {/* body: loading / error / editor / preview / html */}
@@ -443,14 +482,61 @@ export default function VaultPage({ openPath }: { openPath?: string | null }) {
                 />
               )}
 
-              {fileType === 'html' && selected && (
+              {/* html: raw-source code editor (edit mode) + live iframe preview (preview mode) */}
+              {fileType === 'html' && (mode === 'edit') && selected && (
+                <textarea
+                  data-testid="vault-code"
+                  value={codeText}
+                  onChange={(e) => { setCodeText(e.target.value); setDirty(true); }}
+                  className="h-full w-full resize-none bg-bg-0 text-text-1 font-mono text-xs p-3 outline-none"
+                />
+              )}
+              {fileType === 'html' && mode === 'preview' && selected && (
                 <iframe
                   data-testid="vault-html-iframe"
                   title={selected}
-                  src={`/api/vault/${selected}`}
+                  src={`/api/vault/${selected}?raw=1`}
                   className="w-full h-full bg-white"
                   style={{ border: '2px solid var(--border-2)' }}
                 />
+              )}
+
+              {/* image: inline display via ?raw=1 */}
+              {fileType === 'image' && selected && (
+                <div className="h-full overflow-auto grid place-items-center bg-bg-0">
+                  <img
+                    data-testid="vault-image"
+                    src={`/api/vault/${selected}?raw=1`}
+                    alt={selected}
+                    className="max-w-full max-h-full"
+                  />
+                </div>
+              )}
+
+              {/* text/code: editable monospace textarea */}
+              {fileType === 'text' && selected && (
+                <textarea
+                  data-testid="vault-code"
+                  value={codeText}
+                  onChange={(e) => { setCodeText(e.target.value); setDirty(true); }}
+                  className="h-full w-full resize-none bg-bg-0 text-text-1 font-mono text-xs p-3 outline-none"
+                />
+              )}
+
+              {/* binary: notice + download link */}
+              {fileType === 'binary' && selected && (
+                <div className="h-full grid place-items-center">
+                  <div className="text-center font-mono">
+                    <p className="text-text-2 text-sm mb-3">binary file</p>
+                    <a
+                      href={`/api/vault/${selected}?raw=1`}
+                      download
+                      className="px-3 py-1 rounded-sm border border-border-2 text-text-1 text-xs hover:border-accent hover:text-accent transition-colors"
+                    >
+                      ↓ download
+                    </a>
+                  </div>
+                </div>
               )}
             </div>
           </>

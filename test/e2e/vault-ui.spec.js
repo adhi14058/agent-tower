@@ -17,9 +17,10 @@ test.beforeAll(() => {
   execFileSync('npm', ['run', 'build'], { cwd: REPO_ROOT, stdio: 'ignore' });
 });
 
-// Accept the delete confirm() dialog automatically.
-function autoAcceptDialogs(page) {
-  page.on('dialog', (d) => d.accept());
+// Accept the delete confirm() dialog via the DialogProvider modal (Phase A replaced
+// native window.confirm with a custom modal — page.on('dialog') no longer fires).
+async function acceptDeleteDialog(page) {
+  await page.locator('[data-testid="dialog-ok"]').click();
 }
 
 test('vault page: tree → open → Edit/Preview toggle → Save round-trip → Delete', async ({ page }) => {
@@ -34,7 +35,6 @@ test('vault page: tree → open → Edit/Preview toggle → Save round-trip → 
       '---\ntitle: rotate guard\ntags: auth\n---\nThe reuse-detection guard returns early.\n',
     );
 
-    autoAcceptDialogs(page);
     await page.goto(srv.baseURL);
     await page.waitForSelector('[data-testid="app-shell"]');
 
@@ -103,8 +103,9 @@ test('vault page: tree → open → Edit/Preview toggle → Save round-trip → 
       page.evaluate(() => window.__vaultEditor && window.__vaultEditor.getMarkdown()),
       { timeout: 8000 }).toContain('now fixed and verified');
 
-    // Delete removes the file (confirm() auto-accepted) → GET 404s.
+    // Delete removes the file: click Delete → confirm in the DialogProvider modal → GET 404s.
     await page.locator('[data-testid="vault-delete"]').click();
+    await acceptDeleteDialog(page);
     await expect.poll(async () =>
       (await fetch(`${srv.baseURL}/api/vault/${noteRel}`)).status, { timeout: 8000 }).toBe(404);
   } finally { await srv.stop(); }

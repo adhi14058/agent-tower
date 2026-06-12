@@ -1,0 +1,45 @@
+// Phase F: VaultPage renders any format — json opens in editable code view,
+// html renders in a live iframe preview (not JSON). Tests the classify() fn
+// and the new render branches in VaultPage.tsx.
+const { test, expect } = require('@playwright/test');
+const { execFileSync } = require('child_process');
+const { startServer, REPO_ROOT } = require('../helpers/server');
+test.beforeAll(() => { execFileSync('npm', ['run', 'build'], { cwd: REPO_ROOT, stdio: 'ignore' }); });
+
+async function putVault(baseURL, rel, content) {
+  return fetch(`${baseURL}/api/vault/${rel}`, { method: 'PUT',
+    headers: { 'content-type': 'application/json' }, body: JSON.stringify({ content }) });
+}
+
+test('a .json file opens in an editable code view and round-trips on save', async ({ page }) => {
+  const srv = await startServer();
+  try {
+    await putVault(srv.baseURL, 'data/config.json', '{"a":1}');
+    await page.goto(srv.baseURL);
+    await page.locator('[data-testid="rail-global-vault"]').click();
+    await page.waitForSelector('[data-testid="vault-tree"]');
+    // Root dirs auto-expand (depth=0 starts open); click the file directly.
+    await page.locator('[data-testid="vault-node-data/config.json"]').click();
+    const code = page.locator('[data-testid="vault-code"]');
+    await expect(code).toHaveValue('{"a":1}');
+    await code.fill('{"a":2}');
+    await page.locator('[data-testid="vault-save"]').click();
+    await expect(page.locator('[data-testid="vault-save-state"]')).toContainText('saved', { timeout: 8000 });
+    const got = await (await fetch(`${srv.baseURL}/api/vault/data/config.json`)).json();
+    expect(got.content).toBe('{"a":2}');
+  } finally { await srv.stop(); }
+});
+
+test('an .html file renders in the preview iframe (not JSON)', async ({ page }) => {
+  const srv = await startServer();
+  try {
+    await putVault(srv.baseURL, 'p.html', '<h1 id="x">Hi</h1>');
+    await page.goto(srv.baseURL);
+    await page.locator('[data-testid="rail-global-vault"]').click();
+    await page.waitForSelector('[data-testid="vault-tree"]');
+    await page.locator('[data-testid="vault-node-p.html"]').click();
+    await page.locator('[data-testid="vault-mode-preview"]').click();
+    const frame = page.frameLocator('[data-testid="vault-html-iframe"]');
+    await expect(frame.locator('#x')).toHaveText('Hi');
+  } finally { await srv.stop(); }
+});
