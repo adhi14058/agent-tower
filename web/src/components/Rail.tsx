@@ -47,11 +47,12 @@ interface RailProps {
   onAddProject?: () => void;
   onSettings?: () => void;
   onCommandPalette?: () => void;
+  onOpenProjects?: () => void;
 }
 
 export default function Rail({
   view, onView, projects, activeProjectPath, onSelectProject,
-  needsYouCount = 0, linkedPaths = new Set(), onAddProject, onSettings, onCommandPalette,
+  needsYouCount = 0, onAddProject, onSettings, onCommandPalette, onOpenProjects,
 }: RailProps) {
   return (
     <nav
@@ -106,38 +107,41 @@ export default function Rail({
 
       <div className="w-6 h-px bg-border-1" aria-hidden />
 
-      {/* project circles, overflow-scroll */}
-      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col items-center gap-1.5 py-0.5" data-testid="rail-projects">
-        {projects.map((p) => {
-          const isActive = view.kind === 'project' && activeProjectPath === p.path;
-          const linked = linkedPaths.has(p.path);
-          return (
-            <button
-              key={p.path}
-              type="button"
-              onClick={() => onSelectProject(p)}
-              title={`${p.name}\n${p.path}`}
-              aria-label={`Project ${p.name}${linked ? ' (linked)' : ''}`}
-              aria-current={isActive ? 'page' : undefined}
-              data-testid={`rail-project-${p.path}`}
-              className={
-                'relative grid place-items-center w-9 h-9 rounded-sm border text-[11px] font-mono ' +
-                'transition-colors ' +
-                (isActive ? 'border-accent text-text-1' : 'border-border-2 text-text-2 hover:border-accent')
-              }
-              style={{ background: circleColor(p.name) }}
-            >
-              {initials(p.name)}
-              {linked && (
-                <span
-                  title="auto-tracked (linked) project"
-                  className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-bg-1 border border-accent"
-                  aria-hidden
-                />
-              )}
-            </button>
-          );
-        })}
+      {/* Projects: one icon; hover reveals a flyout rail of all project circles;
+          click opens the full-page grid. */}
+      <div className="relative group flex flex-col items-center" data-testid="rail-projects-wrap">
+        <button
+          type="button"
+          onClick={onOpenProjects}
+          title="Projects"
+          aria-label="Projects"
+          data-testid="rail-projects"
+          className={railBtn(view.kind === 'global' && view.key === 'projects' ? '!border-accent text-accent' : 'text-text-2 text-base')}
+        >
+          ▢
+        </button>
+        {/* flyout (hover) */}
+        <div
+          data-testid="rail-projects-flyout"
+          className="invisible opacity-0 group-hover:visible group-hover:opacity-100 transition-opacity
+                     absolute left-full top-0 ml-1 z-40 max-h-[60vh] overflow-y-auto
+                     flex flex-col items-center gap-1.5 p-1.5 rounded-sm border border-border-2 bg-bg-1 shadow-xl"
+        >
+          {projects.length === 0 && <span className="text-text-3 text-[10px] px-2 py-1 whitespace-nowrap">no projects</span>}
+          {projects.map((p) => {
+            const isActive = view.kind === 'project' && activeProjectPath === p.path;
+            return (
+              <button key={p.path} type="button" onClick={() => onSelectProject(p)}
+                title={`${p.name}\n${p.path}`} aria-label={`Project ${p.name}`}
+                data-testid={`rail-project-${p.path}`}
+                className={'grid place-items-center w-9 h-9 rounded-sm border text-[11px] font-mono transition-colors ' +
+                  (isActive ? 'border-accent text-text-1' : 'border-border-2 text-text-2 hover:border-accent')}
+                style={{ background: circleColor(p.name) }}>
+                {initials(p.name)}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div className="w-6 h-px bg-border-1" aria-hidden />

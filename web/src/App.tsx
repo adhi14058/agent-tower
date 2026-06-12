@@ -422,6 +422,7 @@ export default function App() {
         onAddProject={addProject}
         onSettings={() => setView({ kind: 'global', key: 'home' })}
         onCommandPalette={() => setPaletteOpen(true)}
+        onOpenProjects={() => setView({ kind: 'global', key: 'projects' })}
       />
 
       {/* main-area: the whole project layout stays mounted; global views overlay it. */}

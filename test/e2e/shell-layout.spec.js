@@ -258,8 +258,8 @@ test('9: switching through a global view does NOT re-attach the terminal', async
 
     // Return to the project view via the rail project circle (not tree row — it's
     // behind the opaque overlay and can't be clicked while Home is showing).
-    // TODO(Phase C): hover [data-testid="rail-projects-wrap"] first — circles move
-    // into a hover flyout
+    // Hover the wrapper first so the flyout is visible before clicking the circle.
+    await page.locator('[data-testid="rail-projects-wrap"]').hover();
     await page.locator(`[data-testid="rail-project-${s.projectPath}"]`).click();
     await page.waitForTimeout(200);
 

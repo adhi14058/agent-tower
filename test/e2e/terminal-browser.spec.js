@@ -137,6 +137,8 @@ test('3b: navigating to a global view and back keeps the terminal mounted (no re
 
     // Navigate back to the project; the SAME terminal instance is revealed with its
     // scrollback intact (a re-mount would have blanked it + skipped the replay).
+    // Hover the wrapper first so the flyout is visible before clicking the circle.
+    await page.locator('[data-testid="rail-projects-wrap"]').hover();
     await page.locator(`[data-testid="rail-project-${s.projectPath}"]`).click();
     await expect(page.locator(`[data-testid="terminal-${s.id}"]`)).toHaveCSS('visibility', 'visible');
     await expect(page.locator(rowsSel)).toContainText('GLOBALMARK');
