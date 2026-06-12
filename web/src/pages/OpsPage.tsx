@@ -224,7 +224,10 @@ export default function OpsPage({
                 </div>
               </div>
             ) : (
-              <p className="text-text-3 text-xs"># select an op</p>
+              <div className="text-center px-6">
+                <p className="text-text-2 text-xs"># no op selected</p>
+                <p className="text-text-3 text-[11px] mt-1">Ops are background maintenance jobs (summarize, consolidate, rebuild-graph). Pick one from the list to watch it, or trigger one from a session.</p>
+              </div>
             )}
           </div>
         )}

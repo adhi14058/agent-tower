@@ -470,6 +470,8 @@ export default function App() {
                   hint={`No sessions in ${activeProject.name} yet.`}
                   actionLabel="+ new session"
                   onAction={() => spawnSession(activeProject)}
+                  secondaryLabel="+ new feature"
+                  onSecondary={addFeature}
                 />
               )}
             </div>

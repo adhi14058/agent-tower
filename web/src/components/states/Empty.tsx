@@ -1,13 +1,15 @@
-// Empty state: a comment-style label, a muted hint, and an optional bordered
-// action button (no filled buttons — accent border on hover).
+// Empty state: a comment-style label, a muted hint, and optional bordered
+// action buttons (no filled buttons — accent border on hover).
 interface EmptyProps {
   label?: string;
   hint?: string;
   actionLabel?: string;
   onAction?: () => void;
+  secondaryLabel?: string;
+  onSecondary?: () => void;
 }
 
-export default function Empty({ label = '# empty', hint, actionLabel, onAction }: EmptyProps) {
+export default function Empty({ label = '# empty', hint, actionLabel, onAction, secondaryLabel, onSecondary }: EmptyProps) {
   return (
     <div className="h-full w-full flex flex-col items-center justify-center gap-gap font-mono text-center px-6">
       <div className="text-text-3 text-sm">{label}</div>
@@ -19,6 +21,15 @@ export default function Empty({ label = '# empty', hint, actionLabel, onAction }
           className="mt-2 px-3 py-1 rounded-sm border border-border-2 text-text-1 hover:border-accent transition-colors"
         >
           {actionLabel}
+        </button>
+      )}
+      {secondaryLabel && (
+        <button
+          type="button"
+          onClick={onSecondary}
+          className="mt-2 px-3 py-1 rounded-sm border border-border-2 text-text-1 hover:border-accent transition-colors"
+        >
+          {secondaryLabel}
         </button>
       )}
     </div>

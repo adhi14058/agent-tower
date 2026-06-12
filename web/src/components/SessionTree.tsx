@@ -275,7 +275,17 @@ export default function SessionTree({
                     );
                   })}
                   {g.sessions.length === 0 && (
-                    <li className="pl-3 py-1 text-[10px] text-text-3"># empty</li>
+                    <li className="pl-3 py-1 text-[10px] text-text-3 flex items-center gap-2">
+                      <span># empty</span>
+                      {!byTag && (
+                        <button
+                          type="button"
+                          data-testid={`tree-empty-add-${g.name}`}
+                          onClick={() => onAddSession && onAddSession(g.name)}
+                          className="px-1 rounded-sm border border-border-2 text-text-2 hover:border-accent transition-colors"
+                        >+ session</button>
+                      )}
+                    </li>
                   )}
                 </ul>
               )}
