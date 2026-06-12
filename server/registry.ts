@@ -89,7 +89,9 @@ function spawnSession(project: SpawnInput): Session {
   // Resolve scope as data. On restart we reuse the persisted meta verbatim.
   let fid: string; let pseg: string; let meta: any;
   if (reusing) {
-    meta = { ...project.meta, status: 'active' };
+    // reuse the persisted meta (name/scope/transcript preserved) but bind it to THIS id
+    // (restart keeps the same id; resume mints a new id + archives the dormant source).
+    meta = { ...project.meta, status: 'active', id };
     fid = meta.feature;
     pseg = meta.project;
   } else {
@@ -104,6 +106,9 @@ function spawnSession(project: SpawnInput): Session {
       transcriptId: null, status: 'active',
     });
   }
+  // Persist the reserved flag so an ops/internal session rehydrates HIDDEN, not as a
+  // dormant user row (persisted.ts filters meta.reserved). Plan 2 spawns these.
+  if (isInternalPath(project.path)) meta.reserved = true;
   writeSessionMeta(id, meta);
 
   const aDir = artifactsDir(id);
@@ -146,6 +151,8 @@ function spawnSession(project: SpawnInput): Session {
   };
   sessions.set(id, session);
   if (session.transcriptId) transcripts.set(session.transcriptId, id);
+  // register the new session + its feature/project rollups in the derived web.json
+  try { reindexSession(id); } catch { /* derived — non-fatal */ }
   autoTrackFromSettings(project.path, session);
 
   term.onData((data) => {

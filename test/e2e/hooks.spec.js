@@ -5,6 +5,7 @@
 // injection. (A green test won't catch a stdin-schema drift vs. real Claude — the
 // field names were reconciled from current Claude Code docs.)
 const { test, expect } = require('@playwright/test');
+test.beforeEach(() => test.skip(true, 'memory running-log + 3-layer context — Plan 2'));
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');

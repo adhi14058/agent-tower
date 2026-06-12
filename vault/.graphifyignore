@@ -1,8 +1,12 @@
-digest.md
-notes.md
+memory/**/_archive/
+features/*/digest.md
+memory/project/*/digest.md
+preferences/digest.md
+sessions/*/pending.md
+sessions/*/artifacts/**
 *.index.html
 index.html
+web.json
 manifest.json
 meta.json
-artifacts/
 _archive/

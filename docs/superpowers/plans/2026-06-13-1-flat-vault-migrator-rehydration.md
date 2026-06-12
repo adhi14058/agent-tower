@@ -318,7 +318,9 @@ Create `test/e2e/flat-vault.spec.js`, `test/e2e/migrator.spec.js`, `test/e2e/reh
 - Keep `name_source` in session meta though §5 omits it (§6 mandates the lifecycle).
 - Remove the 200-byte transcript drop (`server/persisted.ts:16`) → dormant rows (§20).
 - pseg collision suffixing via sha1(absPath) (§0.5); fid collision via numeric suffix (§0.4).
-- `pinnedProjects[]` added to feature meta so `projects[]` derivation never loses hand-pins.
+- `pinnedProjects[]` added to feature meta **and to `web.json.features{}`** so `projects[]` derivation never loses hand-pins (extends the §0.6 listing additively).
+- **Ops handlers `move`/`merge`/`archive` (`lib/ops/handlers/*`) are NOT fully flat-converted in Phase 1** (only their `reindexScope`→`rebuildWebIndex` call was fixed). They still assume per-feature subtrees that don't exist in the flat layout. They are **not enqueued anywhere in Phase 1** (the `move` *route* does the field-rewrite inline). **Plan 2 rewrites `move`/`merge`/`rehome-memory` against `{scope,key}`** as part of its memory-rehome work — deferred deliberately, recorded here so Plan 2 owns it.
+- **Migrator test 8 (unresolvable feature → `_archive`) is unreachable by construction:** in a well-formed nested vault every session's feature is its folder ancestor, so promotion always resolves. The migrator retains a defensive try/catch that archives a note under the same feature's `_archive/` on any write failure (inv 9), but that path can't be triggered by a realistic fixture — so test 8 is intentionally not written; test 7/7c cover the promotion + crash-convergence paths instead.
 
 ## 6. Self-review checklist (run before handing to review subagent)
 

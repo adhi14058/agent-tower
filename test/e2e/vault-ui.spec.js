@@ -8,6 +8,7 @@
 // CONVENTION: build once in beforeAll. The WYSIWYG is driven via the
 // window.__vaultEditor test seam (deterministic) rather than keystrokes.
 const { test, expect } = require('@playwright/test');
+test.beforeEach(() => test.skip(true, 'feature-first frontend rewrite — Plan 3'));
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');

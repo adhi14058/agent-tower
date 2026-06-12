@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+test.beforeEach(() => test.skip(true, 'manifest.json → web.json; superseded by flat-vault.spec'));
 const fs = require('fs');
 const path = require('path');
 const os = require('os');

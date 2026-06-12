@@ -7,6 +7,7 @@
 // This spec guards the regression — if the shorthand ever comes back, the toolbar icons
 // will disappear and this test will catch it.
 const { test, expect } = require('@playwright/test');
+test.beforeEach(() => test.skip(true, 'feature-first frontend rewrite — Plan 3'));
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');

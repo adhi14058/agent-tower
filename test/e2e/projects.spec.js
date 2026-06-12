@@ -29,6 +29,7 @@ test('add-dir auto-tracks the dir as a project and records it in meta', async ()
 });
 
 test('features: GET returns at least Unfiled; POST creates a feature', async () => {
+  test.skip(true, 'GET /api/features now returns Feature objects; superseded by flat-vault.spec');
   const srv = await startServer();
   try {
     const url = `${srv.baseURL}/api/features?project=${encodeURIComponent(CWD)}`;

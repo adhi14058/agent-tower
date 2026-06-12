@@ -23,8 +23,9 @@ async function newSession(baseURL, cmd, extra) {
   expect(r.status).toBe(201);
   return r.json;
 }
-function metaFile(srv, s, feature = 'Unfiled') {
-  return path.join(srv.vaultDir, 'projects', s.project, 'features', feature, 'sessions', s.id, 'meta.json');
+// flat, scope-as-data: a session's meta lives at sessions/<id>/meta.json (no nesting).
+function metaFile(srv, s) {
+  return path.join(srv.vaultDir, 'sessions', s.id, 'meta.json');
 }
 const readMeta = (srv, s) => JSON.parse(fs.readFileSync(metaFile(srv, s), 'utf8'));
 
@@ -36,7 +37,8 @@ test('1: FLEET_* env injected; FLEET_SESSION === registry id', async () => {
     const c = connect(srv.wsURL); await c.open();
     c.send({ type: 'attach', sessionId: s.id });
     const text = await c.waitForOutput(s.id, `http://127.0.0.1:${srv.port}`);
-    expect(text).toContain(`${s.id}/${s.project}/Unfiled`);
+    // FLEET_FEATURE is the fid ('unfiled'); FLEET_PROJECT is the pseg.
+    expect(text).toContain(`${s.id}/${s.project}/unfiled`);
     expect(text).toContain(`http://127.0.0.1:${srv.port}`);
     await c.close();
   } finally { await srv.stop(); }
@@ -48,13 +50,15 @@ test('2: meta.json has the verbatim §4 shape and default name', async () => {
     const s = await newSession(srv.baseURL, 'cat');
     const meta = readMeta(srv, s);
     expect(meta.id).toBe(s.id);
-    expect(meta.name).toBe('Unfiled · S1');
+    expect(meta.name).toBe('unfiled-1'); // default <feature-slug>-<n>
     expect(meta.name_source).toBe('default');
     expect(meta).toMatchObject({
       status: 'active', cost: null, transcriptId: null,
       tags: [], added_dirs: [], shareMemory: false, cwd: CWD,
+      slug: 'unfiled-1', feature: 'unfiled', project: s.project, archived: false,
     });
-    expect(typeof meta.createdAt).toBe('number');
+    expect(meta.memCursor).toEqual({});
+    expect(typeof meta.created).toBe('number'); // flat shape uses `created`, not `createdAt`
   } finally { await srv.stop(); }
 });
 

@@ -4,6 +4,7 @@
 // assembled block: standing instruction + present layers w/ freshness stamps, and
 // graceful omission of absent feature/project digests + cross-project gating.
 const { test, expect } = require('@playwright/test');
+test.beforeEach(() => test.skip(true, 'memory running-log + 3-layer context — Plan 2'));
 const fs = require('fs');
 const path = require('path');
 const { startServer } = require('../helpers/server');

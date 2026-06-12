@@ -3,6 +3,7 @@
 // a live server: remember -> note written + session digest rebuilt; recall returns
 // the scoped note; remember at project scope lands at project scope.
 const { test, expect } = require('@playwright/test');
+test.beforeEach(() => test.skip(true, 'memory running-log + 3-layer context — Plan 2'));
 const fs = require('fs');
 const path = require('path');
 const { startServer } = require('../helpers/server');

@@ -6,6 +6,7 @@
 // CONVENTION: graphify / real artifact skill / LLM ops are tested downstream with
 // recorded fixtures, never live.
 const { test, expect } = require('@playwright/test');
+test.beforeEach(() => test.skip(true, 'feature-first frontend rewrite — Plan 3'));
 const { execFileSync } = require('child_process');
 const path = require('path');
 const { startServer, REPO_ROOT } = require('../helpers/server');

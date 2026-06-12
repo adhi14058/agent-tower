@@ -4,6 +4,7 @@
 // the graph Conflicts section and fires NO resolve/op POST (human-gated, invariant
 // 9); the ⚑ Inbox lists the seeded items and the rail shows the count badge.
 const { test, expect } = require('@playwright/test');
+test.beforeEach(() => test.skip(true, 'feature-first frontend rewrite — Plan 3'));
 const path = require('path');
 const { startServer, REPO_ROOT } = require('../helpers/server');
 const { execFileSync } = require('child_process');

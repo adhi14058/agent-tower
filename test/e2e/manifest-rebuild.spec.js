@@ -6,6 +6,7 @@ const os = require('os');
 const fs = require('fs');
 const path = require('path');
 const { test, expect } = require('@playwright/test');
+test.beforeEach(() => test.skip(true, 'manifest.json → web.json; superseded by flat-vault.spec'));
 
 test('rebuildManifest: discards stray .tmp, indexes artifact + note + backlinks, reconciles orphans', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-mani-'));

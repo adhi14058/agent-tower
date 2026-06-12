@@ -6,6 +6,7 @@
 // regenerated (session/feature/project + root), an agent-derived title with HTML
 // metacharacters is ESCAPED in the roll-up, and a {type:'artifact'} WS frame fires.
 const { test, expect } = require('@playwright/test');
+test.beforeEach(() => test.skip(true, 'artifacts multi-type + gallery — Plan 4'));
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');

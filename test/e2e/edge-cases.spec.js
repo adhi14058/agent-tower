@@ -14,8 +14,9 @@ async function post(baseURL, p, body) {
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 const listSessions = (baseURL) => fetch(`${baseURL}/api/sessions`).then((r) => r.json());
-function metaFile(srv, s, feature = 'Unfiled') {
-  return path.join(srv.vaultDir, 'projects', s.project, 'features', feature, 'sessions', s.id, 'meta.json');
+// flat, scope-as-data: session meta lives at sessions/<id>/meta.json.
+function metaFile(srv, s) {
+  return path.join(srv.vaultDir, 'sessions', s.id, 'meta.json');
 }
 
 test('/clear: a new transcript id under source=clear keeps the SAME session + PTY', async () => {

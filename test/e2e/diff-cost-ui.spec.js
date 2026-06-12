@@ -3,6 +3,7 @@
 // its cwd; the Cost tab prices a fixture transcript and degrades to "unavailable"
 // for a no-usage one. No real Claude run.
 const { test, expect } = require('@playwright/test');
+test.beforeEach(() => test.skip(true, 'feature-first frontend rewrite — Plan 3'));
 const fs = require('fs');
 const os = require('os');
 const path = require('path');

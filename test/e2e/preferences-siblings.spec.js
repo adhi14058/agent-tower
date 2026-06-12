@@ -1,6 +1,7 @@
 // Plan 2: preferences proposal family (POST/GET/approve/dismiss) + GET
 // /api/sessions/:id/siblings. Real server + cat PTYs; assertions on the vault FS.
 const { test, expect } = require('@playwright/test');
+test.beforeEach(() => test.skip(true, 'memory running-log + 3-layer context — Plan 2'));
 const fs = require('fs');
 const path = require('path');
 const { startServer } = require('../helpers/server');

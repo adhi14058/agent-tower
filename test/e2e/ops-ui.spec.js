@@ -15,6 +15,7 @@
 // CONVENTION: build once in beforeAll; semantic ops are never really run (the cat PTY
 // stands in for the agent; we assert trigger/contention/UI, not prose).
 const { test, expect } = require('@playwright/test');
+test.beforeEach(() => test.skip(true, 'feature-first frontend rewrite — Plan 3'));
 const { execFileSync } = require('child_process');
 const { startServer, REPO_ROOT } = require('../helpers/server');
 

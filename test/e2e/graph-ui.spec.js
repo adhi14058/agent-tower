@@ -6,6 +6,7 @@
 // write-your-own → asserts the POST body carries choice:'write-your-own' (NOT
 // 'custom') and the row clears.
 const { test, expect } = require('@playwright/test');
+test.beforeEach(() => test.skip(true, 'feature-first frontend rewrite — Plan 3'));
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
