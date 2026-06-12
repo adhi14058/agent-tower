@@ -23,6 +23,7 @@ import OpsWatchTerminals from './pages/OpsWatchTerminals';
 import GraphPage from './pages/GraphPage';
 import HomePage from './pages/HomePage';
 import InboxPage from './pages/InboxPage';
+import ProjectsPage from './pages/ProjectsPage';
 import { useOps } from './pages/useOps';
 import { onOpenInVault } from './lib/vaultNav';
 import { useFleetSocket } from './hooks/useFleetSocket';
@@ -48,6 +49,7 @@ const GLOBAL_LABELS: Record<GlobalViewKey, string> = {
   vault: '# vault — built by Plan 2',
   ops: '# ops — built by Plan 4',
   inbox: '# inbox — built by Plan 5',
+  projects: '# projects',
 };
 
 async function rest<T = unknown>(path: string, init?: RequestInit): Promise<T> {
@@ -387,6 +389,12 @@ export default function App() {
             onRetryOp={retryOp}
             refreshSignal={insightsRefresh}
           />
+        );
+      case 'projects':
+        return (
+          <ProjectsPage projects={projects} sessions={sessions}
+            onOpen={(p) => openProjectInTree(p)}
+            onNewSession={(p) => spawnSession(p)} />
         );
       default: {
         // Fallback placeholder for any unhandled global key (e.g. future 'projects').
