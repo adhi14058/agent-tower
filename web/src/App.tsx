@@ -321,6 +321,9 @@ export default function App() {
     nudgeRef.current = requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
   }, []);
 
+  // Cancel any pending rAF on unmount to avoid a stale-ref fire after teardown.
+  useEffect(() => () => { if (nudgeRef.current) cancelAnimationFrame(nudgeRef.current); }, []);
+
   const onTreeResize = useCallback((dx: number) => {
     setTreeW((w) => { const next = clamp(w + dx, 140, 480); persist(TREE_KEY, next); return next; });
     nudgeTerminalFit();
@@ -449,7 +452,7 @@ export default function App() {
                 activeId={activeId}
                 onNewSession={() => { if (activeProject) spawnSession(activeProject); }}
               />
-              {treeSessions.length === 0 && activeProject && (
+              {!showGlobalView && treeSessions.length === 0 && activeProject && (
                 <Empty
                   label="# no session"
                   hint={`No sessions in ${activeProject.name} yet.`}

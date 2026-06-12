@@ -222,7 +222,7 @@ test('8: global views are opaque full-width; tree + panel are hidden behind', as
 // GUARDRAIL: the project layout must stay MOUNTED behind the overlay. If the
 // executor makes it conditional ({!showGlobalView && <layout>}), switching
 // through a global view unmounts <Terminals> → re-attach → double scrollback.
-// Round-trip through Home and assert exactly ONE attach for the session id.
+// Round-trip through Home and assert the terminal DOM node was never removed.
 test('9: switching through a global view does NOT re-attach the terminal', async ({ page }) => {
   const srv = await startServer();
   try {
@@ -233,10 +233,22 @@ test('9: switching through a global view does NOT re-attach the terminal', async
     await page.waitForSelector(`[data-testid="terminal-${s.id}"]`);
     await page.waitForTimeout(200); // let the initial attach land
 
+    // Capture the live terminal element handle BEFORE navigating.
+    // IMPORTANT: use page.$() (ElementHandle), NOT page.locator() — a locator
+    // re-resolves at evaluation time and would find the freshly remounted node in
+    // the broken case, defeating the probe entirely.
+    const handle = await page.$(`[data-testid="terminal-${s.id}"]`);
+    expect(handle).not.toBeNull();
+
+    // Defense-in-depth: also snapshot attach count before the round-trip.
+    // NOTE: this count check is insufficient alone — attachedSessions is a
+    // module-level singleton Set that is NEVER cleared, making attach()
+    // idempotent: even after a remount the count would NOT increase. The
+    // isConnected check below is the real guard.
     // window.__fleetSent is a string[] of message types (obj.type only).
     const countAttaches = () => page.evaluate(() => (window.__fleetSent || []).filter((m) => m === 'attach').length);
     const before = await countAttaches();
-    expect(before).toBeGreaterThan(0); // sanity: attach happened
+    expect(before).toBeGreaterThan(0); // sanity: attach happened at least once
 
     // Navigate away through a few global views.
     await page.locator('[data-testid="rail-global-home"]').click();
@@ -246,9 +258,18 @@ test('9: switching through a global view does NOT re-attach the terminal', async
 
     // Return to the project view via the rail project circle (not tree row — it's
     // behind the opaque overlay and can't be clicked while Home is showing).
+    // TODO(Phase C): hover [data-testid="rail-projects-wrap"] first — circles move
+    // into a hover flyout
     await page.locator(`[data-testid="rail-project-${s.projectPath}"]`).click();
     await page.waitForTimeout(200);
 
+    // The ORIGINAL element must still be connected to the document. If the layout
+    // were made conditional, React would have removed this node → isConnected false.
+    // This is the real guard — see the attach-count note above.
+    const stillConnected = await handle.evaluate((el) => el.isConnected);
+    expect(stillConnected).toBe(true);
+
+    // Defense-in-depth: no new attaches should have occurred during the round-trip.
     const after = await countAttaches();
     expect(after).toBe(before); // no new attach — terminal never unmounted
   } finally { await srv.stop(); }
