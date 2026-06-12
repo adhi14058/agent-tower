@@ -65,6 +65,14 @@ export function makeSessionsRouter(deps: Deps): express.Router {
   r.delete('/api/sessions/:id', (req: express.Request, res: express.Response) => {
     const session = deps.sessions.get(req.params.id);
     if (!session) return res.status(404).json({ error: 'no such session' });
+    // Closing ARCHIVES (invariant 9: never hard-delete) so the session does not resurface as a
+    // 'stopped'/resumable row — now or after a restart (rebuildManifest re-scans meta.json on boot).
+    // A natural PTY exit, by contrast, leaves the session resumable (handled in registry onExit).
+    try {
+      const scope = scopeOfSession(session);
+      writeMeta(scope, { ...session.meta, archived: true });
+      reindexScope(scopePath(scope));
+    } catch { /* best-effort archival */ }
     session.pty.kill();
     if (session.transcriptId) deps.transcripts.delete(session.transcriptId);
     deps.sessions.delete(session.id);

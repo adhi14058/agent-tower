@@ -81,3 +81,28 @@ test('a persisted row whose transcript goes live is deduped (live wins, by trans
     fs.rmSync(vaultDir, { recursive: true, force: true });
   }
 });
+
+test('a closed (DELETEd) session stays closed across a server restart (archived, not resurfaced)', async ({ request }) => {
+  const vaultDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-restart-'));
+  let srv = await startServer({ vaultDir });
+  let createdId;
+  try {
+    const created = await (await request.post(`${srv.baseURL}/api/sessions`, { data: { path: '/tmp', name: 'proj' } })).json();
+    createdId = created.id;
+    const del = await request.delete(`${srv.baseURL}/api/sessions/${createdId}`);
+    expect(del.status()).toBe(204);
+    const list = await (await request.get(`${srv.baseURL}/api/sessions`)).json();
+    expect(list.find((s) => s.id === createdId)).toBeUndefined();
+  } finally {
+    await srv.stop();
+  }
+  // restart against the SAME vault — the closed session must NOT reappear as 'stopped'
+  srv = await startServer({ vaultDir });
+  try {
+    const list = await (await request.get(`${srv.baseURL}/api/sessions`)).json();
+    expect(list.find((s) => s.id === createdId)).toBeUndefined();
+  } finally {
+    await srv.stop();
+    fs.rmSync(vaultDir, { recursive: true, force: true });
+  }
+});
