@@ -28,9 +28,11 @@ test('working → amber pulsing dot; active → green', async ({ page }) => {
     await postStatus(srv.baseURL, s.id, { status: 'working', source: 'user-prompt-submit' });
     await expect(dot).toHaveAttribute('data-status', 'working');
     await expect(dot).toHaveCSS('background-color', 'rgb(217, 180, 91)'); // --warn #d9b45b
+    await expect(dot).toHaveClass(/animate-pulse/); // only visual diff from needs-you
 
     await postStatus(srv.baseURL, s.id, { status: 'active', source: 'stop' });
     await expect(dot).toHaveAttribute('data-status', 'active');
     await expect(dot).toHaveCSS('background-color', 'rgb(74, 222, 128)'); // --accent/--ok
+    await expect(dot).not.toHaveClass(/animate-pulse/);
   } finally { await srv.stop(); }
 });

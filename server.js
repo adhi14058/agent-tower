@@ -109,18 +109,28 @@ function broadcastAll(msg) {
   }
 }
 
+// Single source of truth for a session status change: mutate, persist meta, broadcast.
+function setStatus(session, next) {
+  session.status = next;
+  session.meta.status = next;
+  writeMeta(scopeOfSession(session), session.meta);
+  broadcast(session, { type: 'status', sessionId: session.id, status: next });
+}
+
 // Backgrounded sweep: an 'active' (ready) session with no PTY activity for
 // FLEET_IDLE_MS becomes 'idle'. working/needs-you/exited are never demoted.
+// FLEET_IDLE_TICK_MS controls the sweep interval (default 30 s); set it low in
+// tests so FLEET_IDLE_MS=100 can be exercised without a 30 s wait.
 const IDLE_MS = Number(process.env.FLEET_IDLE_MS || 5 * 60 * 1000);
+const IDLE_TICK_MS = Number(process.env.FLEET_IDLE_TICK_MS || 30_000);
 setInterval(() => {
   const now = Date.now();
   for (const s of sessions.values()) {
     if (s.status === 'active' && s.lastActivity && now - s.lastActivity > IDLE_MS) {
-      s.status = 'idle'; s.meta.status = 'idle';
-      broadcast(s, { type: 'status', sessionId: s.id, status: 'idle' });
+      setStatus(s, 'idle');
     }
   }
-}, 30_000).unref();
+}, IDLE_TICK_MS).unref();
 
 // Plan 2 (Vault, memory & event bus): mount the memory bus, sibling read route, and
 // the vault file API. Thin routers over the live registry + broadcast (mounted here,
@@ -789,10 +799,10 @@ app.post('/api/sessions/:id/status', (req, res) => {
   const session = sessions.get(req.params.id);
   if (!session) return res.status(404).json({ error: 'no such session' });
   const { status, source } = req.body || {};
-  if (status) { session.status = status; session.meta.status = status; }
 
   // First Stop runs the auto-naming heuristic ONCE, never over a manual name.
   // Keyed on source === 'stop' (not on the resulting status) so Stop→active still triggers it.
+  // Runs BEFORE setStatus so the single writeMeta in setStatus also persists the new name.
   if (source === 'stop' && session.meta.name_source !== 'manual' && !session._autoNamed) {
     session._autoNamed = true;
     const label = nameFromTranscript(session.transcriptId);
@@ -803,8 +813,8 @@ app.post('/api/sessions/:id/status', (req, res) => {
       broadcast(session, { type: 'renamed', sessionId: session.id, name: label, name_source: 'auto' });
     }
   }
-  writeMeta(scopeOfSession(session), session.meta);
-  broadcast(session, { type: 'status', sessionId: session.id, status: session.status });
+  // setStatus does the single writeMeta + broadcast, capturing any name change above.
+  if (status) setStatus(session, status);
   res.json({ ok: true, status: session.status });
 });
 
@@ -861,8 +871,7 @@ wss.on('connection', (ws) => {
     } else if (msg.type === 'input') {
       session.lastActivity = Date.now();
       if (session.status === 'idle') {
-        session.status = 'active'; session.meta.status = 'active';
-        broadcast(session, { type: 'status', sessionId: session.id, status: 'active' });
+        setStatus(session, 'active');
       }
       session.pty.write(msg.data);
     } else if (msg.type === 'resize') {

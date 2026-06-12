@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Stop hook (Plan 2): thin idle ping. The server's reactions to this — cost
-# recompute (Plan 5) and the first-Stop naming heuristic (Plan 1, lib/vault/naming.js)
-# — are NOT built here. Stop does NO digest work (spec §Module 4). curls 127.0.0.1.
+# Stop hook: posts status:'active' (ready) to the server — Claude finished a turn.
+# The server's reactions — first-Stop naming heuristic (lib/vault/naming.js) and cost
+# recompute (Plan 5) — are keyed on source:'stop', not on the resulting status.
+# Stop does NO digest work (spec §Module 4). curls 127.0.0.1.
 set -euo pipefail
 [ -n "${FLEET_SESSION:-}" ] || exit 0
 [ -n "${FLEET_NOTIFY_URL:-}" ] || exit 0
