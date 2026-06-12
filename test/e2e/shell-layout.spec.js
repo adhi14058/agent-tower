@@ -200,3 +200,56 @@ test('7: socket kill → Disconnected pill, then reconnect (resume) clears it', 
     expect(sent).toContain('resume');
   } finally { await srv.stop(); }
 });
+
+test('8: global views are opaque full-width; tree + panel are hidden behind', async ({ page }) => {
+  const srv = await startServer();
+  try {
+    await fetch(`${srv.baseURL}/api/sessions`, { method: 'POST',
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: CWD, cmd: 'cat' }) });
+    await page.goto(srv.baseURL);
+    await page.waitForSelector('[data-testid="session-tree"]');
+    await page.locator('[data-testid="rail-global-home"]').click();
+    const overlay = page.locator('[data-testid="global-home"]');
+    await expect(overlay).toBeVisible();
+    // Opaque: solid bg-bg-0 (#0a0e0c = rgb(10, 14, 12)) covers the full main area.
+    await expect(overlay).toHaveCSS('background-color', 'rgb(10, 14, 12)'); // --bg-0
+    const box = await overlay.boundingBox();
+    const main = await page.locator('[data-testid="main-area"]').boundingBox();
+    expect(Math.round(box.width)).toBe(Math.round(main.width));
+  } finally { await srv.stop(); }
+});
+
+// GUARDRAIL: the project layout must stay MOUNTED behind the overlay. If the
+// executor makes it conditional ({!showGlobalView && <layout>}), switching
+// through a global view unmounts <Terminals> → re-attach → double scrollback.
+// Round-trip through Home and assert exactly ONE attach for the session id.
+test('9: switching through a global view does NOT re-attach the terminal', async ({ page }) => {
+  const srv = await startServer();
+  try {
+    const res = await fetch(`${srv.baseURL}/api/sessions`, { method: 'POST',
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: CWD, cmd: 'cat' }) });
+    const s = await res.json();
+    await page.goto(srv.baseURL);
+    await page.waitForSelector(`[data-testid="terminal-${s.id}"]`);
+    await page.waitForTimeout(200); // let the initial attach land
+
+    // window.__fleetSent is a string[] of message types (obj.type only).
+    const countAttaches = () => page.evaluate(() => (window.__fleetSent || []).filter((m) => m === 'attach').length);
+    const before = await countAttaches();
+    expect(before).toBeGreaterThan(0); // sanity: attach happened
+
+    // Navigate away through a few global views.
+    await page.locator('[data-testid="rail-global-home"]').click();
+    await expect(page.locator('[data-testid="global-home"]')).toBeVisible();
+    await page.locator('[data-testid="rail-global-vault"]').click();
+    await page.locator('[data-testid="rail-global-home"]').click();
+
+    // Return to the project view via the rail project circle (not tree row — it's
+    // behind the opaque overlay and can't be clicked while Home is showing).
+    await page.locator(`[data-testid="rail-project-${s.projectPath}"]`).click();
+    await page.waitForTimeout(200);
+
+    const after = await countAttaches();
+    expect(after).toBe(before); // no new attach — terminal never unmounted
+  } finally { await srv.stop(); }
+});

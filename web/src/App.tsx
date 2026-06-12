@@ -4,7 +4,7 @@
 // (Home/Memory/Vault/Ops/Inbox) route to labeled placeholder pages owned by sibling
 // plans. The single multiplexed socket drives live updates (renamed/status/tree)
 // and the live/reconnecting pill + Disconnected overlay.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDialog } from './hooks/useDialog';
 import Rail from './components/Rail';
 import SessionTree from './components/SessionTree';
@@ -313,13 +313,23 @@ export default function App() {
   }, [dialog, refresh]);
 
   // --- splitter resize handlers (clamp + persist) ------------------------------
+  // After a splitter drag changes a column width, nudge the active terminal to
+  // re-fit. <Terminal> listens to window 'resize' (only the active one acts).
+  const nudgeRef = useRef<number | null>(null);
+  const nudgeTerminalFit = useCallback(() => {
+    if (nudgeRef.current) cancelAnimationFrame(nudgeRef.current);
+    nudgeRef.current = requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+  }, []);
+
   const onTreeResize = useCallback((dx: number) => {
     setTreeW((w) => { const next = clamp(w + dx, 140, 480); persist(TREE_KEY, next); return next; });
-  }, []);
+    nudgeTerminalFit();
+  }, [nudgeTerminalFit]);
   const onPanelResize = useCallback((dx: number) => {
     // The panel is to the RIGHT, so dragging its left edge right SHRINKS it.
     setPanelW((w) => { const next = clamp(w - dx, 180, 640); persist(PANEL_KEY, next); return next; });
-  }, []);
+    nudgeTerminalFit();
+  }, [nudgeTerminalFit]);
 
   // --- render ------------------------------------------------------------------
   if (loading) {
@@ -331,6 +341,63 @@ export default function App() {
   }
 
   const showGlobalView = view.kind === 'global';
+
+  // Extract the per-key global view body into a helper so we can render it
+  // inside the opaque overlay without duplicating JSX. TS narrows via the
+  // guard at the top (view.kind !== 'global' returns null).
+  const renderGlobalView = () => {
+    if (view.kind !== 'global') return null;
+    switch (view.key) {
+      case 'vault':
+        return error
+          ? <div className="h-full grid place-items-center"><ErrorState message={error} onRetry={() => { setError(null); refresh().catch((e) => setError(String(e))); }} /></div>
+          : <VaultPage openPath={vaultOpenPath} />;
+      case 'ops':
+        return (
+          <OpsPage
+            running={ops.running}
+            queue={ops.queue}
+            recent={ops.recent}
+            selectedId={selectedOpId}
+            onSelect={setSelectedOpId}
+            onRetry={retryOp}
+            watchLayer={<OpsWatchTerminals ops={ops.all} selectedId={selectedOpId} />}
+          />
+        );
+      case 'home':
+        return (
+          <HomePage
+            sessions={sessions}
+            ops={{ running: ops.running, queue: ops.queue, recent: ops.recent }}
+            onJumpSession={activate}
+            onJumpOp={jumpToOp}
+            onResolveConflicts={navigateToConflicts}
+            refreshSignal={insightsRefresh}
+          />
+        );
+      case 'memory':
+        return <GraphPage />;
+      case 'inbox':
+        return (
+          <InboxPage
+            onJumpTo={jumpToInboxItem}
+            onRetryOp={retryOp}
+            refreshSignal={insightsRefresh}
+          />
+        );
+      default: {
+        // Fallback placeholder for any unhandled global key (e.g. future 'projects').
+        const key = view.key as string;
+        return (
+          <div className="h-full w-full grid place-items-center font-mono text-text-3 text-sm">
+            {error
+              ? <ErrorState message={error} onRetry={() => { setError(null); refresh().catch((e) => setError(String(e))); }} />
+              : <span>{GLOBAL_LABELS[key as GlobalViewKey] ?? `# ${key}`}</span>}
+          </div>
+        );
+      }
+    }
+  };
 
   return (
     <div className="h-full w-full flex overflow-hidden bg-bg-0" data-testid="app-shell">
@@ -346,129 +413,78 @@ export default function App() {
         onCommandPalette={() => setPaletteOpen(true)}
       />
 
-      {/* The Feature ▸ Session tree (project-scoped). */}
-      <div style={{ width: treeW }} className="shrink-0 h-full">
-        <SessionTree
-          project={activeProject}
-          sessions={treeSessions}
-          features={features}
-          activeId={activeId}
-          onActivate={activate}
-          onAddFeature={addFeature}
-          onAddSession={(feature) => { if (activeProject) spawnSession(activeProject, feature); }}
-          onCloseSession={closeSession}
-        />
-      </div>
-
-      <Splitter onResize={onTreeResize} ariaLabel="Resize session tree" />
-
-      {/* Center: the menu bar + terminal are ALWAYS mounted (invariant 1 — every
-          session's xterm stays alive, scrollback preserved). A global view renders
-          as an absolute overlay ON TOP of this column, never replacing it, so
-          navigating Home/Memory/… and back never unmounts/re-attaches a terminal. */}
-      <div className="flex-1 min-w-0 h-full flex flex-col relative">
-        <SessionMenuBar
-          session={activeSession}
-          onRenamed={(id, name) => setSessions((prev) => prev.map((s) =>
-            s.id === id ? { ...s, name, name_source: 'manual', label: name } : s))}
-          onClose={closeSession}
-          onChanged={() => refresh().catch(() => { /* ignore */ })}
-        />
-        <div className="flex-1 min-h-0 relative">
-          <Terminals
-            sessions={sessions}
-            activeId={activeId}
-            onNewSession={() => { if (activeProject) spawnSession(activeProject); }}
-          />
-          {!showGlobalView && treeSessions.length === 0 && activeProject && (
-            <Empty
-              label="# no session"
-              hint={`No sessions in ${activeProject.name} yet.`}
-              actionLabel="+ new session"
-              onAction={() => spawnSession(activeProject)}
+      {/* main-area: the whole project layout stays mounted; global views overlay it. */}
+      <div className="flex-1 min-w-0 h-full relative" data-testid="main-area">
+        {/* project layout — ALWAYS mounted (never conditional) so every session's
+            xterm stays alive, scrollback preserved (attach-once invariant). */}
+        <div className="absolute inset-0 flex">
+          {/* The Feature ▸ Session tree (project-scoped). */}
+          <div style={{ width: treeW }} className="shrink-0 h-full">
+            <SessionTree
+              project={activeProject}
+              sessions={treeSessions}
+              features={features}
+              activeId={activeId}
+              onActivate={activate}
+              onAddFeature={addFeature}
+              onAddSession={(feature) => { if (activeProject) spawnSession(activeProject, feature); }}
+              onCloseSession={closeSession}
             />
-          )}
+          </div>
+
+          <Splitter onResize={onTreeResize} ariaLabel="Resize session tree" />
+
+          {/* Center: menu bar + terminal column. */}
+          <div className="flex-1 min-w-0 h-full flex flex-col">
+            <SessionMenuBar
+              session={activeSession}
+              onRenamed={(id, name) => setSessions((prev) => prev.map((s) =>
+                s.id === id ? { ...s, name, name_source: 'manual', label: name } : s))}
+              onClose={closeSession}
+              onChanged={() => refresh().catch(() => { /* ignore */ })}
+            />
+            <div className="flex-1 min-h-0 relative">
+              <Terminals
+                sessions={sessions}
+                activeId={activeId}
+                onNewSession={() => { if (activeProject) spawnSession(activeProject); }}
+              />
+              {treeSessions.length === 0 && activeProject && (
+                <Empty
+                  label="# no session"
+                  hint={`No sessions in ${activeProject.name} yet.`}
+                  actionLabel="+ new session"
+                  onAction={() => spawnSession(activeProject)}
+                />
+              )}
+            </div>
+          </div>
+
+          <Splitter onResize={onPanelResize} ariaLabel="Resize panel" />
+
+          {/* The tabbed panel stays mounted in every state too. */}
+          <div style={{ width: panelCollapsed ? 36 : panelW }} className="shrink-0 h-full">
+            <TabbedPanel
+              session={activeSession}
+              collapsed={panelCollapsed}
+              onToggleCollapse={() => setPanelCollapsed((v) => !v)}
+            />
+          </div>
         </div>
 
-        {/* Global-view overlay. The ▤ Vault view renders the real VaultPage (Plan 2);
-            the rest are sibling-owned placeholder pages. */}
-        {showGlobalView && view.key === 'vault' && (
-          <div className="absolute inset-0 z-20 bg-bg-0" data-testid="global-vault">
-            {error
-              ? <div className="h-full grid place-items-center"><ErrorState message={error} onRetry={() => { setError(null); refresh().catch((e) => setError(String(e))); }} /></div>
-              : <VaultPage openPath={vaultOpenPath} />}
-          </div>
-        )}
-        {/* The ⚒ Ops view (Plan 4): the reused three-pane shell as the `internal`
-            project. Live data from useOps; the watch-terminal layer stays mounted
-            so re-selecting an op never re-attaches (CLAUDE.md invariant). */}
-        {showGlobalView && view.key === 'ops' && (
-          <OpsPage
-            running={ops.running}
-            queue={ops.queue}
-            recent={ops.recent}
-            selectedId={selectedOpId}
-            onSelect={setSelectedOpId}
-            onRetry={retryOp}
-            watchLayer={<OpsWatchTerminals ops={ops.all} selectedId={selectedOpId} />}
-          />
-        )}
-        {/* ▦ Home dashboard (Plan 5) — composed client-side; every row jumps. The
-            global-home testid wrapper is kept (the suite asserts it stays visible
-            with the terminal layer behind it). */}
-        {showGlobalView && view.key === 'home' && (
-          <div className="absolute inset-0 z-20" data-testid="global-home">
-            <HomePage
-              sessions={sessions}
-              ops={{ running: ops.running, queue: ops.queue, recent: ops.recent }}
-              onJumpSession={activate}
-              onJumpOp={jumpToOp}
-              onResolveConflicts={navigateToConflicts}
-              refreshSignal={insightsRefresh}
-            />
-          </div>
-        )}
-        {/* ◔ Memory-graph (Plan 5) — Cytoscape + Conflicts + Proposed preferences. */}
-        {showGlobalView && view.key === 'memory' && (
-          <div className="absolute inset-0 z-20" data-testid="global-memory">
-            <GraphPage />
-          </div>
-        )}
-        {/* ⚑ Needs-you inbox (Plan 5). */}
-        {showGlobalView && view.key === 'inbox' && (
-          <div className="absolute inset-0 z-20" data-testid="global-inbox">
-            <InboxPage
-              onJumpTo={jumpToInboxItem}
-              onRetryOp={retryOp}
-              refreshSignal={insightsRefresh}
-            />
-          </div>
-        )}
-        {/* Fallback placeholder for any unhandled global key. */}
-        {showGlobalView && view.key !== 'vault' && view.key !== 'ops'
-          && view.key !== 'home' && view.key !== 'memory' && view.key !== 'inbox' && (
+        {/* OPAQUE full-area global overlay (rail→edge). bg-bg-0 on EVERY view hides
+            the project layout behind it while keeping all terminals mounted. */}
+        {showGlobalView && (
           <div
-            className="absolute inset-0 z-20 bg-bg-0 grid place-items-center font-mono text-text-3 text-sm"
+            className="absolute inset-0 z-20 bg-bg-0"
             data-testid={`global-${view.key}`}
           >
-            {error
-              ? <ErrorState message={error} onRetry={() => { setError(null); refresh().catch((e) => setError(String(e))); }} />
-              : <span>{GLOBAL_LABELS[view.key]}</span>}
+            {renderGlobalView()}
           </div>
         )}
 
         {/* Connection overlay — visible whenever the socket is not live. */}
         <Disconnected />
-      </div>
-
-      {/* The tabbed panel stays mounted in every state too. */}
-      <Splitter onResize={onPanelResize} ariaLabel="Resize panel" />
-      <div style={{ width: panelCollapsed ? 36 : panelW }} className="shrink-0 h-full">
-        <TabbedPanel
-          session={activeSession}
-          collapsed={panelCollapsed}
-          onToggleCollapse={() => setPanelCollapsed((v) => !v)}
-        />
       </div>
 
       <CommandPalette
