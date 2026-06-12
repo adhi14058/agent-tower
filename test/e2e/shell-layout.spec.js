@@ -124,27 +124,18 @@ test('4: keyboard reorder of sessions persists across reload', async ({ page }) 
   } finally { await srv.stop(); }
 });
 
-test('5: each panel tab renders its stub label in --text-3', async ({ page }) => {
+test('5: Notes and Files tabs render their real components (not stubs)', async ({ page }) => {
   const srv = await startServer();
   try {
     await newSession(srv.baseURL, 'cat');
     await page.goto(srv.baseURL);
     await page.waitForSelector('[data-testid="tabbed-panel"]');
-    // NOTE: `memory` (Plan 2), `artifacts` (Plan 3), and now `diff` + `cost` (Plan 5)
-    // are intentionally absent — each plan replaced its stub with a real tab component
-    // (see memory-ui.spec.js / artifacts-ui.spec.js / diff-cost-ui.spec.js), so those
-    // tabs no longer show a stub label. The remaining two tabs are still sibling-owned
-    // stubs.
-    const expected = {
-      notes: '# notes — built by Plan 2',
-      files: '# files — built by Plan 3',
-    };
-    for (const [key, label] of Object.entries(expected)) {
-      await page.locator(`[data-testid="tab-${key}"]`).click();
-      const stub = page.locator('[data-testid="tab-stub"]');
-      await expect(stub).toContainText(label);
-      await expect(stub).toHaveCSS('color', TEXT_3);
-    }
+    // NOTE: all six tabs now have real components — no tab should show a stub label.
+    // Phase E replaced the notes + files stubs with NotesTab / FilesTab.
+    await page.locator('[data-testid="tab-notes"]').click();
+    await expect(page.locator('[data-testid="notes-tab"]')).toBeVisible();
+    await page.locator('[data-testid="tab-files"]').click();
+    await expect(page.locator('[data-testid="files-tab"]')).toBeVisible();
   } finally { await srv.stop(); }
 });
 
