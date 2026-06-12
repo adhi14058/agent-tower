@@ -306,7 +306,7 @@ export type CostResponse =
   | { available: false; reason: string; usage?: Partial<CostUsage> };
 
 // --- Global navigation views -------------------------------------------------
-export type GlobalViewKey = 'home' | 'memory' | 'vault' | 'ops' | 'inbox';
+export type GlobalViewKey = 'home' | 'memory' | 'vault' | 'ops' | 'inbox' | 'projects';
 
 export type AppView =
   | { kind: 'global'; key: GlobalViewKey }
