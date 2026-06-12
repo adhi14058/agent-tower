@@ -1,12 +1,11 @@
 const { test, expect } = require('@playwright/test');
 const { execFileSync } = require('child_process');
 const { startServer, REPO_ROOT } = require('../helpers/server');
-const CWD = process.cwd();
 test.beforeAll(() => { execFileSync('npm', ['run', 'build'], { cwd: REPO_ROOT, stdio: 'ignore' }); });
 
 async function newSession(baseURL) {
   const r = await fetch(`${baseURL}/api/sessions`, { method: 'POST',
-    headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: CWD, cmd: 'cat' }) });
+    headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: REPO_ROOT, cmd: 'cat' }) });
   return r.json();
 }
 
@@ -38,5 +37,25 @@ test('Files tab lists the session cwd and opens a file', async ({ page }) => {
     await expect(page.locator('[data-testid="files-node-package.json"]')).toBeVisible();
     await page.locator('[data-testid="files-node-package.json"]').click();
     await expect(page.locator('[data-testid="files-viewer"]')).toContainText('"name"');
+  } finally { await srv.stop(); }
+});
+
+test('Files API returns 4xx (not 500) for nonexistent directory path', async () => {
+  const srv = await startServer();
+  try {
+    const s = await newSession(srv.baseURL);
+    const r = await fetch(`${srv.baseURL}/api/sessions/${s.id}/files?path=does-not-exist`);
+    expect(r.status).toBeGreaterThanOrEqual(400);
+    expect(r.status).toBeLessThan(500);
+  } finally { await srv.stop(); }
+});
+
+test('Files API returns 4xx (not 500) for nonexistent file path', async () => {
+  const srv = await startServer();
+  try {
+    const s = await newSession(srv.baseURL);
+    const r = await fetch(`${srv.baseURL}/api/sessions/${s.id}/file?path=nope.txt`);
+    expect(r.status).toBeGreaterThanOrEqual(400);
+    expect(r.status).toBeLessThan(500);
   } finally { await srv.stop(); }
 });

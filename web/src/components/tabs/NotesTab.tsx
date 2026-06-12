@@ -1,6 +1,6 @@
 // Per-session markdown scratchpad, saved to the session's vault dir as notes.md
 // via the existing /api/vault/* routes. Autosave on blur + explicit Save.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { SessionSummary } from '../../types';
 
 const notesPath = (s: SessionSummary) =>
@@ -11,12 +11,11 @@ export default function NotesTab({ session }: { session: SessionSummary }) {
   const [text, setText] = useState('');
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
-  const loadedFor = useRef<string>('');
 
   useEffect(() => {
     let cancelled = false;
     fetch(`/api/vault/${path}`).then((r) => (r.ok ? r.json() : { content: '' }))
-      .then((d) => { if (!cancelled) { setText(typeof d.content === 'string' ? d.content : ''); setDirty(false); loadedFor.current = path; } })
+      .then((d) => { if (!cancelled) { setText(typeof d.content === 'string' ? d.content : ''); setDirty(false); } })
       .catch(() => { if (!cancelled) { setText(''); setDirty(false); } });
     return () => { cancelled = true; };
   }, [path]);
@@ -44,7 +43,13 @@ export default function NotesTab({ session }: { session: SessionSummary }) {
         data-testid="notes-textarea"
         value={text}
         onChange={(e) => { setText(e.target.value); setDirty(true); }}
-        onBlur={() => { if (dirty) save(); }}
+        onBlur={(e) => {
+          // Skip autosave when blur is caused by clicking the Save button itself —
+          // the button's onClick will save; firing both causes a double-PUT race.
+          const target = e.relatedTarget as HTMLElement | null;
+          if (target && target.dataset.testid === 'notes-save') return;
+          if (dirty && !saving) save();
+        }}
         placeholder="Notes for this session…"
         className="flex-1 min-h-0 resize-none bg-bg-0 text-text-1 font-mono text-xs p-3 outline-none"
       />
