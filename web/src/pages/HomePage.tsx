@@ -97,7 +97,7 @@ export default function HomePage({
 
   // --- counters --------------------------------------------------------------
   const counts = useMemo(() => {
-    const running = sessions.filter((s) => s.status === 'active').length;
+    const running = sessions.filter((s) => s.status === 'active' || s.status === 'working').length;
     const idle = sessions.filter((s) => s.status === 'idle').length;
     const needsYou = sessions.filter((s) => s.status === 'needs-you').length;
     const all = [...ops.running, ...ops.queue, ...ops.recent];
@@ -111,8 +111,8 @@ export default function HomePage({
     const rows: TriageRow[] = [];
     for (const s of sessions) {
       if (s.status === 'exited') continue;
-      const rank = s.status === 'needs-you' ? 0 : s.status === 'active' ? 1 : 2;
-      const tone = s.status === 'needs-you' ? 'warn' : s.status === 'active' ? 'ok' : 'warn';
+      const rank = s.status === 'needs-you' ? 0 : (s.status === 'active' || s.status === 'working') ? 1 : 2;
+      const tone = s.status === 'needs-you' ? 'warn' : (s.status === 'active' || s.status === 'working') ? 'ok' : 'warn';
       rows.push({
         key: `s:${s.id}`, kind: 'session', id: s.id,
         title: s.label || s.name || s.id,
