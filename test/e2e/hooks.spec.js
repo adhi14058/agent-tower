@@ -61,7 +61,7 @@ test('session-start.sh reconciles transcript+status and emits additionalContext'
   } finally { await srv.stop(); }
 });
 
-test('stop.sh pings idle and does NO digest work (digest mtime unchanged)', async () => {
+test('stop.sh pings active (source:stop) and does NO digest work (digest mtime unchanged)', async () => {
   const srv = await startServer();
   try {
     const s = await newSession(srv.baseURL, { project: 'projH', feature: 'featH' });
@@ -75,7 +75,8 @@ test('stop.sh pings idle and does NO digest work (digest mtime unchanged)', asyn
       { FLEET_SESSION: s.id, FLEET_NOTIFY_URL: srv.baseURL });
 
     const sessions = await get(srv.baseURL, '/api/sessions');
-    expect(sessions.find((x) => x.id === s.id).status).toBe('idle');
+    // Stop now sets status:'active' (not 'idle') — naming is re-keyed to source:'stop'.
+    expect(sessions.find((x) => x.id === s.id).status).toBe('active');
     // Stop path rewrote no digest.
     expect(fs.statSync(digestPath).mtimeMs).toBe(before);
   } finally { await srv.stop(); }

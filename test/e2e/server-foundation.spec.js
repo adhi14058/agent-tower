@@ -111,14 +111,14 @@ test('6: first-Stop naming: default → auto, and never overwrites a manual name
     expect(readMeta(srv, s).name_source).toBe('default');
     // point the session at a fixture transcript (absolute path is accepted directly)
     await post(srv.baseURL, `/api/sessions/${s.id}/transcript`, { transcriptId: FIXTURE, source: 'startup' });
-    // first Stop -> auto name from the first user prompt
-    await post(srv.baseURL, `/api/sessions/${s.id}/status`, { status: 'idle' });
+    // first Stop -> auto name from the first user prompt (naming keyed on source:'stop')
+    await post(srv.baseURL, `/api/sessions/${s.id}/status`, { status: 'active', source: 'stop' });
     let meta = readMeta(srv, s);
     expect(meta.name_source).toBe('auto');
     expect(meta.name).toBe('fix the login redirect bug');
     // manual rename wins; a later Stop must NOT overwrite it
     await post(srv.baseURL, `/api/sessions/${s.id}/rename`, { name: 'Mine' });
-    await post(srv.baseURL, `/api/sessions/${s.id}/status`, { status: 'idle' });
+    await post(srv.baseURL, `/api/sessions/${s.id}/status`, { status: 'active', source: 'stop' });
     meta = readMeta(srv, s);
     expect(meta.name).toBe('Mine');
     expect(meta.name_source).toBe('manual');
