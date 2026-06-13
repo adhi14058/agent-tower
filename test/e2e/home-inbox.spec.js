@@ -4,7 +4,6 @@
 // the graph Conflicts section and fires NO resolve/op POST (human-gated, invariant
 // 9); the ⚑ Inbox lists the seeded items and the rail shows the count badge.
 const { test, expect } = require('@playwright/test');
-test.beforeEach(() => test.skip(true, 'feature-first frontend rewrite — Plan 3'));
 const path = require('path');
 const { startServer, REPO_ROOT } = require('../helpers/server');
 const { execFileSync } = require('child_process');
@@ -40,10 +39,10 @@ async function waitOp(baseURL, id, pred, timeout = 14000) {
 
 // Seed a session-scope conflict via the real memory bus.
 async function seedConflict(baseURL, sid) {
-  const r1 = await post(baseURL, '/api/memory', { sessionId: sid, scope: 'session', text: 'Tokens expire after 30 minutes.' });
+  const r1 = await post(baseURL, '/api/memory', { sessionId: sid, scope: 'feature', text: 'Tokens expire after 30 minutes.' });
   const loserBase = path.basename(r1.json.notePath);
   await post(baseURL, '/api/memory', {
-    sessionId: sid, scope: 'session', text: 'Correction: tokens expire after 15 minutes.', supersedes: loserBase,
+    sessionId: sid, scope: 'feature', text: 'Correction: tokens expire after 15 minutes.', supersedes: loserBase,
   });
 }
 

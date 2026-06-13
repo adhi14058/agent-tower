@@ -6,7 +6,6 @@
 // write-your-own → asserts the POST body carries choice:'write-your-own' (NOT
 // 'custom') and the row clears.
 const { test, expect } = require('@playwright/test');
-test.beforeEach(() => test.skip(true, 'feature-first frontend rewrite — Plan 3'));
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -145,11 +144,11 @@ test('memory graph conflicts: resolve via write-your-own posts choice:write-your
     const sess = await post(srv.baseURL, '/api/sessions', { path: CWD, cmd: 'cat' });
     expect(sess.status).toBe(201);
     const sid = sess.json.id;
-    const r1 = await post(srv.baseURL, '/api/memory', { sessionId: sid, scope: 'session', text: 'Tokens expire after 30 minutes.' });
+    const r1 = await post(srv.baseURL, '/api/memory', { sessionId: sid, scope: 'feature', text: 'Tokens expire after 30 minutes.' });
     expect(r1.status).toBe(200);
     const loserBase = path.basename(r1.json.notePath);
     const r2 = await post(srv.baseURL, '/api/memory', {
-      sessionId: sid, scope: 'session', text: 'Correction: tokens expire after 15 minutes.', supersedes: loserBase,
+      sessionId: sid, scope: 'feature', text: 'Correction: tokens expire after 15 minutes.', supersedes: loserBase,
     });
     expect(r2.status).toBe(200);
 

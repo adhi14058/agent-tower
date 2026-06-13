@@ -8,7 +8,6 @@
 // CONVENTION: build once in beforeAll. The WYSIWYG is driven via the
 // window.__vaultEditor test seam (deterministic) rather than keystrokes.
 const { test, expect } = require('@playwright/test');
-test.beforeEach(() => test.skip(true, 'feature-first frontend rewrite — Plan 3'));
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -69,7 +68,7 @@ test('vault page: tree → open → Edit/Preview toggle → Save round-trip → 
     // default dark-slate) — vault-editor.css must repaint it to --bg-1 (#0e1411).
     const toolbar = page.locator('.toastui-editor-toolbar').first();
     await expect(toolbar).toBeVisible({ timeout: 8000 });
-    await expect(toolbar).toHaveCSS('background-color', 'rgb(14, 20, 17)');
+    await expect(toolbar).toHaveCSS('background-color', 'rgb(34, 41, 51)');
 
     // Edit/Preview toggle: switching to Preview shows the rendered surface, hides editor.
     await expect(page.locator('[data-testid="vault-editor"]')).toBeVisible();

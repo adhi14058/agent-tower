@@ -1,5 +1,4 @@
 const { test, expect } = require('@playwright/test');
-test.beforeEach(() => test.skip(true, 'feature-first frontend rewrite — Plan 3'));
 const { execFileSync } = require('child_process');
 const { startServer, REPO_ROOT } = require('../helpers/server');
 const CWD = process.cwd();
@@ -28,12 +27,12 @@ test('working → amber pulsing dot; active → green', async ({ page }) => {
 
     await postStatus(srv.baseURL, s.id, { status: 'working', source: 'user-prompt-submit' });
     await expect(dot).toHaveAttribute('data-status', 'working');
-    await expect(dot).toHaveCSS('background-color', 'rgb(217, 180, 91)'); // --warn #d9b45b
+    await expect(dot).toHaveCSS('background-color', 'rgb(224, 177, 92)'); // --warn #e0b15c (Slate)
     await expect(dot).toHaveClass(/animate-pulse/); // only visual diff from needs-you
 
     await postStatus(srv.baseURL, s.id, { status: 'active', source: 'stop' });
     await expect(dot).toHaveAttribute('data-status', 'active');
-    await expect(dot).toHaveCSS('background-color', 'rgb(74, 222, 128)'); // --accent/--ok
+    await expect(dot).toHaveCSS('background-color', 'rgb(108, 193, 143)'); // --ok #6cc18f (Slate)
     await expect(dot).not.toHaveClass(/animate-pulse/);
   } finally { await srv.stop(); }
 });
