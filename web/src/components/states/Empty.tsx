@@ -11,7 +11,7 @@ interface EmptyProps {
 
 export default function Empty({ label = '# empty', hint, actionLabel, onAction, secondaryLabel, onSecondary }: EmptyProps) {
   return (
-    <div className="h-full w-full flex flex-col items-center justify-center gap-gap font-mono text-center px-6">
+    <div data-testid="empty-state" className="h-full w-full flex flex-col items-center justify-center gap-gap font-mono text-center px-6">
       <div className="text-text-3 text-sm">{label}</div>
       {hint && <div className="text-text-2 text-xs max-w-sm leading-relaxed">{hint}</div>}
       {actionLabel && (

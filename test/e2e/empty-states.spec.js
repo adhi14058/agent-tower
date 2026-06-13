@@ -1,98 +1,56 @@
-// Phase H: Empty-state UX — verifies the "no session" center empty state shows
-// BOTH "+ new session" and "+ new feature" actions, and that clicking
-// "+ new session" spawns a session (terminal appears / empty state goes away).
-//
-// Setup strategy: spawn a cat session to register the project in projects.json
-// (via trackProject), then DELETE that session before loading the page. The
-// project then appears in the rail/projects list with zero sessions.
-
+// Empty-state UX (feature-first). When the SELECTED FEATURE has no sessions, the
+// center shows the App empty state with "+ new session" (which prompts for a repo,
+// since a feature can span repos) and a "▦ board" secondary. The tree shows an inline
+// "+ session" affordance. (Feature creation moved to the rail — see dialogs.spec.)
 const { test, expect } = require('@playwright/test');
-test.beforeEach(() => test.skip(true, 'feature-first frontend rewrite — Plan 3'));
+const path = require('path');
 const { execFileSync } = require('child_process');
 const { startServer, REPO_ROOT } = require('../helpers/server');
 
 const CWD = process.cwd();
+const PROJ_NAME = path.basename(CWD);
+test.beforeAll(() => { execFileSync('npm', ['run', 'build'], { cwd: REPO_ROOT, stdio: 'ignore' }); });
 
-test.beforeAll(() => {
-  execFileSync('npm', ['run', 'build'], { cwd: REPO_ROOT, stdio: 'ignore' });
-});
-
-test('empty state shows + new session AND + new feature when a project has no sessions', async ({ page }) => {
+test('empty feature: center shows "+ new session"; clicking it picks a repo and spawns', async ({ page }) => {
   const srv = await startServer();
   try {
-    // 1. Spawn a session so the project gets registered in projects.json.
-    const res = await fetch(`${srv.baseURL}/api/sessions`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ path: CWD, cmd: 'cat' }),
-    });
-    expect(res.status).toBe(201);
-    const s = await res.json();
+    // Register the CWD project (a session in the default feature) + create an EMPTY feature.
+    await fetch(`${srv.baseURL}/api/sessions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: CWD, cmd: 'cat' }) });
+    const tf = await (await fetch(`${srv.baseURL}/api/features`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Empty' }) })).json();
 
-    // 2. Delete that session — project stays registered, but has zero sessions.
-    const del = await fetch(`${srv.baseURL}/api/sessions/${s.id}`, { method: 'DELETE' });
-    expect(del.status).toBe(204);
-
-    // 3. Load the page.
     await page.goto(srv.baseURL);
-    // Wait for the rail to be ready.
     await page.waitForSelector('[data-testid="rail"]');
 
-    // 4. Navigate to that project via the rail hover flyout.
-    await page.locator('[data-testid="rail-projects-wrap"]').hover();
-    const projectCircle = page.locator(`[data-testid="rail-project-${CWD}"]`);
-    await expect(projectCircle).toBeVisible({ timeout: 5000 });
-    await projectCircle.click();
+    // Select the empty feature from the rail → the center empty state appears.
+    await page.locator(`[data-testid="rail-feature-${tf.fid}"]`).click();
+    const empty = page.locator('[data-testid="empty-state"]');
+    await expect(empty).toBeVisible({ timeout: 5000 });
+    const emptySession = empty.locator('button', { hasText: '+ new session' });
+    await expect(emptySession).toBeVisible();
+    await expect(empty.locator('button', { hasText: '▦ board' })).toBeVisible();
 
-    // 5. The center empty state should be visible with both action buttons.
-    // Wait for the view to switch out of global (the empty state is not shown under a global view).
-    await page.waitForTimeout(200);
+    // Click "+ new session" → repo picker → choose the registered repo → a terminal spawns.
+    await emptySession.click();
+    await expect(page.locator('[data-testid="dialog-options"]')).toBeVisible({ timeout: 5000 });
+    await page.locator('[data-testid="dialog-options"] button', { hasText: PROJ_NAME }).first().click();
 
-    // The App-level Empty overlay sits alongside the Terminals-level Empty (which only
-    // has "+ new session"). We identify the App overlay by the presence of BOTH buttons
-    // in the same container div. Scope to the terminals area and pick the button that
-    // is NOT inside [data-testid="terminals"] (i.e., the overlay from App.tsx).
-    const terminalsArea = page.locator('[data-testid="terminals"]');
-    // The App overlay Empty is a sibling of [data-testid="terminals"], NOT inside it.
-    // We can find both buttons by asserting both exist on the page and then use the
-    // one outside "terminals" for clicking.
-    const secondaryBtn = page.locator('button', { hasText: '+ new feature' });
-    await expect(secondaryBtn).toBeVisible({ timeout: 5000 });
-
-    // The "+ new session" button outside "terminals" (the App overlay) — use the one
-    // that is NOT inside the terminals div by filtering to the one that has "+ new feature"
-    // as a sibling in the same parent (both are children of the same flex container).
-    const primaryBtn = secondaryBtn.locator('..').locator('button', { hasText: '+ new session' });
-    await expect(primaryBtn).toBeVisible({ timeout: 5000 });
-    void terminalsArea;
-
-    // 6. Click "+ new session" and assert a terminal appears (empty state goes away).
-    await primaryBtn.click();
-
-    // A terminal should appear (the server spawned a new session).
-    await expect(page.locator('[data-testid^="terminal-"]').first()).toBeVisible({ timeout: 10000 });
-    // The primary button should no longer be visible (empty state hidden).
-    await expect(primaryBtn).toHaveCount(0);
+    // The spawn lands in this feature → the empty state clears and a live terminal shows.
+    await expect(page.locator('[data-testid="empty-state"]')).toHaveCount(0, { timeout: 10000 });
+    await expect(page.locator('[data-testid^="terminal-"]:not(.term-hidden)').first()).toBeVisible();
   } finally { await srv.stop(); }
 });
 
-test('SessionTree empty feature shows inline + session button', async ({ page }) => {
+test('empty feature tree shows an inline "+ session" button', async ({ page }) => {
   const srv = await startServer();
   try {
-    // Spawn a session under a named feature, so Unfiled is empty but Auth has a session.
-    const res = await fetch(`${srv.baseURL}/api/sessions`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ path: CWD, cmd: 'cat', feature: 'Auth' }),
-    });
-    expect(res.status).toBe(201);
+    const tf = await (await fetch(`${srv.baseURL}/api/features`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Empty' }) })).json();
 
     await page.goto(srv.baseURL);
+    await page.waitForSelector('[data-testid="rail"]');
+    await page.locator(`[data-testid="rail-feature-${tf.fid}"]`).click();
     await page.waitForSelector('[data-testid="session-tree"]');
 
-    // Unfiled is always shown; since there are no sessions in it, the
-    // tree-empty-add-Unfiled button must be present.
-    const addBtn = page.locator('[data-testid="tree-empty-add-Unfiled"]');
+    const addBtn = page.locator('[data-testid="tree-empty-add"]');
     await expect(addBtn).toBeVisible({ timeout: 5000 });
     await expect(addBtn).toContainText('+ session');
   } finally { await srv.stop(); }

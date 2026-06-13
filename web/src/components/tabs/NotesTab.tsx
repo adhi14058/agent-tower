@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { SessionSummary } from '../../types';
 
-const notesPath = (s: SessionSummary) =>
-  `projects/${s.project}/features/${s.feature}/sessions/${s.id}/notes.md`;
+// Flat vault: the session dir is sessions/<id>/ (scope is data, not path ancestors).
+const notesPath = (s: SessionSummary) => `sessions/${s.id}/notes.md`;
 
 export default function NotesTab({ session }: { session: SessionSummary }) {
   const path = notesPath(session);
