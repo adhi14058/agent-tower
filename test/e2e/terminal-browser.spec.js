@@ -6,7 +6,6 @@
 // CONVENTION: graphify / real artifact skill / LLM ops are tested downstream with
 // recorded fixtures, never live.
 const { test, expect } = require('@playwright/test');
-test.beforeEach(() => test.skip(true, 'feature-first frontend rewrite — Plan 3'));
 const { execFileSync } = require('child_process');
 const path = require('path');
 const { startServer, REPO_ROOT } = require('../helpers/server');
@@ -136,11 +135,10 @@ test('3b: navigating to a global view and back keeps the terminal mounted (no re
     // The terminal element is still attached in the DOM behind the overlay.
     await expect(page.locator(`[data-testid="terminal-${s.id}"]`)).toBeAttached();
 
-    // Navigate back to the project; the SAME terminal instance is revealed with its
-    // scrollback intact (a re-mount would have blanked it + skipped the replay).
-    // Hover the wrapper first so the flyout is visible before clicking the circle.
-    await page.locator('[data-testid="rail-projects-wrap"]').hover();
-    await page.locator(`[data-testid="rail-project-${s.projectPath}"]`).click();
+    // Navigate back to the feature (rail avatar); the SAME terminal instance is
+    // revealed with its scrollback intact (a re-mount would have blanked it +
+    // skipped the replay).
+    await page.locator(`[data-testid="rail-feature-${s.feature}"]`).click();
     await expect(page.locator(`[data-testid="terminal-${s.id}"]`)).toHaveCSS('visibility', 'visible');
     await expect(page.locator(rowsSel)).toContainText('GLOBALMARK');
 

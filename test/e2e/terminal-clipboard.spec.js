@@ -12,7 +12,6 @@
 //   - Paste (Ctrl+Shift+V and right-click): deterministically testable — seed clipboard
 //     with a known string, trigger the paste action, assert cat echoes it back.
 const { test, expect } = require('@playwright/test');
-test.beforeEach(() => test.skip(true, 'feature-first frontend rewrite — Plan 3'));
 const { execFileSync } = require('child_process');
 const { startServer, REPO_ROOT } = require('../helpers/server');
 
