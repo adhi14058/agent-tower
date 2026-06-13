@@ -142,3 +142,10 @@ test('artifacts tab: a broadcast for a DIFFERENT session does not change this ta
     await expect(page.locator('[data-testid="artifacts-autoopened"]')).toHaveCount(0);
   } finally { await srv.stop(); }
 });
+
+// NOTE: the shared <ArtifactViewer> renders .md / .json / .svg / image inline (§11
+// Produced Interface; Plan 4 reuses it in the gallery drawer). The per-session tab
+// can only LIST index.html artifacts today — the vault index recognizes index.html
+// only (webindex ARTIFACT_RE; "Plan 4 widens to a dir-scan + entry-pick"). So the
+// end-to-end proof of non-html rendering belongs to Plan 4's multi-type artifact
+// specs (§8), once a .md/.svg/.json artifact can be indexed + listed.

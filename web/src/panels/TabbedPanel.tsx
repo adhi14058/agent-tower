@@ -6,11 +6,12 @@
 // CANONICAL CONTRACT (P3 A7): `tabsFor(sessionId)` returns entries shaped
 // `{ key, label, Component }`. Sibling plans install a real Component for their
 // key via `setTabComponent(key, Component)`.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { SessionSummary, TabComponent, TabEntry, TabKey } from '../types';
 import MemoryTab from '../components/tabs/MemoryTab';
 import ArtifactsTab from '../components/tabs/ArtifactsTab';
 import NotesTab from '../components/tabs/NotesTab';
+import { onFocusTab } from '../lib/panelNav';
 
 // Fixed display order + labels. `Component` starts null (stub); siblings override.
 const TAB_ORDER: { key: TabKey; label: string }[] = [
@@ -51,6 +52,9 @@ interface TabbedPanelProps {
 export default function TabbedPanel({ session, collapsed, onToggleCollapse }: TabbedPanelProps) {
   const [activeKey, setActiveKey] = useState<TabKey>('artifacts');
   const tabs = tabsFor(session?.id);
+
+  // External chrome (the pending-memory chip, §6.3) can focus a tab via the panelNav bus.
+  useEffect(() => onFocusTab(setActiveKey), []);
 
   if (collapsed) {
     return (

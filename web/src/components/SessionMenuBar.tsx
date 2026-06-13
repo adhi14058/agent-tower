@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useFleetSocket } from '../hooks/useFleetSocket';
 import { useDialog } from '../hooks/useDialog';
 import { openInVault } from '../lib/vaultNav';
+import { focusTab } from '../lib/panelNav';
 import { moveSession as apiMove } from '../lib/api';
 import DiffTab from './tabs/DiffTab';
 import type { Feature, SessionSummary } from '../types';
@@ -139,9 +140,15 @@ export default function SessionMenuBar({ session, features, onRenamed, onClose, 
       )}
 
       {session.pendingMemory && (
-        <span data-testid="menubar-pending" className="flex items-center gap-1 px-1.5 py-0.5 rounded-pill border border-accent/60 text-accent" title="Queued memory will inject next turn">
+        <button
+          type="button"
+          data-testid="menubar-pending"
+          onClick={() => focusTab('memory')}
+          title="Queued memory will inject next turn — view in the Memory tab"
+          className="flex items-center gap-1 px-1.5 py-0.5 rounded-pill border border-accent/60 text-accent hover:bg-accent-bg transition-colors"
+        >
           <span className="animate-pulse">⟳</span>{session.pendingCount ?? ''}
-        </span>
+        </button>
       )}
 
       <div className="flex-1" />

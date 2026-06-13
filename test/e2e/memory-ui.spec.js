@@ -101,6 +101,13 @@ test('memory tab: a peer’s queued delta flips the pending-injection indicator 
     await postMemory(srv.baseURL, { sessionId: a.id, scope: 'feature', text: 'Peer fact for the next turn.' });
     await expect(page.locator('[data-testid="memory-pending"]')).toBeVisible({ timeout: 8000 });
     await expect(page.locator('[data-testid="memory-pending"]')).toContainText('inject next turn');
+
+    // §5.1/§6.3: the menubar pending chip LINKS to the Memory tab. Switch away, click it,
+    // and the panel returns to Memory.
+    await page.locator('[data-testid="tab-notes"]').click();
+    await expect(page.locator('[data-testid="panel-notes"]')).toBeVisible();
+    await page.locator('[data-testid="menubar-pending"]').click();
+    await expect(page.locator('[data-testid="panel-memory"]')).toBeVisible();
   } finally { await srv.stop(); }
 });
 
@@ -121,5 +128,33 @@ test('memory: a PINNED digest survives a subsequent remember (editable-digest vs
     const got = await (await fetch(`${srv.baseURL}/api/vault/features/auth/digest.md`)).json();
     expect(got.content).toContain('<!-- pinned -->');
     expect(got.content).toContain('Do not clobber this hand-edited summary.');
+
+    // CONTRAST (proves the assertion above isn't vacuous): an UNPINNED digest IS
+    // rebuilt by the same remember path — so the pinned survival is the skip working.
+    const s2 = await newSession(srv.baseURL, { feature: 'Plain' }); // fid 'plain'
+    await fetch(`${srv.baseURL}/api/vault/features/plain/digest.md`, {
+      method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ content: '# stale unpinned digest\nOLD-UNPINNED-MARKER' }),
+    });
+    await postMemory(srv.baseURL, { sessionId: s2.id, scope: 'feature', text: 'Fresh note that rebuilds the unpinned digest.' });
+    const plain = await (await fetch(`${srv.baseURL}/api/vault/features/plain/digest.md`)).json();
+    expect(plain.content).not.toContain('OLD-UNPINNED-MARKER'); // rebuilt — the hand-edit was replaced
+  } finally { await srv.stop(); }
+});
+
+test('memory tab: a [[link]] backlink opens the note in the Vault', async ({ page }) => {
+  const srv = await startServer();
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    // A path-style link resolves directly (no sibling lookup needed); proves the
+    // backlink → openInVault → Vault-view round-trip regardless of file existence.
+    await postMemory(srv.baseURL, { sessionId: s.id, scope: 'feature', text: 'See [[notes/design.md]] for the rationale.' });
+    await page.goto(srv.baseURL);
+    await page.waitForSelector(`[data-testid="terminal-${s.id}"] .xterm`, { state: 'visible' });
+    await page.locator('[data-testid="tab-memory"]').click();
+    await page.waitForSelector('[data-testid="memory-tab"]');
+    const link = page.locator('[data-testid="memory-backlink"]').first();
+    await expect(link).toBeVisible({ timeout: 8000 });
+    await link.click();
+    await expect(page.locator('[data-testid="global-vault"]')).toBeVisible();
   } finally { await srv.stop(); }
 });
