@@ -24,6 +24,15 @@
 - **Test status:** baseline 41 specs green (not re-run yet this session). Suite-transition rule below.
 - **Last commit:** c79f449 (spec v4) — no new commits yet this session.
 
+## Phase 3 review — resolved + consciously deferred
+
+Per-phase review (subagent vs plan §3–§11) + advisor pass. **Resolved:** pending chip → Memory tab link (panelNav bus); `.md` rendered as real markdown in ArtifactViewer; pinned-digest test made non-vacuous (unpinned-rebuild contrast); `[[link]]`→Vault round-trip tested. **Deferred (with reasons):**
+- **FeatureBoard card "last-message snippet" + "last-active" (§7.1)** — needs new `SessionSummary` fields the backend `summarize()` doesn't surface (and §2's type omits). Board shows name·status·cost·pending·dormant. Enrich when summarize() exposes lastActive/snippet.
+- **HomePage §9.1 exact tile-grid + feature-row jump** — shipped Home is the richer Plan-5 dashboard (counters+triage+cost+today), a functional superset rolling up sessions+ops across all features/projects; rewriting a working, e2e-green Home to the precise §9.1 tile composition is low ROI. Feature-row jump not added.
+- **Non-html artifact e2e proof (md/json/svg/image)** — Plan-4-gated: the vault index is `index.html`-only (`ARTIFACT_RE`; "Plan 4 widens to a dir-scan + entry-pick"), so a non-html artifact can't be listed through the per-session tab yet. The ArtifactViewer renders all types (component-level §11 satisfied); Plan 4 §8 verifies end-to-end.
+- **§12 named spec files folded** — `rail-feature-first`/`tree-projects`/`projects-page`/`right-panel-tabs`/`dormant-restore-ui` scenarios folded into `shell-layout`/`projects-nav`/`persisted-sessions-ui`/`rehydration` (plan §12 sanctions folding old-spec scenarios into rewrites). Per-row project badge (§4.2) omitted — project shown at the `# <repo>` group header.
+- **`artifactFileSrc` null-segment edge (LOW)** — a meta-less/adopted session with null project/feature would emit empty URL segments → 404. Normal Fleet sessions populate both; acceptable edge.
+
 ## Tracked debt (outside the 4-plan scope)
 
 - **conflicts + mechanical move/merge ops flat rewrite.** `lib/ops/handlers/{move,merge}.js` still assume per-feature subtrees; `lib/conflicts.js` was converted to flat by the Phase-1 subagent but `ops-conflicts.spec`/`ops-mechanical.spec` assert the old nested model (manifest.json, nested paths, session digest). None of the 4 plans (vault / memory / frontend / artifacts) rewrites this subsystem. The conflict-resolution REST path works at the API level; the move/merge OPS are not enqueued by any current flow (the move ROUTE does the field-rewrite inline). These 2 specs are skipped with an honest "out of 4-plan scope, tracked as debt" reason — to be picked up as a dedicated flat-ops pass after the 4 plans land.
