@@ -4,6 +4,7 @@ memory/project/*/digest.md
 preferences/digest.md
 sessions/*/pending.md
 sessions/*/artifacts/**
+assets/rollups/**
 *.index.html
 index.html
 web.json

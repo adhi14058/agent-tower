@@ -141,8 +141,11 @@ export interface OpsList {
   recent: OpRecord[];
 }
 
-// --- Artifacts (Plan 3) ------------------------------------------------------
-// One artifact record as returned by GET /api/artifacts?session=<id>.
+// --- Artifacts (Plan 3 + Plan 4) ---------------------------------------------
+// One artifact record. The per-session list (GET /api/artifacts?session=<id>) and the
+// gallery feed (GET /api/artifacts) return the same shape; the gallery adds tags + the
+// resolved project/feature, both carry entry/type/thumb/created (Plan 4 §1.4).
+export type ArtifactType = 'html' | 'md' | 'json' | 'svg' | 'image';
 export interface Artifact {
   slug: string;
   title: string;
@@ -150,6 +153,12 @@ export interface Artifact {
   project: string | null;
   feature: string | null;
   session: string;
+  // Plan 4 multi-type fields (optional so a Plan-3 caller still type-checks):
+  key?: string;
+  type?: ArtifactType;
+  thumb?: string | null;     // 'thumb.png' when a cached thumbnail exists, else null
+  created?: number;
+  tags?: string[];           // gallery feed only — the owning session's meta.tags[]
 }
 
 // --- WebSocket protocol (one socket per page, sessionId-tagged) --------------
@@ -187,6 +196,9 @@ export interface ArtifactMessage {
   slug: string;
   title: string;
   entry: string;
+  // The artifact's render-type — named `artifactType` to avoid colliding with the
+  // message discriminator `type` (Plan 4 §1.3).
+  artifactType: ArtifactType;
 }
 // Plan 4: an op's state changed. Rides the multiplexed socket via broadcastAll
 // (server.js), so it is NOT sessionId-tagged at the top level — the op record is

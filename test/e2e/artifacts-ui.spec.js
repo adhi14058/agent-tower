@@ -143,9 +143,23 @@ test('artifacts tab: a broadcast for a DIFFERENT session does not change this ta
   } finally { await srv.stop(); }
 });
 
-// NOTE: the shared <ArtifactViewer> renders .md / .json / .svg / image inline (§11
-// Produced Interface; Plan 4 reuses it in the gallery drawer). The per-session tab
-// can only LIST index.html artifacts today — the vault index recognizes index.html
-// only (webindex ARTIFACT_RE; "Plan 4 widens to a dir-scan + entry-pick"). So the
-// end-to-end proof of non-html rendering belongs to Plan 4's multi-type artifact
-// specs (§8), once a .md/.svg/.json artifact can be indexed + listed.
+// Plan 4: the vault index now recognizes any supported entry (dir-scan + entry-pick), so
+// a non-html artifact lists + renders inline in the per-session tab by type. (The gallery
+// drawer end-to-end is in gallery.spec.js; this proves the per-session pill viewer too.)
+test('artifacts tab: a non-html (.md) artifact lists + renders inline by type (multi-type)', async ({ page }) => {
+  const srv = await startServer();
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    const dir = path.join(artifactsDir(srv, s), 'doc');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'note.md'), '# Heading\n\nbody text');
+    await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'doc', entry: 'note.md', title: 'Doc' });
+
+    await openArtifactsTab(page, srv, s);
+    await expect(page.locator('[data-testid="artifact-pill-doc"]')).toBeVisible({ timeout: 8000 });
+    await page.locator('[data-testid="artifact-pill-doc"]').click();
+    // Rendered inline as markdown (a React text node, never an iframe).
+    await expect(page.locator('[data-testid="artifact-md"]')).toContainText('Heading', { timeout: 8000 });
+    await expect(page.locator('[data-testid="artifact-mode"]')).toHaveText('md');
+  } finally { await srv.stop(); }
+});

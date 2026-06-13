@@ -24,15 +24,22 @@ function modeFor(entry: string): RenderMode {
   return 'code';
 }
 
-// Build the file URL for an artifact (raw bytes). The scope + entry live in the URL
+// Build the file URL for an artifact (raw bytes). session + slug + entry live in the URL
 // PATH (not a query) so a multi-file artifact's RELATIVE refs (assets/x.css) resolve
 // against the right dir. Each segment is encoded individually; the entry's own '/'
-// separators are preserved. (Lifted verbatim from the original ArtifactsTab — the
-// backend serves /api/artifacts/file/:project/:feature/:session/:slug/<entry...>.)
+// separators are preserved. Flat 3-segment route (Plan 4 §1.4): project/feature are
+// session META fields, never path ancestors, so they're gone from the URL — which also
+// removes the Plan-3 null-segment edge for an adopted/meta-less session.
 export function artifactFileSrc(a: Artifact): string {
   const seg = (s: string) => encodeURIComponent(s);
   const entry = (a.entry || 'index.html').split('/').map(seg).join('/');
-  return `/api/artifacts/file/${seg(a.project ?? '')}/${seg(a.feature ?? '')}/${seg(a.session)}/${seg(a.slug)}/${entry}`;
+  return `/api/artifacts/file/${seg(a.session)}/${seg(a.slug)}/${entry}`;
+}
+
+// The cached thumbnail URL (404s when none exists → caller falls back to a type card).
+export function artifactThumbSrc(a: Artifact): string {
+  const seg = (s: string) => encodeURIComponent(s);
+  return `/api/artifacts/thumb/${seg(a.session)}/${seg(a.slug)}`;
 }
 
 const MODE_LABEL: Record<RenderMode, string> = {

@@ -11,7 +11,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Artifact, Feature, MemoryNote, ProjectSummary, SessionSummary } from '../types';
 import { useDialog } from '../hooks/useDialog';
 import { adoptTranscript, getMemoryLog, listTranscripts, moveSession } from '../lib/api';
-import ArtifactViewer from '../components/ArtifactViewer';
+import { openArtifactDrawer } from '../lib/artifactDrawer';
 
 const STATUS_RANK: Record<string, number> = { 'needs-you': 4, working: 3, active: 2, idle: 1, stopped: 0, exited: -1 };
 const STATUS_COLOR: Record<string, string> = {
@@ -242,9 +242,9 @@ function ProjectMemory({ pseg }: { pseg: string }) {
   );
 }
 
+// The repo's artifacts (union across its sessions) → pills that open the SHARED drawer.
 function ProjectArtifacts({ sessions }: { sessions: SessionSummary[] }) {
   const [artifacts, setArtifacts] = useState<Artifact[]>([]);
-  const [selected, setSelected] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     let cancelled = false;
@@ -252,28 +252,22 @@ function ProjectArtifacts({ sessions }: { sessions: SessionSummary[] }) {
     Promise.all(sessions.map(async (s) => {
       try { const res = await fetch(`/api/artifacts?session=${encodeURIComponent(s.id)}`); if (!res.ok) return []; const d = (await res.json()) as { artifacts: Artifact[] }; return d.artifacts ?? []; }
       catch { return []; }
-    })).then((lists) => { if (cancelled) return; const all = lists.flat(); setArtifacts(all); setSelected((c) => c ?? (all[0]?.slug ?? null)); setLoading(false); });
+    })).then((lists) => { if (cancelled) return; setArtifacts(lists.flat()); setLoading(false); });
     return () => { cancelled = true; };
   }, [sessions]);
-  const current = artifacts.find((a) => a.slug === selected) ?? null;
   return (
-    <div className="h-full flex flex-col" data-testid="projdetail-artifacts">
-      <div className="px-2 py-1.5 border-b border-border-1 shrink-0 overflow-x-auto">
-        {loading && <span className="text-text-3 text-[11px]">loading…</span>}
-        {!loading && artifacts.length === 0 && <span className="text-text-3 text-[11px] italic"># no artifacts in this repo</span>}
-        {!loading && artifacts.length > 0 && (
-          <div className="flex items-center gap-1.5 whitespace-nowrap">
-            {artifacts.map((a) => (
-              <button key={`${a.session}:${a.slug}`} type="button" data-testid={`projdetail-artifact-pill-${a.slug}`} onClick={() => setSelected(a.slug)} className={'px-2.5 py-1 rounded-pill border text-[11px] transition-colors shrink-0 ' + (a.slug === selected ? 'border-accent text-text-1 bg-accent-bg' : 'border-border-2 text-text-2 hover:border-accent')}>
-                {a.title || a.slug}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-      <div className="flex-1 min-h-0">
-        {current ? <ArtifactViewer artifact={current} /> : <div className="h-full grid place-items-center text-text-3 text-[11px]"># select an artifact</div>}
-      </div>
+    <div className="h-full flex flex-col p-2 overflow-auto" data-testid="projdetail-artifacts">
+      {loading && <span className="text-text-3 text-[11px]">loading…</span>}
+      {!loading && artifacts.length === 0 && <span className="text-text-3 text-[11px] italic"># no artifacts in this repo</span>}
+      {!loading && artifacts.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {artifacts.map((a) => (
+            <button key={`${a.session}:${a.slug}`} type="button" data-testid={`projdetail-artifact-pill-${a.slug}`} onClick={() => openArtifactDrawer(a)} title="Open artifact" className="px-2.5 py-1 rounded-pill border text-[11px] transition-colors shrink-0 border-border-2 text-text-2 hover:border-accent hover:text-text-1">
+              {a.title || a.slug} <span className="text-text-3">· {a.type || 'html'}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

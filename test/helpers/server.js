@@ -38,6 +38,12 @@ async function startServer({ cmd = 'cat', env = {}, vaultDir } = {}) {
       ...process.env,
       FLEET_VAULT_DIR: vDir,
       FLEET_PROJECTS_JSON: path.join(vDir, 'projects.json'), // hermetic: never touch the repo's projects.json
+      // The suite NEVER headless-renders (Plan 4 §7): every POST /api/artifacts would
+      // otherwise fire a chromium thumbnail render. Disable by default so no test can
+      // accidentally launch a browser; the degrade path + seeded-fixture serving are
+      // asserted deterministically. (Gates RENDERING only — serving a seeded thumb.png
+      // still works.) A test may still set this explicitly for documentation.
+      FLEET_DISABLE_THUMBNAILS: '1',
       ...env,
       PORT: String(port),
       CMD: cmd,

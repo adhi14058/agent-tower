@@ -26,15 +26,18 @@ import HomePage from './pages/HomePage';
 import InboxPage from './pages/InboxPage';
 import ProjectsPage from './pages/ProjectsPage';
 import FeatureBoard from './pages/FeatureBoard';
+import GalleryPage from './pages/GalleryPage';
+import ArtifactDrawer from './components/ArtifactDrawer';
 import { useOps } from './pages/useOps';
 import { onOpenInVault } from './lib/vaultNav';
+import { onOpenArtifactDrawer } from './lib/artifactDrawer';
 import { useFleetSocket } from './hooks/useFleetSocket';
 import {
   getFeatures, getProjects, getSessions, createFeature, spawnSession as apiSpawn,
   resumeSession, archiveSession, deleteSession,
 } from './lib/api';
 import type {
-  AppView, Feature, InboxItem, ProjectSummary, SessionSummary,
+  AppView, Artifact, Feature, InboxItem, ProjectSummary, SessionSummary,
 } from './types';
 
 const TREE_KEY = 'fleet.layout.treeW';
@@ -67,6 +70,10 @@ export default function App() {
   const [panelCollapsed, setPanelCollapsed] = useState(false);
   const [boardOpen, setBoardOpen] = useState(false);
   const [vaultOpenPath, setVaultOpenPath] = useState<string | null>(null);
+  // The single shared artifact drawer (Plan 4): opened from the Gallery grid + the
+  // feature/project Artifacts tabs via the artifactDrawer bus. One instance in the DOM.
+  const [drawerArtifact, setDrawerArtifact] = useState<Artifact | null>(null);
+  const [drawerExpanded, setDrawerExpanded] = useState(false);
 
   const ops = useOps();
   const [selectedOpId, setSelectedOpId] = useState<string | null>(null);
@@ -184,6 +191,12 @@ export default function App() {
   useEffect(() => onOpenInVault((relPath) => {
     setVaultOpenPath(relPath);
     setView({ kind: 'global', key: 'vault' });
+  }), []);
+
+  // --- shared artifact-drawer bus ----------------------------------------------
+  useEffect(() => onOpenArtifactDrawer((a) => {
+    setDrawerArtifact(a);
+    setDrawerExpanded(false);
   }), []);
 
   // --- ⌘K ----------------------------------------------------------------------
@@ -359,11 +372,7 @@ export default function App() {
       case 'inbox':
         return <InboxPage onJumpTo={jumpToInboxItem} onRetryOp={retryOp} refreshSignal={insightsRefresh} />;
       case 'gallery':
-        return (
-          <div className="h-full w-full grid place-items-center font-mono text-text-3 text-sm" data-testid="gallery-stub">
-            <div className="text-center"><div className="text-text-2 mb-1"># gallery</div><div className="text-[11px]">available in the artifacts plan</div></div>
-          </div>
-        );
+        return <GalleryPage features={features} projects={projects} sessions={sessions} />;
       default:
         return <div className="h-full w-full grid place-items-center font-mono text-text-3 text-sm">{`# ${(view as { key: string }).key}`}</div>;
     }
@@ -457,6 +466,15 @@ export default function App() {
         onActivateSession={activate}
         onOpenProject={openProjectDetail}
         onOpenFeature={selectFeature}
+      />
+
+      {/* the single shared artifact drawer — above the global/project overlay (z-40) */}
+      <ArtifactDrawer
+        artifact={drawerArtifact}
+        expanded={drawerExpanded}
+        onToggleExpand={() => setDrawerExpanded((v) => !v)}
+        onJump={() => { const a = drawerArtifact; setDrawerArtifact(null); if (a) activate(a.session); }}
+        onClose={() => setDrawerArtifact(null)}
       />
     </div>
   );

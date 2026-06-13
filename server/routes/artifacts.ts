@@ -3,6 +3,7 @@ import type { Deps } from '../types';
 
 const { registerArtifact } = require('../../lib/artifacts');
 const { artifactsRouter } = require('../../lib/artifacts/serve');
+const { renderThumbnail } = require('../../lib/artifacts/thumbnail');
 
 export function makeArtifactsRouter(deps: Deps): express.Router {
   const r = express.Router();
@@ -19,13 +20,18 @@ export function makeArtifactsRouter(deps: Deps): express.Router {
       return res.status(result.code || 400).json({ error: result.error });
     }
 
-    const { project, feature, session, slug, title, entry } = result.record;
-    const msg = { type: 'artifact', sessionId: session, project, feature, slug, title, entry };
+    const { project, feature, session, slug, title, entry, type } = result.record;
+    const msg = { type: 'artifact', sessionId: session, project, feature, slug, title, entry, artifactType: type };
     // Address the live session's clients if present; otherwise (tab open without an
     // attached PTY) fall back to every connected socket.
     const live = deps.sessions.get(session);
     if (live) deps.broadcast(live, msg as any);
     else deps.broadcastAll(msg as any);
+
+    // Render the type-aware thumbnail (Plan 4 §3) — fire-and-forget so it NEVER blocks
+    // the 201. Gated + degrade-safe inside renderThumbnail (FLEET_DISABLE_THUMBNAILS /
+    // Playwright availability); a failure leaves thumb:null and the UI shows a type card.
+    renderThumbnail(session, slug).catch(() => { /* degrade — never throw into the request */ });
 
     res.json({ ok: true, slug, scope: result.scope });
   });

@@ -83,6 +83,9 @@ export interface ArtifactMessage {
   slug: string;
   title: string;
   entry: string;
+  // The artifact's render-type (html|md|json|svg|image). Named `artifactType` (not
+  // `type`) so it doesn't collide with the message discriminator (Plan 4 §1.3).
+  artifactType: string;
 }
 // Plan 4: an op's state changed. Rides the multiplexed socket via broadcastAll
 // (server.js), so it is NOT sessionId-tagged at the top level — the op record is

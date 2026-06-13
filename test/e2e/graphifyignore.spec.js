@@ -11,7 +11,7 @@ const { ensureGraphifyignore, GRAPHIFYIGNORE_TEXT } = require('../../lib/vault/g
 const FLAT_LINES = [
   'memory/**/_archive/', 'features/*/digest.md', 'memory/project/*/digest.md',
   'preferences/digest.md', 'sessions/*/pending.md', 'sessions/*/artifacts/**',
-  '*.index.html', 'index.html', 'web.json', 'meta.json', '_archive/',
+  'assets/rollups/**', '*.index.html', 'index.html', 'web.json', 'meta.json', '_archive/',
 ];
 
 test('ensureGraphifyignore: writes the flat lines, idempotent, never overwrites a custom one', () => {

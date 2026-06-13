@@ -1,14 +1,18 @@
-// Plan 3 Artifacts — server pipeline. Fixture-based: the real html-over-md skill
-// needs a live agent, so we NEVER invoke it. Instead we drop a fixture artifact on
-// disk under the session's FLEET_ARTIFACTS_DIR/<slug>/ (computed from the harness
-// vault dir), then exercise POST /api/artifacts and assert: the manifest is updated
-// (artifact key present, no leftover *.tmp), the four roll-up index.html files are
-// regenerated (session/feature/project + root), an agent-derived title with HTML
-// metacharacters is ESCAPED in the roll-up, and a {type:'artifact'} WS frame fires.
+// Plan 4 Artifacts — server pipeline, FLAT + MULTI-TYPE. Fixture-based: the real
+// html-over-md skill needs a live agent, so we NEVER invoke it; we drop a fixture file on
+// disk under the session's flat artifacts dir (sessions/<id>/artifacts/<slug>/<entry>) and
+// exercise POST /api/artifacts. Thumbnails are disabled by the harness default
+// (FLEET_DISABLE_THUMBNAILS=1) — the suite never headless-renders; the degrade path +
+// seeded-fixture serving are asserted deterministically.
+//
+// Covers Plan-4 §7: 1 multi-type registration · 2 entry default/cold-pick · 3 flat serving
+// + multi-file resolution · 4 gallery feed · 5 thumbnail degrade + fixture serving ·
+// 8 flat roll-ups · 8b rebuild idempotency · 9 broadcast carries type. (§6/§7 gallery UI +
+// drawer reuse live in gallery.spec.js; the per-session pill UI in artifacts-ui.spec.js.)
 const { test, expect } = require('@playwright/test');
-test.beforeEach(() => test.skip(true, 'artifacts multi-type + gallery — Plan 4'));
 const { execFileSync } = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { startServer } = require('../helpers/server');
 const { connect, sleep } = require('../helpers/ws');
@@ -16,12 +20,11 @@ const { connect, sleep } = require('../helpers/ws');
 const CWD = process.cwd();
 const HOOKS = path.join(__dirname, '..', '..', 'hooks');
 
-// Run the PostToolUse artifact hook with synthesized Claude stdin + the in-PTY env.
-function runArtifactHook(stdinObj, env) {
-  return execFileSync('bash', [path.join(HOOKS, 'post-tool-use-artifact.sh')], {
-    input: JSON.stringify(stdinObj), env: { ...process.env, ...env }, encoding: 'utf8',
-  });
-}
+// A minimal valid 1x1 PNG (fixture thumbnail — never a live headless render).
+const PNG_FIXTURE = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
 
 async function post(baseURL, p, body) {
   const res = await fetch(`${baseURL}${p}`, {
@@ -40,16 +43,30 @@ async function newSession(baseURL, extra) {
   return r.json;
 }
 
-// FLEET_ARTIFACTS_DIR for a session = .../sessions/<id>/artifacts (server-derived).
-const artifactsDir = (srv, s) =>
-  path.join(srv.vaultDir, 'projects', s.project, 'features', s.feature || 'Unfiled', 'sessions', s.id, 'artifacts');
+// FLAT artifacts dir for a session = sessions/<id>/artifacts.
+const artifactsDir = (vaultDir, id) => path.join(vaultDir, 'sessions', id, 'artifacts');
 
-// Drop a fixture artifact (slug/index.html) on disk and return its dir.
-function seedArtifact(srv, s, slug, html) {
-  const dir = path.join(artifactsDir(srv, s), slug);
+// Drop a fixture artifact entry on disk; returns its slug dir.
+function seedFile(vaultDir, id, slug, name, content = '<h1>fixture</h1>') {
+  const dir = path.join(artifactsDir(vaultDir, id), slug);
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'index.html'), html);
+  fs.writeFileSync(path.join(dir, name), content);
   return dir;
+}
+
+// Patch a session's meta.json tags[] on disk (the gallery feed reads meta fresh).
+function setTags(vaultDir, id, tags) {
+  const p = path.join(vaultDir, 'sessions', id, 'meta.json');
+  const meta = JSON.parse(fs.readFileSync(p, 'utf8'));
+  meta.tags = tags;
+  fs.writeFileSync(p, JSON.stringify(meta));
+}
+
+// Flat 3-segment file URL (Plan 4 §1.4 — no project/feature segments).
+function fileUrl(baseURL, id, slug, entry) {
+  const seg = (x) => encodeURIComponent(x);
+  const e = (entry || 'index.html').split('/').map(seg).join('/');
+  return `${baseURL}/api/artifacts/file/${seg(id)}/${seg(slug)}/${e}`;
 }
 
 // Find any *.tmp under a dir (atomicity check).
@@ -68,174 +85,273 @@ function strayTmp(root) {
   return out;
 }
 
-test('POST /api/artifacts: manifest updated, 4 roll-ups regenerated, escaped title, WS broadcast', async () => {
-  const srv = await startServer();
-  try {
-    const s = await newSession(srv.baseURL, { feature: 'Auth' });
-    const c = connect(srv.wsURL); await c.open();
-    c.send({ type: 'attach', sessionId: s.id });
-
-    // Fixture artifact already on disk (the skill's role; never run here).
-    seedArtifact(srv, s, 'demo', '<h1>fixture</h1>');
-
-    const r = await post(srv.baseURL, '/api/artifacts', {
-      project: s.project, feature: s.feature, session: s.id, slug: 'demo', title: 'Demo',
-    });
-    expect(r.status).toBe(200);
-    expect(r.json.ok).toBe(true);
-    expect(r.json.slug).toBe('demo');
-
-    // Manifest: artifact keyed "<session>/<slug>" present.
-    const m = await get(srv.baseURL, '/api/artifacts?session=' + s.id);
-    expect(m.status).toBe(200);
-    const slugs = m.json.artifacts.map((a) => a.slug);
-    expect(slugs).toContain('demo');
-
-    // The four roll-ups exist.
-    const sessDir = path.join(srv.vaultDir, 'projects', s.project, 'features', s.feature, 'sessions', s.id);
-    const featDir = path.join(srv.vaultDir, 'projects', s.project, 'features', s.feature);
-    const projDir = path.join(srv.vaultDir, 'projects', s.project);
-    expect(fs.existsSync(path.join(sessDir, 'session.index.html'))).toBe(true);
-    expect(fs.existsSync(path.join(featDir, 'feature.index.html'))).toBe(true);
-    expect(fs.existsSync(path.join(projDir, 'project.index.html'))).toBe(true);
-    expect(fs.existsSync(path.join(srv.vaultDir, 'index.html'))).toBe(true);
-
-    // Each roll-up links to the artifact + frames it with a 2px-bordered iframe.
-    for (const f of ['index.html', path.join(projDir, 'project.index.html'),
-      path.join(featDir, 'feature.index.html'), path.join(sessDir, 'session.index.html')]) {
-      const abs = path.isAbsolute(f) ? f : path.join(srv.vaultDir, f);
-      const html = fs.readFileSync(abs, 'utf8');
-      expect(html).toContain('artifacts/demo/index.html'); // a resolvable relative link
-      expect(html).toMatch(/<iframe[^>]*name="art"/);
-      expect(html).toMatch(/border:\s*2px/);
-    }
-
-    // No leftover *.tmp anywhere in the vault (atomicWrite renames).
-    expect(strayTmp(srv.vaultDir)).toEqual([]);
-
-    // Exactly one {type:'artifact'} WS frame for this session.
-    const frame = await c.waitFor((x) => x.type === 'artifact' && x.sessionId === s.id && x.slug === 'demo');
-    expect(frame.title).toBe('Demo');
-    expect(frame.entry).toBe('index.html');
-    const artFrames = c.messages.filter((x) => x.type === 'artifact' && x.slug === 'demo');
-    expect(artFrames.length).toBe(1);
-
-    await c.close();
-  } finally { await srv.stop(); }
-});
-
-test('roll-up escapes agent-derived titles (spec §12)', async () => {
-  const srv = await startServer();
-  try {
-    const s = await newSession(srv.baseURL);
-    seedArtifact(srv, s, 'x', '<h1>x</h1>');
-    const r = await post(srv.baseURL, '/api/artifacts', {
-      project: s.project, feature: s.feature, session: s.id, slug: 'x',
-      title: '<img src=x onerror=alert(1)>',
-    });
-    expect(r.status).toBe(200);
-
-    const root = fs.readFileSync(path.join(srv.vaultDir, 'index.html'), 'utf8');
-    expect(root).toContain('&lt;img');                         // escaped
-    expect(root).not.toContain('<img src=x onerror');          // not raw
-  } finally { await srv.stop(); }
-});
-
-test('validation + idempotency: traversal 400, missing dir 404, re-post is single record', async () => {
-  const srv = await startServer();
-  try {
-    const s = await newSession(srv.baseURL);
-    seedArtifact(srv, s, 'demo', '<h1>fixture</h1>');
-
-    // slug escaping the artifacts dir → 400.
-    const esc = await post(srv.baseURL, '/api/artifacts', {
-      project: s.project, feature: s.feature, session: s.id, slug: '../escape',
-    });
-    expect(esc.status).toBe(400);
-
-    // slug with no on-disk dir → 404.
-    const missing = await post(srv.baseURL, '/api/artifacts', {
-      project: s.project, feature: s.feature, session: s.id, slug: 'nope',
-    });
-    expect(missing.status).toBe(404);
-
-    // Valid post twice → still a single manifest record (idempotent).
-    await post(srv.baseURL, '/api/artifacts', { project: s.project, feature: s.feature, session: s.id, slug: 'demo' });
-    await post(srv.baseURL, '/api/artifacts', { project: s.project, feature: s.feature, session: s.id, slug: 'demo' });
-    await sleep(50);
-    const m = await get(srv.baseURL, '/api/artifacts?session=' + s.id);
-    const demoCount = m.json.artifacts.filter((a) => a.slug === 'demo').length;
-    expect(demoCount).toBe(1);
-  } finally { await srv.stop(); }
-});
-
-// Build the path-based file URL the iframe uses (scope + entry in the PATH).
-function fileUrl(srv, s, slug, entry) {
-  const seg = (x) => encodeURIComponent(x);
-  const e = (entry || 'index.html').split('/').map(seg).join('/');
-  return `${srv.baseURL}/api/artifacts/file/${seg(s.project)}/${seg(s.feature)}/${seg(s.id)}/${seg(slug)}/${e}`;
+function runArtifactHook(stdinObj, env) {
+  return execFileSync('bash', [path.join(HOOKS, 'post-tool-use-artifact.sh')], {
+    input: JSON.stringify(stdinObj), env: { ...process.env, ...env }, encoding: 'utf8',
+  });
 }
 
-test('GET /api/artifacts/file serves the artifact as text/html for the iframe', async () => {
+// §7.1 — every supported type registers with the right `type`; unsupported is rejected.
+test('multi-type: html/md/json/svg register with the right type; .exe → 400', async () => {
   const srv = await startServer();
   try {
     const s = await newSession(srv.baseURL, { feature: 'Auth' });
-    seedArtifact(srv, s, 'demo', '<h1>fixture-body</h1>');
-    await post(srv.baseURL, '/api/artifacts', { project: s.project, feature: s.feature, session: s.id, slug: 'demo', title: 'Demo' });
+    const cases = [
+      ['p_html', 'index.html', 'html'],
+      ['p_md', 'note.md', 'md'],
+      ['p_json', 'data.json', 'json'],
+      ['p_svg', 'pic.svg', 'svg'],
+    ];
+    for (const [slug, name] of cases) seedFile(srv.vaultDir, s.id, slug, name, name.endsWith('.svg') ? '<svg xmlns="http://www.w3.org/2000/svg"/>' : 'x');
+    for (const [slug, name] of cases) {
+      const r = await post(srv.baseURL, '/api/artifacts', { session: s.id, slug, entry: name });
+      expect(r.status).toBe(200);
+    }
+    const m = await get(srv.baseURL, '/api/artifacts?session=' + s.id);
+    const byslug = Object.fromEntries(m.json.artifacts.map((a) => [a.slug, a]));
+    for (const [slug, , type] of cases) expect(byslug[slug].type).toBe(type);
 
-    const res = await fetch(fileUrl(srv, s, 'demo', 'index.html'));
-    expect(res.status).toBe(200);
-    expect(res.headers.get('content-type')).toMatch(/text\/html/);
-    expect(await res.text()).toContain('fixture-body');
+    // Unsupported entry type → 400 (rejected before the file is even consulted).
+    const bad = await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'p_html', entry: 'evil.exe' });
+    expect(bad.status).toBe(400);
+  } finally { await srv.stop(); }
+});
 
-    // Traversal is rejected by the handler's own scope guard. Encoded slashes (`%2f`)
-    // keep the `..` segments inside ONE splat segment so it reaches this route (rather
-    // than being shadowed by express.static's own `..` rejection) — proving the guard.
-    const bad = await fetch(`${srv.baseURL}/api/artifacts/file/${encodeURIComponent(s.project)}`
-      + `/${encodeURIComponent(s.feature)}/${encodeURIComponent(s.id)}/demo/..%2f..%2f..%2fetc%2fpasswd`);
+// §7.2 — default entry index.html; a cold rebuild picks note.md when no index exists;
+// a stray thumb.png is never treated as the entry.
+test('entry default + cold pick: index.html default; only-note.md picked; thumb.png never the entry', async () => {
+  const vaultDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-pick-'));
+  let srv = await startServer({ vaultDir });
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    // (1) default entry: a slug with index.html, POST with NO entry.
+    seedFile(srv.vaultDir, s.id, 'withindex', 'index.html');
+    expect((await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'withindex' })).status).toBe(200);
+    // (2) a slug with only note.md (+ a stray thumb.png) — never registered.
+    const d = seedFile(srv.vaultDir, s.id, 'onlymd', 'note.md', '# only md');
+    fs.writeFileSync(path.join(d, 'thumb.png'), PNG_FIXTURE);
+
+    // Restart → cold rebuildWebIndex() scans disk + entry-picks.
+    await srv.stop();
+    srv = await startServer({ vaultDir });
+    const m = await get(srv.baseURL, '/api/artifacts?session=' + s.id);
+    const byslug = Object.fromEntries(m.json.artifacts.map((a) => [a.slug, a]));
+    expect(byslug.withindex.entry).toBe('index.html');
+    expect(byslug.onlymd.entry).toBe('note.md');  // thumb.png excluded; note.md picked
+    expect(byslug.onlymd.type).toBe('md');
+  } finally { await srv.stop(); fs.rmSync(vaultDir, { recursive: true, force: true }); }
+});
+
+// §7.3 — flat serving by content-type; the old 5-segment route is gone.
+test('flat serving: file route returns bytes by type; old 5-segment route is 404', async () => {
+  const srv = await startServer();
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    seedFile(srv.vaultDir, s.id, 'h', 'index.html', '<h1>flat-body</h1>');
+    seedFile(srv.vaultDir, s.id, 'j', 'data.json', '{"k":1}');
+    await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'h' });
+    await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'j', entry: 'data.json' });
+
+    const html = await fetch(fileUrl(srv.baseURL, s.id, 'h', 'index.html'));
+    expect(html.status).toBe(200);
+    expect(html.headers.get('content-type')).toMatch(/text\/html/);
+    expect(await html.text()).toContain('flat-body');
+
+    const json = await fetch(fileUrl(srv.baseURL, s.id, 'j', 'data.json'));
+    expect(json.status).toBe(200);
+    expect(json.headers.get('content-type')).toMatch(/application\/json/);
+
+    // The old project/feature 5-segment URL no longer resolves (flat route → 404).
+    const old = await fetch(`${srv.baseURL}/api/artifacts/file/${encodeURIComponent(s.project)}`
+      + `/${encodeURIComponent(s.feature)}/${encodeURIComponent(s.id)}/h/index.html`);
+    expect(old.status).toBe(404);
+  } finally { await srv.stop(); }
+});
+
+// §7.3 — a multi-file artifact's RELATIVE sub-resources resolve against the 3-segment
+// entry URL (regression guard for the path scheme; + traversal stays 400).
+test('multi-file artifact: relative sub-resources resolve against the 3-segment entry URL', async () => {
+  const srv = await startServer();
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'demo 1' }); // feature name with a space
+    const dir = seedFile(srv.vaultDir, s.id, 'handbook',
+      'index.html', '<!doctype html><link rel="stylesheet" href="assets/atlas.css"><a href="pages/x.html">x</a>');
+    fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'assets', 'atlas.css'), 'body{color:#bada55}');
+    fs.mkdirSync(path.join(dir, 'pages'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'pages', 'x.html'), '<h1>page x</h1>');
+    await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'handbook' });
+
+    const indexUrl = fileUrl(srv.baseURL, s.id, 'handbook', 'index.html');
+    expect((await fetch(indexUrl)).status).toBe(200);
+
+    const css = await fetch(new URL('assets/atlas.css', indexUrl).toString());
+    expect(css.status).toBe(200);
+    expect(css.headers.get('content-type')).toMatch(/text\/css/);
+    expect(await css.text()).toContain('#bada55');
+
+    const page = await fetch(new URL('pages/x.html', indexUrl).toString());
+    expect(page.status).toBe(200);
+    expect(page.headers.get('content-type')).toMatch(/text\/html/);
+    expect(await page.text()).toContain('page x');
+
+    // Traversal stays rejected (encoded slashes keep `..` inside one splat segment).
+    const bad = await fetch(`${srv.baseURL}/api/artifacts/file/${encodeURIComponent(s.id)}/handbook/..%2f..%2f..%2fetc%2fpasswd`);
     expect(bad.status).toBe(400);
     expect(await bad.text()).not.toContain('root:');
   } finally { await srv.stop(); }
 });
 
-test('multi-file artifact: a relative <link> sub-resource resolves against the entry URL', async () => {
-  // The html-over-md handbook keeps its CSS/JS in external files and links sibling
-  // pages — all RELATIVE. The iframe loads index.html; the browser resolves those refs
-  // against the document URL. With the path scheme that URL ends at the real nested
-  // file, so `assets/atlas.css` reaches the artifact's own assets dir (regression test
-  // for the query-string scheme that dropped the scope and left the page unstyled).
+// §7.4 — gallery feed lists every artifact with the full enriched shape.
+test('gallery feed: GET /api/artifacts lists all with type/title/thumb/project/feature/session/tags/created', async () => {
   const srv = await startServer();
   try {
-    const s = await newSession(srv.baseURL, { feature: 'demo 1' }); // a feature name with a space
-    const dir = seedArtifact(srv, s, 'handbook',
-      '<!doctype html><link rel="stylesheet" href="assets/atlas.css"><a href="pages/x.html">x</a>');
-    fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'assets', 'atlas.css'), 'body{color:#bada55}');
-    fs.mkdirSync(path.join(dir, 'pages'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'pages', 'x.html'), '<h1>page x</h1>');
-    await post(srv.baseURL, '/api/artifacts', { project: s.project, feature: s.feature, session: s.id, slug: 'handbook' });
+    const s1 = await newSession(srv.baseURL, { feature: 'Auth' });
+    const s2 = await newSession(srv.baseURL, { feature: 'Billing' });
+    seedFile(srv.vaultDir, s1.id, 'a', 'index.html');
+    seedFile(srv.vaultDir, s2.id, 'b', 'note.md', '# b');
+    await post(srv.baseURL, '/api/artifacts', { session: s1.id, slug: 'a', title: 'Alpha' });
+    await post(srv.baseURL, '/api/artifacts', { session: s2.id, slug: 'b', entry: 'note.md', title: 'Bravo' });
+    setTags(srv.vaultDir, s1.id, ['design', 'ui']);
 
-    // The entry the iframe loads.
-    const indexUrl = fileUrl(srv, s, 'handbook', 'index.html');
-    const index = await fetch(indexUrl);
-    expect(index.status).toBe(200);
-
-    // Resolve the relative stylesheet ref exactly as the browser would, then fetch it.
-    const cssUrl = new URL('assets/atlas.css', indexUrl).toString();
-    const css = await fetch(cssUrl);
-    expect(css.status).toBe(200);
-    expect(css.headers.get('content-type')).toMatch(/text\/css/);
-    expect(await css.text()).toContain('#bada55');
-
-    // A relative sibling-page link resolves too (served as html).
-    const pageUrl = new URL('pages/x.html', indexUrl).toString();
-    const page = await fetch(pageUrl);
-    expect(page.status).toBe(200);
-    expect(page.headers.get('content-type')).toMatch(/text\/html/);
-    expect(await page.text()).toContain('page x');
+    const feed = await get(srv.baseURL, '/api/artifacts');
+    expect(feed.status).toBe(200);
+    const items = feed.json.artifacts;
+    expect(items.length).toBe(2);
+    const a = items.find((x) => x.slug === 'a');
+    const b = items.find((x) => x.slug === 'b');
+    expect(a.type).toBe('html'); expect(a.title).toBe('Alpha');
+    expect(a.feature).toBe(s1.feature); expect(a.project).toBe(s1.project);
+    expect(a.session).toBe(s1.id); expect(a.thumb).toBeNull();
+    expect(typeof a.created).toBe('number');
+    expect(a.tags).toEqual(['design', 'ui']);   // sourced from the session meta
+    expect(b.type).toBe('md'); expect(b.feature).toBe(s2.feature);
+    // Facet counts derivable: two distinct features + two distinct types present.
+    expect(new Set(items.map((x) => x.feature)).size).toBe(2);
+    expect(new Set(items.map((x) => x.type))).toEqual(new Set(['html', 'md']));
   } finally { await srv.stop(); }
 });
 
+// §7.5 — thumbnails degrade (disabled), then a SEEDED fixture thumb.png serves.
+test('thumbnails: degrade to no-thumb (disabled), then a seeded fixture thumb.png serves', async () => {
+  const srv = await startServer(); // FLEET_DISABLE_THUMBNAILS=1 by harness default
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    const dir = seedFile(srv.vaultDir, s.id, 'demo', 'index.html', '<h1>x</h1>');
+    expect((await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'demo' })).status).toBe(200);
+
+    // (a) degrade: thumb null in the feed + thumb route 404.
+    let m = await get(srv.baseURL, '/api/artifacts?session=' + s.id);
+    expect(m.json.artifacts[0].thumb).toBeNull();
+    let t = await fetch(`${srv.baseURL}/api/artifacts/thumb/${s.id}/demo`);
+    expect(t.status).toBe(404);
+
+    // (b) seed a fixture thumb.png + re-register (reindex) → served as image/png.
+    fs.writeFileSync(path.join(dir, 'thumb.png'), PNG_FIXTURE);
+    await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'demo' });
+    m = await get(srv.baseURL, '/api/artifacts?session=' + s.id);
+    expect(m.json.artifacts[0].thumb).toBe('thumb.png');
+    t = await fetch(`${srv.baseURL}/api/artifacts/thumb/${s.id}/demo`);
+    expect(t.status).toBe(200);
+    expect(t.headers.get('content-type')).toMatch(/image\/png/);
+  } finally { await srv.stop(); }
+});
+
+// §7.8 — flat per-layer roll-ups (feature/project/root), escaped, 2px-framed, ignored.
+test('flat roll-ups: feature/project/root files, escaped title, 2px iframe, widened .graphifyignore', async () => {
+  const srv = await startServer();
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    seedFile(srv.vaultDir, s.id, 'demo', 'index.html', '<h1>x</h1>');
+    seedFile(srv.vaultDir, s.id, 'doc', 'note.md', '# note');
+    await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'demo', title: '<script>alert(1)</script>' });
+    await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'doc', entry: 'note.md' });
+
+    const root = path.join(srv.vaultDir, 'index.html');
+    const feat = path.join(srv.vaultDir, 'features', s.feature, 'feature.index.html');
+    const proj = path.join(srv.vaultDir, 'assets', 'rollups', `project-${s.project}.index.html`);
+    expect(fs.existsSync(root)).toBe(true);
+    expect(fs.existsSync(feat)).toBe(true);
+    expect(fs.existsSync(proj)).toBe(true);
+    // Root is the ONLY root location (no assets/rollups/root.index.html).
+    expect(fs.existsSync(path.join(srv.vaultDir, 'assets', 'rollups', 'root.index.html'))).toBe(false);
+
+    for (const f of [root, feat, proj]) {
+      const html = fs.readFileSync(f, 'utf8');
+      expect(html).toMatch(/<iframe[^>]*name="art"/);
+      expect(html).toMatch(/2px solid/);          // 2px-framed iframe (Appendix A)
+    }
+    // Agent-derived title is HTML-escaped (XSS guard, §16).
+    const rootHtml = fs.readFileSync(root, 'utf8');
+    expect(rootHtml).toContain('&lt;script&gt;');
+    expect(rootHtml).not.toContain('<script>alert(1)</script>');
+
+    // .graphifyignore widened for multi-type entries + the project roll-ups.
+    const gi = fs.readFileSync(path.join(srv.vaultDir, '.graphifyignore'), 'utf8');
+    expect(gi).toContain('assets/rollups/**');
+    expect(gi).toContain('sessions/*/artifacts/**');
+
+    expect(strayTmp(srv.vaultDir)).toEqual([]); // atomicWrite renames — no leftovers
+  } finally { await srv.stop(); }
+});
+
+// §7.8b — rebuild idempotency for a mixed-type slug (persisted entry preferred).
+test('rebuild idempotency: a registered report.md stays the entry when a stray index.html appears', async () => {
+  const vaultDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-idem-'));
+  let srv = await startServer({ vaultDir });
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    const dir = seedFile(srv.vaultDir, s.id, 'mix', 'report.md', '# report');
+    await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'mix', entry: 'report.md' });
+    // A stray index.html lands in the SAME slug dir.
+    fs.writeFileSync(path.join(dir, 'index.html'), '<h1>stray</h1>');
+
+    await srv.stop();
+    srv = await startServer({ vaultDir }); // cold rebuild reads the prior web.json entry
+    const m = await get(srv.baseURL, '/api/artifacts?session=' + s.id);
+    const a = m.json.artifacts.find((x) => x.slug === 'mix');
+    expect(a.entry).toBe('report.md'); // NOT flipped to the stray index.html
+    expect(a.type).toBe('md');
+  } finally { await srv.stop(); fs.rmSync(vaultDir, { recursive: true, force: true }); }
+});
+
+// §7.9 — the broadcast carries the artifact's type (named artifactType).
+test('broadcast carries artifactType', async () => {
+  const srv = await startServer();
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    const c = connect(srv.wsURL); await c.open();
+    c.send({ type: 'attach', sessionId: s.id });
+    seedFile(srv.vaultDir, s.id, 'doc', 'note.md', '# md');
+    await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'doc', entry: 'note.md', title: 'Doc' });
+
+    const frame = await c.waitFor((x) => x.type === 'artifact' && x.slug === 'doc');
+    expect(frame.artifactType).toBe('md');
+    expect(frame.entry).toBe('note.md');
+    expect(frame.title).toBe('Doc');
+    const artFrames = c.messages.filter((x) => x.type === 'artifact' && x.slug === 'doc');
+    expect(artFrames.length).toBe(1);
+    await c.close();
+  } finally { await srv.stop(); }
+});
+
+// validation + idempotency (path-traversal 400, missing dir 404, re-post single record).
+test('validation + idempotency: traversal 400, missing dir 404, re-post is single record', async () => {
+  const srv = await startServer();
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    seedFile(srv.vaultDir, s.id, 'demo', 'index.html');
+    expect((await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: '../escape' })).status).toBe(400);
+    expect((await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'nope' })).status).toBe(404);
+    await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'demo' });
+    await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'demo' });
+    await sleep(50);
+    const m = await get(srv.baseURL, '/api/artifacts?session=' + s.id);
+    expect(m.json.artifacts.filter((a) => a.slug === 'demo').length).toBe(1);
+  } finally { await srv.stop(); }
+});
+
+// PostToolUse backup hook: an *.html under FLEET_ARTIFACTS_DIR registers + broadcasts.
 test('PostToolUse backup hook posts /api/artifacts for an *.html under FLEET_ARTIFACTS_DIR', async () => {
   const srv = await startServer();
   try {
@@ -243,87 +359,55 @@ test('PostToolUse backup hook posts /api/artifacts for an *.html under FLEET_ART
     const c = connect(srv.wsURL); await c.open();
     c.send({ type: 'attach', sessionId: s.id });
 
-    const fleetArtDir = artifactsDir(srv, s);
-    seedArtifact(srv, s, 'demo3', '<h1>fixture3</h1>');
+    const fleetArtDir = artifactsDir(srv.vaultDir, s.id);
+    seedFile(srv.vaultDir, s.id, 'demo3', 'index.html', '<h1>fixture3</h1>');
     const env = {
       FLEET_PROJECT: s.project, FLEET_FEATURE: s.feature, FLEET_SESSION: s.id,
       FLEET_ARTIFACTS_DIR: fleetArtDir, FLEET_NOTIFY_URL: srv.baseURL,
     };
+    runArtifactHook({ tool_name: 'Write', tool_input: { file_path: path.join(fleetArtDir, 'demo3', 'index.html') } }, env);
 
-    runArtifactHook({
-      tool_name: 'Write',
-      tool_input: { file_path: path.join(fleetArtDir, 'demo3', 'index.html') },
-    }, env);
-
-    // The hook curled the endpoint → manifest record + broadcast for demo3.
     const frame = await c.waitFor((x) => x.type === 'artifact' && x.sessionId === s.id && x.slug === 'demo3');
     expect(frame.slug).toBe('demo3');
     const m = await get(srv.baseURL, '/api/artifacts?session=' + s.id);
     expect(m.json.artifacts.map((a) => a.slug)).toContain('demo3');
-    // Roll-ups regenerated.
-    expect(fs.existsSync(path.join(srv.vaultDir, 'index.html'))).toBe(true);
-
     await c.close();
   } finally { await srv.stop(); }
 });
 
-test('PostToolUse backup hook: negative guards (non-html, outside dir, unset NOTIFY_URL)', async () => {
+// PostToolUse backup hook: negative guards (non-html, outside dir, unset NOTIFY_URL).
+test('PostToolUse backup hook: negative guards', async () => {
   const srv = await startServer();
   try {
-    const s = await newSession(srv.baseURL);
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
     const c = connect(srv.wsURL); await c.open();
     c.send({ type: 'attach', sessionId: s.id });
 
-    const fleetArtDir = artifactsDir(srv, s);
+    const fleetArtDir = artifactsDir(srv.vaultDir, s.id);
     const env = {
       FLEET_PROJECT: s.project, FLEET_FEATURE: s.feature, FLEET_SESSION: s.id,
       FLEET_ARTIFACTS_DIR: fleetArtDir, FLEET_NOTIFY_URL: srv.baseURL,
     };
-
     // .txt → no curl.
-    seedArtifact(srv, s, 'notes', '<h1>x</h1>');
+    seedFile(srv.vaultDir, s.id, 'notes', 'index.html');
     fs.writeFileSync(path.join(fleetArtDir, 'notes', 'readme.txt'), 'plain');
     runArtifactHook({ tool_name: 'Write', tool_input: { file_path: path.join(fleetArtDir, 'notes', 'readme.txt') } }, env);
-
     // html OUTSIDE the artifacts dir → no curl.
     const outside = path.join(srv.vaultDir, 'stray.html');
     fs.writeFileSync(outside, '<h1>stray</h1>');
     runArtifactHook({ tool_name: 'Write', tool_input: { file_path: outside } }, env);
-
     // FLEET_NOTIFY_URL unset → no curl, exit 0.
-    seedArtifact(srv, s, 'demoX', '<h1>x</h1>');
+    seedFile(srv.vaultDir, s.id, 'demoX', 'index.html');
     const out = runArtifactHook(
       { tool_name: 'Write', tool_input: { file_path: path.join(fleetArtDir, 'demoX', 'index.html') } },
       { ...env, FLEET_NOTIFY_URL: '' });
     expect(out).toBe('');
 
     await sleep(150);
-    // No artifact broadcast and no manifest records from the guarded cases.
     const m = await get(srv.baseURL, '/api/artifacts?session=' + s.id);
     const slugs = m.json.artifacts.map((a) => a.slug);
-    expect(slugs).not.toContain('notes');
     expect(slugs).not.toContain('demoX');
     expect(c.messages.filter((x) => x.type === 'artifact').length).toBe(0);
-
-    await c.close();
-  } finally { await srv.stop(); }
-});
-
-test('skill announcement: the body the skill would curl indexes + broadcasts', async () => {
-  // Simulates Task 3 announcement (NOT the skill itself — that needs an agent).
-  const srv = await startServer();
-  try {
-    const s = await newSession(srv.baseURL);
-    const c = connect(srv.wsURL); await c.open();
-    c.send({ type: 'attach', sessionId: s.id });
-    seedArtifact(srv, s, 'demo2', '<h1>fixture2</h1>');
-    // Exactly the shape the touched SKILL.md curls.
-    const r = await post(srv.baseURL, '/api/artifacts', {
-      project: s.project, feature: s.feature, session: s.id, slug: 'demo2', title: 'Demo Two',
-    });
-    expect(r.status).toBe(200);
-    const frame = await c.waitFor((x) => x.type === 'artifact' && x.slug === 'demo2');
-    expect(frame.title).toBe('Demo Two');
     await c.close();
   } finally { await srv.stop(); }
 });

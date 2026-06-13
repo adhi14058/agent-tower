@@ -66,7 +66,11 @@ test('board: page tabs switch; a fixture artifact renders in the Artifacts tab',
 
     await page.locator('[data-testid="board-tab-artifacts"]').click();
     await page.locator('[data-testid="board-artifact-pill-demo"]').click();
-    const frame = page.locator('[data-testid="board-artifacts"]').frameLocator('[data-testid="artifact-iframe"]');
+    // Plan 4: the pill opens the shared overlay drawer (one <ArtifactViewer> reused
+    // everywhere) rather than rendering inline. Scope to the drawer panel — the always-
+    // mounted per-session panel also renders an artifact-iframe.
+    await expect(page.locator('[data-testid="artifact-drawer"]')).toHaveCount(1);
+    const frame = page.locator('[data-testid="artifact-drawer-panel"]').frameLocator('[data-testid="artifact-iframe"]');
     await expect(frame.locator('h1')).toContainText('fixture-board', { timeout: 8000 });
   } finally { await srv.stop(); }
 });
