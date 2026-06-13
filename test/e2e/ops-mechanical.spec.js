@@ -1,10 +1,15 @@
-// Module 4 ops at the SERVER/route boundary (out-of-process, real server.js booted
-// by the harness with CMD='cat' — a harmless deterministic PTY that stands in for
-// the semantic agent). Mechanical ops: assert the real on-disk / manifest result.
-// Endpoint lock serialization: two overlapping-scope semantic ops -> one running,
-// one queued. Semantic completion: POST /api/ops/:id/complete settles the op.
+// Module 4 ops at the SERVER/route boundary (real server.js, CMD='cat' standing in for
+// the semantic agent), rewritten for the FLAT scope-as-data vault (spec v4). Mechanical
+// ops assert the real on-disk + web.json result; semantic ops are settled by the
+// localhost completion bus. move/merge are now FLAT: move reassigns a session's `feature`
+// FIELD (no folder relocation — sessions are id-keyed); merge folds a source feature into
+// a target (sessions reassigned, memory merged, source feature ARCHIVED not deleted).
+//
+// IMPORTANT (flat move/merge divergence): the move/merge OPS mutate disk meta + web.json,
+// NOT the live registry object, so post-conditions are asserted by reading the vault files
+// directly (sessions/<id>/meta.json, web.json) — never GET /api/sessions, which reports
+// the still-live registry feature. The live-session reassignment path is the move ROUTE.
 const { test, expect } = require('@playwright/test');
-test.beforeEach(() => test.skip(true, 'conflicts + mechanical move/merge ops flat rewrite — out of 4-plan scope, tracked as debt in PROGRESS'));
 const fs = require('fs');
 const path = require('path');
 const { startServer } = require('../helpers/server');
@@ -39,94 +44,115 @@ async function waitOp(baseURL, id, pred, timeout = 8000) {
     await new Promise((r) => setTimeout(r, 50));
   }
 }
+const readJson = (abs) => JSON.parse(fs.readFileSync(abs, 'utf8'));
 
-test('mechanical archive: enqueue → notes moved to _archive/ on disk, originals gone, sibling untouched', async () => {
+test('mechanical archive (flat): enqueue → notes moved to _archive/ on disk, originals gone, sibling untouched', async () => {
   const srv = await startServer();
   try {
-    const mem = path.join(srv.vaultDir, 'projects', 'api', 'features', 'Auth', 'memory');
-    const scopeDir = path.dirname(mem);
+    // Flat memory dir: memory/feature/<key>/ (scope-as-data; no nested project/feature path).
+    const mem = path.join(srv.vaultDir, 'memory', 'feature', 'Auth');
     fs.mkdirSync(mem, { recursive: true });
     fs.writeFileSync(path.join(mem, 'a.md'), '---\ntitle: A\n---\nA');
     fs.writeFileSync(path.join(mem, 'b.md'), '---\ntitle: B\n---\nB');
 
     const enq = await post(srv.baseURL, '/api/ops', {
-      name: 'archive', scope: 'api/Auth',
-      args: { memoryDir: mem, scopeDir, notes: ['a.md'] },
+      name: 'archive', scope: 'feature/Auth',
+      args: { scope: 'feature', key: 'Auth', notesDir: mem, notes: ['a.md'] },
     });
     expect(enq.status).toBe(201);
     await waitOp(srv.baseURL, enq.json.id, (o) => o.state === 'done');
 
-    expect(fs.existsSync(path.join(mem, 'a.md'))).toBe(false);          // moved out
-    expect(fs.existsSync(path.join(mem, '_archive', 'a.md'))).toBe(true); // into _archive/
-    expect(fs.existsSync(path.join(mem, 'b.md'))).toBe(true);            // sibling untouched
+    expect(fs.existsSync(path.join(mem, 'a.md'))).toBe(false);             // moved out
+    expect(fs.existsSync(path.join(mem, '_archive', 'a.md'))).toBe(true);  // into _archive/
+    expect(fs.existsSync(path.join(mem, 'b.md'))).toBe(true);              // sibling untouched
   } finally { await srv.stop(); }
 });
 
-test('mechanical move: enqueue → folder moved on disk, both scopes reindexed, rehome follow-up enqueued', async () => {
+test('mechanical move (flat): enqueue → session feature FIELD reassigned on disk; both feature rollups updated in web.json', async () => {
   const srv = await startServer();
   try {
-    const from = path.join(srv.vaultDir, 'projects', 'api', 'features', 'Auth', 'sessions', 'S1');
-    const to = path.join(srv.vaultDir, 'projects', 'api', 'features', 'Refactor', 'sessions', 'S1');
-    fs.mkdirSync(path.join(from, 'memory'), { recursive: true });
-    fs.writeFileSync(path.join(from, 'memory', 'n.md'), '---\ntitle: N\n---\nN');
-    fs.mkdirSync(path.join(srv.vaultDir, 'projects', 'api', 'features', 'Refactor', 'sessions'), { recursive: true });
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    const target = await newSession(srv.baseURL, { feature: 'Refactor' }); // also creates the target feature
+    const fromFid = s.feature;
+    const toFid = target.feature;
+    expect(fromFid).not.toBe(toFid);
 
     const enq = await post(srv.baseURL, '/api/ops', {
-      name: 'move', scope: ['api/Auth', 'api/Refactor'],
-      args: { from, to, fromScope: 'api/Auth', toScope: 'api/Refactor', session: 'S1', sessionId: 'S1' },
+      name: 'move', scope: [`feature/${fromFid}`, `feature/${toFid}`],
+      args: { sessionId: s.id, toFeature: toFid },
     });
     expect(enq.status).toBe(201);
     await waitOp(srv.baseURL, enq.json.id, (o) => o.state === 'done');
 
-    expect(fs.existsSync(to)).toBe(true);
-    expect(fs.existsSync(from)).toBe(false);
-    expect(fs.existsSync(path.join(to, 'memory', 'n.md'))).toBe(true);   // note moved with folder
+    // Disk truth: the session's meta `feature` field flipped (no folder relocation).
+    const meta = readJson(path.join(srv.vaultDir, 'sessions', s.id, 'meta.json'));
+    expect(meta.feature).toBe(toFid);
 
-    // The semantic rehome-memory follow-up was enqueued (it spawns a CMD=cat pool
-    // session and stays running until the skill's /complete callback).
-    const { json } = await get(srv.baseURL, '/api/ops');
-    const all = [...json.running, ...json.queue, ...json.recent];
-    const rehome = all.find((o) => o.name === 'rehome-memory');
-    expect(rehome).toBeTruthy();
-    expect(rehome.scopeKeys.sort()).toEqual(['api/Auth', 'api/Refactor']); // locks both
+    // web.json re-derived: both feature rollups consistent.
+    const web = readJson(path.join(srv.vaultDir, 'web.json'));
+    expect(web.sessions[s.id].feature).toBe(toFid);
+    expect(web.features[toFid].sessionIds).toContain(s.id);
+    expect(web.features[fromFid].sessionIds).not.toContain(s.id);
   } finally { await srv.stop(); }
 });
 
-test('mechanical merge: enqueue → source folded into target, collision renamed, source gone, summarize enqueued', async () => {
+test('mechanical merge (flat): enqueue → source sessions reassigned, memory merged (collision renamed), source feature archived, summarize enqueued', async () => {
   const srv = await startServer();
   try {
-    const src = path.join(srv.vaultDir, 'projects', 'api', 'features', 'Old');
-    const dst = path.join(srv.vaultDir, 'projects', 'api', 'features', 'New');
-    fs.mkdirSync(path.join(src, 'sessions', 'S1'), { recursive: true });
-    fs.writeFileSync(path.join(src, 'sessions', 'S1', 'x'), '1');
-    fs.mkdirSync(path.join(src, 'memory'), { recursive: true });
-    fs.writeFileSync(path.join(src, 'memory', 'm1.md'), '---\ntitle: M1\n---\nm1');
-    fs.mkdirSync(path.join(dst, 'sessions', 'S1'), { recursive: true });   // collision
-    fs.writeFileSync(path.join(dst, 'sessions', 'S1', 'y'), '2');
+    const a = await newSession(srv.baseURL, { feature: 'Old' });
+    const b = await newSession(srv.baseURL, { feature: 'Old' });
+    const c = await newSession(srv.baseURL, { feature: 'New' });
+    const oldFid = a.feature;
+    const newFid = c.feature;
+    expect(b.feature).toBe(oldFid);
+    expect(oldFid).not.toBe(newFid);
+
+    // Seed a memory note in the source feature (via the bus) + force a collision: write a
+    // same-named note into BOTH the source and target feature memory dirs.
+    await post(srv.baseURL, '/api/memory', { sessionId: a.id, scope: 'feature', text: 'Old feature fact.' });
+    const oldMem = path.join(srv.vaultDir, 'memory', 'feature', oldFid);
+    const newMem = path.join(srv.vaultDir, 'memory', 'feature', newFid);
+    fs.mkdirSync(oldMem, { recursive: true });
+    fs.mkdirSync(newMem, { recursive: true });
+    fs.writeFileSync(path.join(oldMem, 'dup.md'), '---\ntitle: Dup Old\n---\nold');
+    fs.writeFileSync(path.join(newMem, 'dup.md'), '---\ntitle: Dup New\n---\nnew');
 
     const enq = await post(srv.baseURL, '/api/ops', {
-      name: 'merge', scope: 'api/New',
-      args: { source: src, target: dst, sourceScope: 'api/Old', targetScope: 'api/New' },
+      name: 'merge', scope: [`feature/${oldFid}`, `feature/${newFid}`], // mutates both → lock both
+      args: { source: oldFid, target: newFid },
     });
     expect(enq.status).toBe(201);
     await waitOp(srv.baseURL, enq.json.id, (o) => o.state === 'done');
 
-    expect(fs.existsSync(src)).toBe(false);                                // source removed
-    const sess = fs.readdirSync(path.join(dst, 'sessions'));
-    expect(sess.length).toBe(2);                                           // two session folders
-    expect(sess.some((n) => n !== 'S1')).toBe(true);                       // collision renamed
-    expect(fs.existsSync(path.join(dst, 'memory', 'm1.md'))).toBe(true);   // memory merged
+    // Sessions reassigned (disk truth).
+    expect(readJson(path.join(srv.vaultDir, 'sessions', a.id, 'meta.json')).feature).toBe(newFid);
+    expect(readJson(path.join(srv.vaultDir, 'sessions', b.id, 'meta.json')).feature).toBe(newFid);
 
-    const { json } = await get(srv.baseURL, '/api/ops');
-    const all = [...json.running, ...json.queue, ...json.recent];
-    expect(all.find((o) => o.name === 'summarize' && o.scopeKeys[0] === 'api/New')).toBeTruthy();
+    // Memory merged; the colliding source note was RENAMED (both survive — invariant 9).
+    const targetNotes = fs.readdirSync(newMem).filter((n) => n.endsWith('.md'));
+    expect(targetNotes).toContain('dup.md');
+    expect(targetNotes.some((n) => n !== 'dup.md' && n.startsWith('dup-'))).toBe(true);
+
+    // Source feature ARCHIVED, not hard-deleted (invariant 9).
+    expect(fs.existsSync(path.join(srv.vaultDir, 'features', oldFid))).toBe(false);
+    expect(fs.existsSync(path.join(srv.vaultDir, 'features', '_archive', oldFid, 'meta.json'))).toBe(true);
+
+    // web.json: source feature dropped from the active list; all sessions roll up to target.
+    const web = readJson(path.join(srv.vaultDir, 'web.json'));
+    expect(web.features[oldFid]).toBeUndefined();
+    expect(web.features[newFid].sessionIds).toEqual(expect.arrayContaining([a.id, b.id, c.id]));
+
+    // The semantic summarize follow-up was enqueued for the merged target scope.
+    const { json: ops } = await get(srv.baseURL, '/api/ops');
+    const all = [...ops.running, ...ops.queue, ...ops.recent];
+    expect(all.find((o) => o.name === 'summarize' && o.scopeKeys[0] === `feature/${newFid}`)).toBeTruthy();
   } finally { await srv.stop(); }
 });
 
-test('mechanical rebuild-indexes: enqueue (scope global) → manifest.json rebuilt on disk, lists seeded note', async () => {
+test('mechanical rebuild-indexes (flat): enqueue (scope global) → web.json rebuilt on disk, lists the seeded flat note', async () => {
   const srv = await startServer();
   try {
-    const mem = path.join(srv.vaultDir, 'projects', 'p', 'features', 'F', 'sessions', 's1', 'memory');
+    const mem = path.join(srv.vaultDir, 'memory', 'feature', 'F');
     fs.mkdirSync(mem, { recursive: true });
     fs.writeFileSync(path.join(mem, 'seed.md'), '---\ntitle: Seed Note\n---\nbody');
 
@@ -134,12 +160,11 @@ test('mechanical rebuild-indexes: enqueue (scope global) → manifest.json rebui
     expect(enq.status).toBe(201);
     await waitOp(srv.baseURL, enq.json.id, (o) => o.state === 'done');
 
-    const mp = path.join(srv.vaultDir, 'manifest.json');
-    expect(fs.existsSync(mp)).toBe(true);
-    const manifest = JSON.parse(fs.readFileSync(mp, 'utf8'));
-    const key = path.relative(srv.vaultDir, path.join(mem, 'seed.md')).split(path.sep).join('/');
-    expect(manifest.notes[key]).toBeTruthy();
-    expect(manifest.notes[key].title).toBe('Seed Note');
+    const web = readJson(path.join(srv.vaultDir, 'web.json'));   // web.json, NOT manifest.json
+    expect(web.schemaVersion).toBe(2);
+    const key = 'memory/feature/F/seed.md';
+    expect(web.notes[key]).toBeTruthy();
+    expect(web.notes[key].title).toBe('Seed Note');
   } finally { await srv.stop(); }
 });
 
@@ -149,9 +174,9 @@ test('endpoint lock serialization: two overlapping-scope semantic ops → one ru
   try {
     // Semantic ops spawn CMD=cat pool sessions and stay running (no auto-complete),
     // which is exactly what we want to observe the running/queued split.
-    const a = await post(srv.baseURL, '/api/ops', { name: 'summarize', scope: 'api/Auth', args: {} });
-    const b = await post(srv.baseURL, '/api/ops', { name: 'summarize', scope: 'api/Auth/S1', args: {} }); // overlaps a
-    const d = await post(srv.baseURL, '/api/ops', { name: 'summarize', scope: 'web/Home', args: {} });    // different
+    const a = await post(srv.baseURL, '/api/ops', { name: 'summarize', scope: 'feature/Auth', args: {} });
+    const b = await post(srv.baseURL, '/api/ops', { name: 'summarize', scope: 'feature/Auth/S1', args: {} }); // overlaps a
+    const d = await post(srv.baseURL, '/api/ops', { name: 'summarize', scope: 'feature/Home', args: {} });    // different
     expect(a.status).toBe(201); expect(b.status).toBe(201); expect(d.status).toBe(201);
 
     await waitOp(srv.baseURL, a.json.id, (o) => o.state === 'running');
@@ -166,32 +191,33 @@ test('endpoint lock serialization: two overlapping-scope semantic ops → one ru
   } finally { await srv.stop(); }
 });
 
-test('semantic completion callback: enqueue summarize → running with a sessionId; POST /complete with a digest → done + digest.md written', async () => {
+test('semantic completion callback (flat): summarize → running with a sessionId; POST /complete {scope,key,digest} → done + feature digest written', async () => {
   const srv = await startServer();
   try {
-    const scopeDir = path.join(srv.vaultDir, 'projects', 'api', 'features', 'Auth');
-    fs.mkdirSync(path.join(scopeDir, 'memory'), { recursive: true });
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    const fid = s.feature;
 
     const enq = await post(srv.baseURL, '/api/ops', {
-      name: 'summarize', scope: 'api/Auth', args: { scopeDir, level: 'feature' },
+      name: 'summarize', scope: `feature/${fid}`, args: { scope: 'feature', key: fid, level: 'feature' },
     });
     expect(enq.status).toBe(201);
     const running = await waitOp(srv.baseURL, enq.json.id, (o) => o.state === 'running');
     expect(running.sessionId).toBeTruthy();   // an internal PTY was spawned for the watch-terminal
 
-    // Simulate the skill's completion callback (no real claude run).
+    // Simulate the skill's completion callback (no real claude run). The SERVER writes the
+    // digest, addressed by scope-as-data {scope,key} (not a client path).
     const cb = await post(srv.baseURL, `/api/ops/${enq.json.id}/complete`, {
-      ok: true, digest: 'merged decisions for Auth', scopeDir,
+      ok: true, digest: 'merged decisions for Auth', scope: 'feature', key: fid,
     });
     expect(cb.status).toBe(204);
 
     await waitOp(srv.baseURL, enq.json.id, (o) => o.state === 'done');
-    const digest = fs.readFileSync(path.join(scopeDir, 'digest.md'), 'utf8'); // server wrote it
+    const digest = fs.readFileSync(path.join(srv.vaultDir, 'features', fid, 'digest.md'), 'utf8'); // server wrote it
     expect(digest).toContain('merged decisions for Auth');
 
     // The reserved ops session is hidden from the normal session listing.
     const { json: sess } = await get(srv.baseURL, '/api/sessions');
-    expect(sess.find((s) => s.id === running.sessionId)).toBeFalsy();
+    expect(sess.find((x) => x.id === running.sessionId)).toBeFalsy();
   } finally { await srv.stop(); }
 });
 
@@ -199,7 +225,7 @@ test('picker guard: GET /api/projects never lists the internal reserved project'
   const srv = await startServer();
   try {
     // Spawn a semantic op to ensure an internal session exists in the registry.
-    await post(srv.baseURL, '/api/ops', { name: 'summarize', scope: 'api/Auth', args: {} });
+    await post(srv.baseURL, '/api/ops', { name: 'summarize', scope: 'feature/Auth', args: {} });
     const { json } = await get(srv.baseURL, '/api/projects');
     expect(Array.isArray(json)).toBe(true);
     expect(json.find((p) => p.name === 'internal' || p.path === srv.vaultDir)).toBeFalsy();

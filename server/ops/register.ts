@@ -12,7 +12,6 @@ const { makeRebuildIndexesHandler } = require('../../lib/ops/handlers/rebuildInd
 const { makeMergeHandler } = require('../../lib/ops/handlers/merge');
 const { makeSemanticHandler } = require('../../lib/ops/handlers/semantic');
 const { makeRebuildGraphHandler } = require('../../lib/rebuildGraph');
-const { VAULT_ROOT } = require('../../lib/vault/paths');
 const { rebuildWebIndex, writeWebIndex, getWebIndex } = require('../../lib/vault/webindex');
 const graph = require('../../lib/graph');
 
@@ -41,9 +40,8 @@ const OPS_CMD = (() => {
 })();
 
 // Mechanical handlers (server code, run instantly).
-orchestrator.registerOp('move', makeMoveHandler({
-  vaultRoot: VAULT_ROOT, enqueue: (o: any) => orchestrator.enqueue(o),
-}));
+// `move` is a flat field-rewrite (reassign a session's feature) — no deps needed.
+orchestrator.registerOp('move', makeMoveHandler());
 orchestrator.registerOp('archive', makeArchiveHandler());
 orchestrator.registerOp('rebuild-indexes', makeRebuildIndexesHandler({ rebuildWebIndex, writeWebIndex }));
 orchestrator.registerOp('merge', makeMergeHandler({

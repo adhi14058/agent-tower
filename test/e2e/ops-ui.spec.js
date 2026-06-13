@@ -121,12 +121,12 @@ test('ops page: two ops contending the same scope show one # running, one # queu
 test('ops page: a needs-you op renders the ↺ rerun button and clicking it POSTs /retry', async ({ page }) => {
   const srv = await startServer();
   try {
-    // merge with a missing `source` throws "merge source not found" BEFORE any fs
-    // mutation -> the orchestrator cycles the retry budget on its own backoff timers
+    // merge with an unknown source feature throws "merge: no such source feature" BEFORE
+    // any fs mutation -> the orchestrator cycles the retry budget on its own backoff timers
     // (2000ms + 4000ms) and ends in needs-you (~6s), with no test intervention.
     const r = await post(srv.baseURL, '/api/ops', {
-      name: 'merge', scope: 'api/Auth',
-      args: { source: '/tmp/does-not-exist-merge-src', target: '/tmp/merge-dst', sourceScope: 'api/Auth', targetScope: 'api/Refactor' },
+      name: 'merge', scope: 'feature/nope-src',
+      args: { source: 'nope-src', target: 'nope-dst' },
     });
     expect(r.status).toBe(201);
     const opId = r.json.id;

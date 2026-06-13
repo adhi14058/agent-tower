@@ -58,7 +58,33 @@ tracked move/merge flat-ops debt. **No Phase 4, no live migration.**
   Test: home-inbox.spec extended (tile-grid assertions in test 1 + a new feature-chip jump test).
   Review subagent: 0 high/0 med (1 low = dormant-parity, fixed via the idle catch-all). Gate green
   (140 passed, 41 skipped, 0 failed).
-- **UNIT C — flat-ops rewrite of move/merge handlers + un-skip ops-conflicts/ops-mechanical.** Next.
+- **UNIT C — flat-ops rewrite of move/merge handlers + un-skip ops-conflicts/ops-mechanical. DONE.**
+  Confirmed empirically: the move/merge OPS are registered but **enqueued by no flow** (the move
+  ROUTE `POST /api/sessions/:id/move` does an inline field-rewrite; the OPS are orphaned) — so the
+  specs enqueue them directly. Rewrote both handlers flat (scope-as-data, paths via layout.js, index
+  via web.json — no manifest, no nested subtrees):
+  - **move** = reassign `sessions/<id>/meta.json` `feature` FIELD + `rebuildWebIndex()` (both feature
+    rollups; reindexSession alone leaves the source stale). No folder relocation (id-keyed homes), no
+    `rehome-memory` follow-up (session memory was removed). **Disk/registry divergence:** the OP
+    mutates disk + web.json only, NOT the live registry object (the move ROUTE is the live path) —
+    documented in the handler; tests assert **disk truth** (meta.json + web.json), never GET /api/sessions.
+  - **merge** = reassign all source-feature sessions → target; merge `memory/feature/<src>/` into
+    `<target>/` (collision-RENAMED, never clobbered); ARCHIVE the source feature dir to
+    `features/_archive/<src>` with a **unique name** (never overwrites prior archived data) — moved,
+    not hard-deleted (inv 9); `rebuildWebIndex()`; enqueue `summarize` for `feature/<target>`.
+  - register.ts: `move` now `makeMoveHandler()` (no deps); dropped the unused VAULT_ROOT import.
+  - Specs UN-SKIPPED + rewritten flat: `ops-mechanical.spec.js` (7 tests: flat archive/move/merge/
+    rebuild-indexes[web.json not manifest]/lock-serialization/semantic-completion[{scope,key} digest]/
+    picker-guard) and `ops-conflicts.spec.js` (5 tests: feature-scope conflicts — `session` scope
+    removed; keep-winner annotates the loser at the flat path + enqueues summarize, semantic digest
+    untouched; write-your-own; invalid→400; reconcile→202+settle; unknown→404). Also fixed the now-stale
+    merge-failure comment/args in `ops-ui.spec.js` (handler error path changed).
+  Review subagent: 0 high/0 med (3 LOW addressed: unique archive name = no inv-9 destruction on fid
+  reclaim; sanitizeSeg archive dest; merge enqueue locks both scopes). Gate green (152 passed,
+  28 skipped, 0 failed).
+
+**ALL THREE UNITS DONE.** Suite: 152 passed / 28 skipped / 0 failed (was 138/41 at the start of this
+session — +14 active tests: Unit A +1, Unit B +1, Unit C +12 un-skipped). Last commit: see git log.
 
 ## Phase 3 review — resolved + consciously deferred
 
@@ -71,7 +97,11 @@ Per-phase review (subagent vs plan §3–§11) + advisor pass. **Resolved:** pen
 
 ## Tracked debt (outside the 4-plan scope)
 
-- **conflicts + mechanical move/merge ops flat rewrite.** `lib/ops/handlers/{move,merge}.js` still assume per-feature subtrees; `lib/conflicts.js` was converted to flat by the Phase-1 subagent but `ops-conflicts.spec`/`ops-mechanical.spec` assert the old nested model (manifest.json, nested paths, session digest). None of the 4 plans (vault / memory / frontend / artifacts) rewrites this subsystem. The conflict-resolution REST path works at the API level; the move/merge OPS are not enqueued by any current flow (the move ROUTE does the field-rewrite inline). These 2 specs are skipped with an honest "out of 4-plan scope, tracked as debt" reason — to be picked up as a dedicated flat-ops pass after the 4 plans land.
+- **conflicts + mechanical move/merge ops flat rewrite. ✅ CLOSED (Unit C, this session).**
+  `lib/ops/handlers/{move,merge}.js` rewritten to the flat scope-as-data model; `ops-conflicts.spec`
+  + `ops-mechanical.spec` rewritten flat and **un-skipped** (12 tests now active, green). See the
+  Unit C entry above. No tracked-debt skips remain — the standing skip-audit is clean (every remaining
+  skip names a superseding flat spec or Plan 4).
 
 ## Phase green-gate & suite transition (Plan-1 §0.9 — critical)
 
