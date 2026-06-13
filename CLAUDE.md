@@ -243,5 +243,4 @@ is a facet sidebar + thumbnail grid backed by `web.json.artifacts{}`, and one sh
 `<ArtifactDrawer>` (gallery + feature/project tabs). The artifact file route is **flat 3-segment**
 `/api/artifacts/file/<session>/<slug>/<entry...>`; thumbnails render headless via Playwright
 (gated on availability + `FLEET_DISABLE_THUMBNAILS`, degrading to a type-badge card). The one-time
-migrator from plan 1 was **removed** (fresh start, no data migration). `docs/superpowers/plans/
-PROGRESS.md` is the durable build log.
+migrator from plan 1 was **removed** (fresh start, no data migration).
