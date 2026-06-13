@@ -13,6 +13,7 @@ const { slugify } = require('../../lib/vault/paths');
 const { reindexSession, getWebIndex, rebuildWebIndex } = require('../../lib/vault/webindex');
 const { trackProject } = require('../../lib/projects');
 const { nameFromTranscript } = require('../../lib/vault/naming');
+const { readAndClearPending } = require('../../lib/vault/pending');
 
 // Encode an absolute repo path the lossy way ~/.claude/projects/ does ('/'→'-').
 function encodeProjectDir(absPath: string): string {
@@ -204,6 +205,16 @@ export function makeSessionsRouter(deps: Deps): express.Router {
     res.json({ ok: true, added_dirs: session.meta.added_dirs });
   });
 
+  // POST /api/sessions/:id/share-memory { value } — per-session cross-project memory
+  // sharing toggle (spec §12, default OFF). Drives cross-project delta + SessionStart digest.
+  r.post('/api/sessions/:id/share-memory', (req: express.Request, res: express.Response) => {
+    const session = deps.sessions.get(req.params.id);
+    if (!session) return res.status(404).json({ error: 'no such session' });
+    session.meta.shareMemory = !!(req.body || {}).value;
+    writeSessionMeta(session.id, session.meta);
+    res.json({ ok: true, shareMemory: session.meta.shareMemory });
+  });
+
   // Soft-archive a persisted (on-disk) session by id (invariant 9). Best-effort.
   function archivePersisted(id: string): void {
     try {
@@ -269,6 +280,18 @@ export function makeSessionsRouter(deps: Deps): express.Router {
     }
     if (status) deps.setStatus(session, status);
     res.json({ ok: true, status: session.status });
+  });
+
+  // POST /api/sessions/:id/prompt — UserPromptSubmit seam (spec §7/§11). Read + CLEAR
+  // the session's pending memory deltas and return them as additionalContext for the
+  // agent's next turn; mark the session working. Never 500s the hook (returns empty).
+  r.post('/api/sessions/:id/prompt', (req: express.Request, res: express.Response) => {
+    const id = req.params.id;
+    let text = '';
+    try { text = readAndClearPending(id); } catch { text = ''; }
+    const session = deps.sessions.get(id);
+    if (session) { try { deps.setStatus(session, 'working'); } catch { /* ignore */ } }
+    res.json({ additionalContext: text || '', status: 'working' });
   });
 
   // POST /api/sessions/:id/transcript

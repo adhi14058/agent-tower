@@ -3,7 +3,7 @@
 // bounding), and the superseded-by digest exclusion. Real server + a deterministic
 // (cat) PTY registered per test; assertions on the vault filesystem + WS broadcast.
 const { test, expect } = require('@playwright/test');
-test.beforeEach(() => test.skip(true, 'memory running-log + 3-layer context — Plan 2'));
+test.beforeEach(() => test.skip(true, 'superseded by Phase-2 memory specs (flat model; session scope removed)'));
 const fs = require('fs');
 const path = require('path');
 const { startServer } = require('../helpers/server');

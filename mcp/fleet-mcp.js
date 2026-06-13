@@ -14,12 +14,12 @@
 const TOOLS = [
   {
     name: 'remember',
-    description: 'Capture a non-obvious decision, gotcha, or durable fact into Fleet memory at a scope (session|feature|project).',
+    description: 'Capture the single most salient durable fact from this turn into Fleet memory. Use scope:project for whole-repo facts; otherwise scope:feature. (Session scope is removed — memory is a per-turn running log.)',
     inputSchema: {
       type: 'object',
       properties: {
-        scope: { type: 'string', enum: ['session', 'feature', 'project'], description: 'How broadly the fact applies.' },
-        text: { type: 'string', description: 'The fact to remember.' },
+        scope: { type: 'string', enum: ['feature', 'project'], description: 'How broadly the fact applies.' },
+        text: { type: 'string', description: 'The fact to remember (one short line).' },
       },
       required: ['scope', 'text'],
     },
@@ -30,7 +30,7 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        scope: { type: 'string', enum: ['session', 'feature', 'project'] },
+        scope: { type: 'string', enum: ['feature', 'project', 'preferences'] },
         query: { type: 'string', description: 'Keyword to search for (optional).' },
       },
       required: ['scope'],

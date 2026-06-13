@@ -1,7 +1,6 @@
 // Plan 2: preferences proposal family (POST/GET/approve/dismiss) + GET
 // /api/sessions/:id/siblings. Real server + cat PTYs; assertions on the vault FS.
 const { test, expect } = require('@playwright/test');
-test.beforeEach(() => test.skip(true, 'memory running-log + 3-layer context — Plan 2'));
 const fs = require('fs');
 const path = require('path');
 const { startServer } = require('../helpers/server');
@@ -44,11 +43,11 @@ test('preferences: propose -> list -> approve promotes the file + registers in m
     const list2 = await get(srv.baseURL, '/api/preferences/proposed');
     expect(list2.json.proposed.some((p) => p.id === id)).toBe(false);
 
-    // manifest registers the promoted note at preferences scope.
-    const manifest = JSON.parse(fs.readFileSync(path.join(srv.vaultDir, 'manifest.json'), 'utf8'));
+    // web.json registers the promoted note at preferences scope.
+    const web = JSON.parse(fs.readFileSync(path.join(srv.vaultDir, 'web.json'), 'utf8'));
     const rel = `preferences/${id}.md`;
-    expect(manifest.notes[rel]).toBeTruthy();
-    expect(manifest.notes[rel].scope).toBe('preferences');
+    expect(web.notes[rel]).toBeTruthy();
+    expect(web.notes[rel].scope).toBe('preferences');
   } finally { await srv.stop(); }
 });
 

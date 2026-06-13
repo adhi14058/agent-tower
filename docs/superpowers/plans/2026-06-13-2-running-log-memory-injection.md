@@ -179,6 +179,9 @@ Create `test/e2e/memory-running-log.spec.js`, `test/e2e/memory-injection.spec.js
 - Project-delta eligibility extends §7's literal "every session whose `project==pseg`" to also cover `added_dirs`+`shareMemory===true` peers (symmetric with §7's cross-project SessionStart digest); strict `===true` prevents the default-OFF leak.
 - §17 backstop (fold pending into SessionStart on startup/clear/resume, via threading `source` into the `/transcript` route) implemented, not just noted.
 - `pendingMemory` + `pendingCount` surfaced on `SessionSummary` for Plan 3's indicator (no new endpoint for the indicator); a separate `GET /api/memory/:scope/log` feeds the running-log list.
+- **`POST /api/sessions/:id/share-memory { value }`** added (spec §12 per-session cross-project toggle, default OFF) — drives the cross-project delta + SessionStart digest; consumed by Plan 3's UI. (Was unlisted; recorded here.)
+- **`POST /api/memory` accepts an explicit `key` ONLY from a `reserved` ops session** (e.g. `fleet-consolidate`), so the merged note lands in the op's TARGET scope, not the internal session's `unfiled` home. The server still resolves the dir via `memoryDir` (segment sanitized) — inv 5 holds (no client path). A normal session always derives its key from its own scope.
+- **The memCursor skip branch (`writtenId <= cursor`) is defensive and NOT reachable via the public API** — each `POST /api/memory` mints a strictly-newer `noteId`, so the real dedup is skip-writer + one-note-per-POST. The cursor guards a hypothetical replay/double-POST of the same id; it is asserted observably (cursor advances to the note id, single delivery) rather than by a contrived same-id replay.
 
 ## 7. Self-review checklist
 

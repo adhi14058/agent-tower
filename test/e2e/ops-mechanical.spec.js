@@ -4,7 +4,7 @@
 // Endpoint lock serialization: two overlapping-scope semantic ops -> one running,
 // one queued. Semantic completion: POST /api/ops/:id/complete settles the op.
 const { test, expect } = require('@playwright/test');
-test.beforeEach(() => test.skip(true, 'ops/conflicts flat scope — Plan 2/4'));
+test.beforeEach(() => test.skip(true, 'conflicts + mechanical move/merge ops flat rewrite — out of 4-plan scope, tracked as debt in PROGRESS'));
 const fs = require('fs');
 const path = require('path');
 const { startServer } = require('../helpers/server');

@@ -5,7 +5,6 @@
 // injection. (A green test won't catch a stdin-schema drift vs. real Claude — the
 // field names were reconciled from current Claude Code docs.)
 const { test, expect } = require('@playwright/test');
-test.beforeEach(() => test.skip(true, 'memory running-log + 3-layer context — Plan 2'));
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
@@ -37,21 +36,21 @@ function runHook(script, stdinObj, env) {
 test('session-start.sh reconciles transcript+status and emits additionalContext', async () => {
   const srv = await startServer();
   try {
-    const s = await newSession(srv.baseURL, { project: 'projH', feature: 'featH' });
-    // Seed a session digest so the assembled context is non-empty.
-    const sessDir = path.join(srv.vaultDir, 'projects', 'projH', 'features', 'featH', 'sessions', s.id);
-    fs.mkdirSync(sessDir, { recursive: true });
-    fs.writeFileSync(path.join(sessDir, 'digest.md'), 'as of 2026-06-12T00:00:00.000Z · 1 notes\n\nSTANDING-FACT\n');
+    const s = await newSession(srv.baseURL, { feature: 'featH' });
+    // Seed a FEATURE digest (flat, no session layer) so the assembled context is non-empty.
+    const fDir = path.join(srv.vaultDir, 'features', 'feath');
+    fs.mkdirSync(fDir, { recursive: true });
+    fs.writeFileSync(path.join(fDir, 'digest.md'), 'as of 2026-06-12T00:00:00.000Z · 1 notes\n\nSTANDING-FACT\n');
 
     const out = runHook('session-start.sh', {
       session_id: s.id, transcript_path: '/tmp/fake-transcript.jsonl',
       source: 'startup', hook_event_name: 'SessionStart',
     }, { FLEET_SESSION: s.id, FLEET_NOTIFY_URL: srv.baseURL });
 
-    // The hook emitted the SessionStart additionalContext JSON.
+    // The hook emitted the SessionStart additionalContext JSON (3-layer + standing instruction).
     const parsed = JSON.parse(out);
     expect(parsed.hookSpecificOutput.hookEventName).toBe('SessionStart');
-    expect(parsed.hookSpecificOutput.additionalContext).toContain('remember(scope,text)');
+    expect(parsed.hookSpecificOutput.additionalContext).toContain('capture once per turn');
     expect(parsed.hookSpecificOutput.additionalContext).toContain('STANDING-FACT');
 
     // The server received the transcript reconcile (transcriptId mapped) + active status.

@@ -5,7 +5,7 @@
 // rebuilds the session digest so it measurably drops the superseded note. Nothing is
 // hard-deleted (invariant 9).
 const { test, expect } = require('@playwright/test');
-test.beforeEach(() => test.skip(true, 'ops/conflicts flat scope — Plan 2/4'));
+test.beforeEach(() => test.skip(true, 'conflicts + mechanical move/merge ops flat rewrite — out of 4-plan scope, tracked as debt in PROGRESS'));
 const fs = require('fs');
 const path = require('path');
 const { startServer } = require('../helpers/server');

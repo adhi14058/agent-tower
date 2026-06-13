@@ -26,7 +26,7 @@ export function makeFilesRouter(deps: Deps): express.Router {
     res.json({ path: req.query.path as string, ...out });
   });
 
-  r.use(memoryRouter({ sessions: deps.sessions, broadcast: deps.broadcast }));
+  r.use(memoryRouter({ sessions: deps.sessions, broadcast: deps.broadcast, orchestrator: deps.orchestrator }));
   r.use(sessionBusRouter({ sessions: deps.sessions }));
   r.use(filesRouter());
 
