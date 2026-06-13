@@ -1,33 +1,36 @@
-/* Phosphor design tokens — spec Appendix A, verbatim.
-   JetBrains Mono is loaded via the Google Fonts CSS API (a CDN fallback per the
-   plan); the UI and terminal both fall back to ui-monospace so the headless
-   tests pass regardless of network. */
-@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap');
+/* Slate design tokens — spec v4 Appendix A, verbatim. A modern IDE-style dark
+   (cool blue-grey, soft blue accent), replacing Phosphor. IBM Plex Sans for UI
+   chrome, JetBrains Mono for terminal/code; both fall back to system fonts so the
+   headless tests pass regardless of network. */
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 :root {
-  --bg-0: #0a0e0c;
-  --bg-1: #0e1411;
-  --bg-2: #15201a;
-  --bg-terminal: #0a0e0c;
+  --bg-0: #1b2027;
+  --bg-1: #222933;
+  --bg-2: #2b333f;
+  --bg-terminal: #161a20;            /* slightly deeper than the app so the terminal reads as its own surface */
 
-  --text-1: #cfe3d6;
-  --text-2: #8aa896;
-  --text-3: #5c7567;
+  --text-1: #dde3ec;
+  --text-2: #93a0b1;
+  --text-3: #62707f;
 
-  --border-1: #16241d;
-  --border-2: #284334;
+  --border-1: #2c343f;
+  --border-2: #3a4452;
 
-  --accent: #4ade80;
-  --accent-text: #04130a;
+  --accent: #62a8ea;                 /* soft blue */
+  --accent-soft: #7fbcf2;            /* hover/emphasis */
+  --accent-bg: #1a2e44;              /* tinted fill behind active rail/pills */
+  --accent-text: #0c1620;            /* contrast text on an accent fill */
 
-  --ok: #4ade80;
-  --warn: #d9b45b;
-  --err: #e07070;
+  --ok: #6cc18f;                     /* active */
+  --warn: #e0b15c;                   /* needs-you / working */
+  --err: #e0726f;                    /* exited / failed */
 
-  --font-ui: "JetBrains Mono", ui-monospace, monospace;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --radius-sm: 2px;
-  --radius-md: 4px;
-  --gap: 8px;
+  --radius: 8px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --gap: 14px;                       /* generous; rows, rail avatars, panel padding all open */
 }

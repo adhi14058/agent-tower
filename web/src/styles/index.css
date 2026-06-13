@@ -14,7 +14,8 @@ body {
   background: var(--bg-0);
   color: var(--text-1);
   font-family: var(--font-ui);
-  font-size: 13px;
+  font-size: 15px;          /* Slate: larger type scale (the old theme read too compact) */
+  line-height: 1.6;         /* looser UI line-height (Appendix A) */
   -webkit-font-smoothing: antialiased;
 }
 

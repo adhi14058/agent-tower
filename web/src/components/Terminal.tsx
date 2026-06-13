@@ -49,12 +49,12 @@ export default function Terminal({ session, active }: TerminalProps) {
       // Mono everywhere — JetBrains Mono with a ui-monospace fallback so headless
       // browsers (no JBM) still render a real monospace grid.
       fontFamily: '"JetBrains Mono", ui-monospace, monospace',
-      fontSize: 13,
+      fontSize: 13.5, // Slate: terminal ~13.5px
       theme: {
-        background: '#0a0e0c', // --bg-terminal (merges with the app)
-        foreground: '#cfe3d6', // --text-1
-        cursor: '#4ade80',     // --accent
-        selectionBackground: '#284334', // --border-2
+        background: '#161a20', // --bg-terminal (its own surface, deeper than the app)
+        foreground: '#dde3ec', // --text-1
+        cursor: '#62a8ea',     // --accent (soft blue)
+        selectionBackground: '#3a4452', // --border-2
       },
       scrollback: 10000,
     });

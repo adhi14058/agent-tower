@@ -15,13 +15,13 @@ import type { GraphEdge, GraphNode } from '../types';
 // reads as one organism, not a rainbow. Resolved from CSS so a theme change flows
 // through automatically (falls back to the literal token values headless).
 const FALLBACKS: Record<string, string> = {
-  '--accent': '#4ade80',
-  '--text-1': '#cfe3d6',
-  '--text-2': '#8aa896',
-  '--text-3': '#5c7567',
-  '--bg-0': '#0a0e0c',
-  '--bg-2': '#15201a',
-  '--border-2': '#284334',
+  '--accent': '#62a8ea',
+  '--text-1': '#dde3ec',
+  '--text-2': '#93a0b1',
+  '--text-3': '#62707f',
+  '--bg-0': '#1b2027',
+  '--bg-2': '#2b333f',
+  '--border-2': '#3a4452',
 };
 
 function token(name: string): string {
@@ -29,18 +29,19 @@ function token(name: string): string {
     const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     if (v) return v;
   }
-  return FALLBACKS[name] || '#4ade80';
+  return FALLBACKS[name] || '#62a8ea';
 }
 
-// A small, stable community palette keyed off the phosphor ramp.
+// A small, stable community palette keyed off the Slate ramp (cluster colors keyed
+// off --accent / --text-*, low-sat so they read as one family).
 export function communityPalette(): string[] {
   return [
-    token('--accent'),   // #4ade80
-    token('--text-2'),   // #8aa896
-    '#6fb8a0',           // teal lean
-    '#a8c98c',           // lime lean
-    token('--text-3'),   // #5c7567
-    '#7fa9c9',           // cool slate (kept low-sat to stay on-palette)
+    token('--accent'),   // soft blue
+    token('--text-2'),   // muted slate
+    '#7fbcf2',           // accent-soft lean
+    '#6cc18f',           // --ok green lean
+    token('--text-3'),   // dim slate
+    '#8aa0c0',           // cool slate
   ];
 }
 

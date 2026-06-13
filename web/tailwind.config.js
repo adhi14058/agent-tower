@@ -1,12 +1,10 @@
 /** @type {import('tailwindcss').Config} */
-// Phosphor theme — generated from spec Appendix A. Mono everywhere (including nav).
-// The token *values* live in src/styles/tokens.css as CSS variables so a single
-// source of truth drives both Tailwind utilities and raw CSS; the theme below
-// maps utility names onto those variables.
+// Slate theme — generated from spec v4 Appendix A. IBM Plex Sans for UI chrome,
+// JetBrains Mono for terminal/code. The token *values* live in src/styles/tokens.css
+// as CSS variables (single source of truth); the theme below maps utility names onto them.
 export default {
   content: ['./index.html', './src/**/*.{js,jsx,ts,tsx}'],
   theme: {
-    // Replace the default palette entirely — no stray blues/purples leak in.
     colors: {
       transparent: 'transparent',
       current: 'currentColor',
@@ -27,6 +25,8 @@ export default {
       },
       accent: {
         DEFAULT: 'var(--accent)',
+        soft: 'var(--accent-soft)',
+        bg: 'var(--accent-bg)',
         text: 'var(--accent-text)',
       },
       ok: 'var(--ok)',
@@ -34,14 +34,15 @@ export default {
       err: 'var(--err)',
     },
     fontFamily: {
+      ui: ['IBM Plex Sans', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
       mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
-      ui: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
     },
     borderRadius: {
       none: '0',
       sm: 'var(--radius-sm)',
       DEFAULT: 'var(--radius-md)',
       md: 'var(--radius-md)',
+      lg: 'var(--radius)',
       full: '9999px',
     },
     extend: {
