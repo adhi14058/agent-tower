@@ -1,3 +1,5 @@
+# this is not meant to be read by ai agents, you can skip this file
+
 ## Ideas for next phase
 
 - there will buckets like open ideas which will automatcailly open a ops agent runs a skill
