@@ -9,9 +9,10 @@
 
 ## Current status
 
-- **Phase:** 3 — feature-first frontend (plan 2026-06-13-3) **DONE** (shell rewritten + all Plan-3 browser specs un-skipped/rewritten green). Phase 4 is next.
+- **Phase:** 4 — artifacts gallery + thumbnails (plan 2026-06-13-4) **DONE**. **Build order 1→2→3→4 COMPLETE.** Full suite **170 passed / 0 skipped / 0 failed** — the standing skip-audit `grep -rn "test.skip(true" test/e2e` is now EMPTY (artifacts.spec was the last skip). HEAD `882650d` (+ a thumb-route symlink-guard follow-up). See the Phase 4 section below.
+- **(historical) Phase:** 3 — feature-first frontend (plan 2026-06-13-3) **DONE** (shell rewritten + all Plan-3 browser specs un-skipped/rewritten green).
 - **Commits so far:** e8d9e0a (4 plans) · 0752ffc (wip core) · fdbcc97 (Phase 1 green) · fdb43e5 (Phase 2 green) · 48e6a53 (Slate theme) · 41a9454 (PROGRESS) · **e0ef613 (P3 shell render checkpoint)** · 56e838a (terminal invariants) · b865f73 (P3 batch-2 survivors) · fa25c8f (P3 batch-3 nav-fix) · 2aceebd (P3 batch-4a memory/empty/notes) · 081b9be (P3 batch-4b shell/projects/diff) · 31d343a (P3 batch-5 board/⌘K). Every commit is `typecheck+build+test`-green.
-- **RESUME HERE (Phase 4 — artifacts gallery + thumbnails, plan 2026-06-13-4):** multi-type artifact registration/indexing (§8), Playwright type-aware `thumb.png` generation (+ degrade backstop), flat per-layer roll-ups, the global Artifact **Gallery** view (fill the `gallery` rail slot / `gallery-stub` placeholder in `App.tsx`), and reuse the shared `<ArtifactViewer>` (web/src/components/ArtifactViewer.tsx, takes a full `Artifact`) in the gallery overlay drawer. Then un-skip `artifacts.spec` + (already done) `artifacts-ui.spec`; widen the `.graphifyignore` artifact line. The `ArtifactViewer` already serves via the real 5-segment route `/api/artifacts/file/:project/:feature/:session/:slug/<entry>` — align the multi-type serving route to it.
+- **~~RESUME HERE (Phase 4)~~ DONE** — see the Phase 4 section below. (Superseded note: this pointer said "align the multi-type serving route to the 5-segment route"; plan §2.3 instead **drops** project/feature from the file URL → the route is now **flat 3-segment** `/api/artifacts/file/<session>/<slug>/<entry...>`. The plan won; the pointer was written with less info. This also removed the Plan-3 `artifactFileSrc` null-segment edge.)
 - **Phase 2 result:** running-log memory shipped — `pending.js` (delta buffer + memCursor), `POST /api/memory` delta-enqueue (skip-writer, idempotent) + consolidate threshold trigger + `GET /api/memory/:scope/log`; `POST /api/sessions/:id/prompt` + extended `user-prompt-submit.sh`; 3-layer SessionStart + §17 backstop + standing instruction; MCP enum drops `session`; `fleet-consolidate` flat-path rewrite + `archive.js` flat; `share-memory` toggle. Gate green (73 passed, 99 recorded-skip, 0 failed). Review (vs Plan 2): 1 high (consolidate merge mis-routed to `unfiled` — fixed via reserved-session `key` override in `POST /api/memory` + skill passes key + test 10b) + 4 medium (addressed: share-memory recorded, test-7 missing-layer real, cursor-skip documented as defensive, merge-half tested). Recovered preferences-siblings + hooks to flat; superseded memory-bus/sessionstart-context/mcp-facade.
 - **Phase 3 DONE (plan 2026-06-13-3):** Slate theme + the full feature-first shell. New/rewritten web: `types.ts` (Feature, pendingMemory/Count, MemoryNote reshape, MemoryScope drops session, AppView feature/project-pseg, GlobalViewKey +gallery, TabKey artifacts|notes|memory), `lib/api.ts`, `Rail` (feature avatars + 7 globals), `SessionTree` (project-grouped + dormant rows), `SessionMenuBar` (resolved-name breadcrumb, move=fid, git-diff drawer, reveal), `TabbedPanel` (3 tabs), `components/ArtifactViewer.tsx` (shared, type-aware), `tabs/ArtifactsTab` (pill row), `tabs/MemoryTab` (3-layer + running log + pending), `pages/FeatureBoard.tsx` (new), `pages/ProjectsPage.tsx` (master-detail + reassign/adopt), `CommandPalette` (features+projects+sessions), `App.tsx` (feature-first wiring), `NotesTab` (flat path fix), `Empty` (testid). **Render checkpoint first** (advisor-sequenced): smoke-rendered on an empty vault, committed `e0ef613` before any spec touch. Then un-skipped/rewrote **all 21 Plan-3 browser specs in 5 green batches**, advisor-sequenced terminal-invariants FIRST (`terminal-browser`/`terminal-clipboard` — proves attach-once/visibility-hidden/resume/Shift+Enter/no-dispose hold on the new shell). New specs: `feature-board.spec`, `command-palette.spec`. **Seam decisions (backend = ground truth where plan prose was stale):** artifact serve URL is the real 5-segment route (not the plan's aspirational flat path); MemoryNote uses the backend recall shape `{id,…,sessionId,superseded}`. **Skip-audit clean:** zero `feature-first frontend rewrite — Plan 3` skips remain; every remaining skip names Plan 4 / a superseding spec / tracked debt.
 - **Phase 1 result:** flat vault + migrator + rehydration shipped; gate green (52 passed, 106 recorded-skip, 0 failed); reviewed (0 high) + advisor + real-vault migrator dry-run verified safe. Commits: e8d9e0a (plans) → 0752ffc (wip core) → fdbcc97 (phase 1 green).
@@ -120,12 +121,104 @@ no residuals; update CLAUDE.md + the plan accordingly.**
 - Gate green: server+web tsc, build, full e2e — **152 passed / 8 skipped (all `artifacts.spec`, Plan 4)
   / 0 failed.** Skip-audit clean (one file, Plan-4-owned).
 
+## Phase 4 — artifacts gallery + thumbnails (plan 2026-06-13-4) **DONE**
+
+**Build order 1→2→3→4 is COMPLETE.** Full suite **170 passed / 0 skipped / 0 failed** (was 152/8;
+the 8 skips were all `artifacts.spec`, now un-skipped/rewritten). Skip-audit EMPTY. Commits
+`882650d` (Plan 4) + a thumb-route symlink-guard follow-up. Both typechecks + build + full e2e green.
+
+**Backend**
+- `lib/artifacts/types.js` (NEW) — `SUPPORTED` map + `typeOf(entry)`: the single type-detection
+  source, shared by webindex/index/serve/thumbnail.
+- `lib/vault/webindex.js` — artifact detection widened from `index.html`-only to a **dir-scan +
+  entry-pick** (`pickEntry`: persisted-entry → registration-hint → `index.html` → first supported,
+  **always excluding `thumb.png`**, null for unsupported/empty). Records `type` + `thumb`
+  (thumb.png-on-disk → `'thumb.png'`). `reindexSession(id, hint)` threads the just-registered
+  `{slug,entry}`. `ARTIFACT_DIR_RE` exported; `ARTIFACT_RE` kept as a comment-only alias. Rebuild
+  reads the prior web.json from disk → cold rebuild is **idempotent for mixed-type slugs**.
+- `lib/artifacts/index.js` — `validate()` rejects an unsupported `entry` (400) + records `type`;
+  passes the entry hint to `reindexSession`; record carries `type`+`thumb`.
+- `lib/artifacts/serve.js` — **gallery feed** `GET /api/artifacts` (no session; enriched with
+  project/feature/tags from session meta, newest-first + key tiebreak), the per-session list (now
+  with entry/type/thumb), **flat 3-segment** `GET /api/artifacts/file/<session>/<slug>/<entry...>`,
+  and `GET /api/artifacts/thumb/<session>/<slug>` (404 → degrade). Both binary routes have segment +
+  `path.resolve` containment + **`realpathSync` symlink-escape** guards (thumb-route realpath added
+  in the follow-up after review flagged the asymmetry).
+- `lib/artifacts/thumbnail.js` (NEW) — `renderThumbnail(session,slug)`: gated on
+  `FLEET_DISABLE_THUMBNAILS` + `optionalRequire('playwright')`; type-aware render (html → goto the
+  file; md/json/code → minimal light page; svg/image → inline), `page.screenshot` clip → atomic
+  `thumb.png`, patch `web.json.artifacts[key].thumb`. ANY failure → `{ok:false}`, thumb stays null,
+  never throws (spec §17). Wired **fire-and-forget** into the POST route (never blocks the 200).
+- `lib/artifacts/rollup.js` — rewritten **flat per-layer**: `features/<fid>/feature.index.html`,
+  `assets/rollups/project-<pseg>.index.html`, `vault/index.html` (root = the ONLY root file).
+  Counts / recency (newest-first + key tiebreak) / grouping (project→feature→session). All
+  agent-derived text **HTML-escaped** (`esc`, §16); 2px `--border-2` framed `<iframe name="art">`;
+  relative `file://`-openable hrefs computed per rollup-file dir.
+- `lib/vault/policy.js` + committed `vault/.graphifyignore` + `graphifyignore.spec` FLAT_LINES — add
+  `assets/rollups/**` (the `sessions/*/artifacts/**` artifact line was already widened in the
+  cleanup pass). Byte-match preserved.
+- `server/routes/artifacts.ts` — broadcast carries `artifactType` (the artifact's render-type; named
+  to avoid colliding with the message discriminator `type`); fire-and-forget thumbnail render.
+- `server/types.ts` + `web/src/types.ts` — `ArtifactMessage.artifactType`; `Artifact` gains optional
+  `key/type/thumb/created/tags` (+ `ArtifactType` union).
+- `package.json` — `playwright` moved to a **runtime dependency** (gated/optional).
+
+**Frontend**
+- `web/src/pages/GalleryPage.tsx` (NEW) — facet sidebar (**type·feature·project·session·tag** with
+  counts), title **search**, **recency sort** + toggle, thumbnail grid; missing thumb → **type-badge
+  card** (degrade). Names resolved from features/projects/sessions. All text = React text nodes (§16).
+- `web/src/components/ArtifactDrawer.tsx` + `web/src/lib/artifactDrawer.ts` (NEW) — **ONE** shared
+  overlay drawer (dim scrim, right panel, `⤢` expand, `open in session ↗`) reusing
+  `<ArtifactViewer>`, opened via a module bus (mirrors `vaultNav`). Mounted once in `App.tsx`
+  (z-40, above the z-20 overlay); Esc closes (capture, doesn't bubble to ⌘K).
+- `ArtifactViewer.artifactFileSrc` → flat 3-segment; added `artifactThumbSrc`.
+- `App.tsx` — mounts the single drawer + the real `<GalleryPage>` (gallery-stub deleted); `onJump` =
+  `activate(session)` then close.
+- `FeatureBoard`/`ProjectsPage` Artifacts tabs — inline viewer → **open the shared drawer** on pill
+  click (dropped `selected`/`current`/inline `<ArtifactViewer>`). **Session tab stays INLINE** (pill
+  row + inline type-aware viewer) per spec §10.1.
+
+**Decisions (with reasons)**
+- **Serving route = flat 3-segment** (plan §2.3 supersedes the PROGRESS pointer to the 5-segment
+  route). Removes the Plan-3 `artifactFileSrc` null-segment edge for adopted/meta-less sessions.
+- **Session Artifacts tab stays inline** (spec §10.1: session view = pill row + inline type-aware
+  viewer). The resume-prose item D said "swap the *per-session* tab to the drawer too", but the spec
+  — which the prompt declares final — keeps the session view inline; only the feature/project tabs +
+  gallery use the drawer. The one place prompt-prose diverges from spec/plan; recorded here so a
+  human reviewer can veto. (Reconciliation honors item D's actual constraint: ONE shared
+  `<ArtifactViewer>`, no second renderer.)
+- **Broadcast type field = `artifactType`** (top-level `type` is the message discriminator).
+- **Gallery facets = the 5-superset** (feature·project·session·tag + type) per plan §8 (spec §10.1
+  lists type/feature/project; §8/§10 list feature/project/session/tag — internally inconsistent; we
+  provide the union rather than drop session/tag).
+- **Thumbnails never headless-rendered in the suite** — `test/helpers/server.js` sets
+  `FLEET_DISABLE_THUMBNAILS=1` as a **harness default** (advisor must-fix: per-test was fragile across
+  ~15 POST-ing tests). Degrade + seeded-fixture serving asserted deterministically; the
+  Playwright-absent branch is covered by inspection per plan §7.5/§8.
+
+**Review (subagent vs spec §8/§10.1/§11/§16 + plan):** 0 HIGH. 1 MEDIUM = thumb route missing the
+file route's `realpathSync` symlink guard → **fixed** (follow-up). 1 LOW (html thumbnail render
+executes artifact JS in an ephemeral headless context — bounded by the existing skip-perms/127.0.0.1
+posture, no new capability) + the SVG-raw-into-render assessment (acceptable: the render page is never
+served, only the screenshot PNG is persisted) — both accepted, no change. Coverage/§16/invariants/
+interface-consistency/e2e-completeness all graded clean.
+
+**Tests** — `artifacts.spec.js` rewritten flat+multi-type (un-skipped; §7.1-5/8/8b/9 + validation +
+hook). `gallery.spec.js` NEW (grid/facets/search/recency+toggle/drawer/md-in-drawer/open-in-session/
+drawer-reuse §7.7/§16 escape). `artifacts-ui.spec.js` +1 (non-html inline render — closes the Phase-3
+non-html defer at the session-tab level). `feature-board`/`projects-nav` swapped inline→drawer
+(scoped to `artifact-drawer-panel` since the always-mounted per-session panel also renders an
+iframe). `graphifyignore.spec` FLAT_LINES +`assets/rollups/**`.
+
 ## Phase 3 review — resolved + consciously deferred
 
 Per-phase review (subagent vs plan §3–§11) + advisor pass. **Resolved:** pending chip → Memory tab link (panelNav bus); `.md` rendered as real markdown in ArtifactViewer; pinned-digest test made non-vacuous (unpinned-rebuild contrast); `[[link]]`→Vault round-trip tested. **Deferred (with reasons):**
 - **FeatureBoard card "last-message snippet" + "last-active" (§7.1)** — needs new `SessionSummary` fields the backend `summarize()` doesn't surface (and §2's type omits). Board shows name·status·cost·pending·dormant. Enrich when summarize() exposes lastActive/snippet.
 - **HomePage §9.1 exact tile-grid + feature-row jump** — shipped Home is the richer Plan-5 dashboard (counters+triage+cost+today), a functional superset rolling up sessions+ops across all features/projects; rewriting a working, e2e-green Home to the precise §9.1 tile composition is low ROI. Feature-row jump not added.
-- **Non-html artifact e2e proof (md/json/svg/image)** — Plan-4-gated: the vault index is `index.html`-only (`ARTIFACT_RE`; "Plan 4 widens to a dir-scan + entry-pick"), so a non-html artifact can't be listed through the per-session tab yet. The ArtifactViewer renders all types (component-level §11 satisfied); Plan 4 §8 verifies end-to-end.
+- **Non-html artifact e2e proof (md/json/svg/image)** — ✅ **CLOSED in Phase 4.** The index now
+  dir-scans + entry-picks any supported type, so a non-html artifact lists + renders end-to-end:
+  `artifacts.spec` (registration/indexing/serving per type), `artifacts-ui.spec` (md rendered inline
+  in the per-session tab), `gallery.spec` (md rendered in the shared drawer).
 - **§12 named spec files folded** — `rail-feature-first`/`tree-projects`/`projects-page`/`right-panel-tabs`/`dormant-restore-ui` scenarios folded into `shell-layout`/`projects-nav`/`persisted-sessions-ui`/`rehydration` (plan §12 sanctions folding old-spec scenarios into rewrites). Per-row project badge (§4.2) omitted — project shown at the `# <repo>` group header.
 - **`artifactFileSrc` null-segment edge (LOW)** — a meta-less/adopted session with null project/feature would emit empty URL segments → 404. Normal Fleet sessions populate both; acceptable edge.
 

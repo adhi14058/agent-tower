@@ -233,8 +233,15 @@ anywhere; never invoke `claude -p`.
 `docs/superpowers/specs/2026-06-12-flat-vault-multiproject-memory-gallery-design.md` (Draft v4) is
 the approved design behind the current flat-vault Agent Control Tower; it supersedes the earlier
 `2026-06-12-frontend-rewrite-and-agent-dashboard-design.md` (v3.3). The implementation plans are
-`docs/superpowers/plans/2026-06-13-{1..4}-*.md` (build order 1 → 2 → 3 → 4). **Plans 1–3 are built
-and green** (flat vault + rehydration; running-log memory; feature-first Slate frontend); **Plan 4
-(artifacts gallery + thumbnails) is not built yet** — its rail slot is a `gallery-stub`. The
-one-time migrator from plan 1 was **removed** (fresh start, no data migration). `docs/superpowers/
-plans/PROGRESS.md` is the durable build log.
+`docs/superpowers/plans/2026-06-13-{1..4}-*.md` (build order 1 → 2 → 3 → 4). **All four plans are
+built and green** (flat vault + rehydration; running-log memory; feature-first Slate frontend;
+multi-type artifacts + global Gallery + degrade-safe thumbnails + flat roll-ups). Artifacts are
+**multi-type** (`html · md · json · svg · image`): registration/indexing widen to a dir-scan +
+entry-pick (`lib/artifacts/types.js#typeOf`), the **Gallery** rail view (`web/src/pages/GalleryPage.tsx`)
+is a facet sidebar + thumbnail grid backed by `web.json.artifacts{}`, and one shared
+`<ArtifactViewer>` is reused inline in the session tab and inside a single overlay
+`<ArtifactDrawer>` (gallery + feature/project tabs). The artifact file route is **flat 3-segment**
+`/api/artifacts/file/<session>/<slug>/<entry...>`; thumbnails render headless via Playwright
+(gated on availability + `FLEET_DISABLE_THUMBNAILS`, degrading to a type-badge card). The one-time
+migrator from plan 1 was **removed** (fresh start, no data migration). `docs/superpowers/plans/
+PROGRESS.md` is the durable build log.
