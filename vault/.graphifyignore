@@ -7,6 +7,5 @@ sessions/*/artifacts/**
 *.index.html
 index.html
 web.json
-manifest.json
 meta.json
 _archive/

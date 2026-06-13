@@ -5,8 +5,8 @@
 //
 // We produce the dormant session the real way: spawn it on one server (which writes
 // the flat vault + feature), stop the server (the PTY dies), then boot a SECOND server
-// on the SAME vault — the session rehydrates as dormant. (Hand-seeding flat meta would
-// duplicate the migrator's job; spawning is the durable contract.)
+// on the SAME vault — the session rehydrates as dormant. (Spawning, not hand-seeding
+// flat meta, is the durable contract we want to exercise.)
 //
 // Determinism: resume spawns `${FLEET_RESUME_CMD}` (pinned to 'cat', which blocks on
 // stdin and stays alive). We capture the resume POST off the wire with

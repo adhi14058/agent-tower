@@ -10,7 +10,7 @@ export function broadcast(session: Session, msg: ServerMessage): void {
 
 // Broadcast to EVERY connected socket regardless of which session it attached to.
 // Used for artifact announcements: the Artifacts tab may be open (showing a session's
-// manifest) without that session's PTY being attached to this socket, so addressing
+// artifacts) without that session's PTY being attached to this socket, so addressing
 // only `session.clients` would miss it. Sockets register here on connect.
 export const allSockets = new Set<WebSocket>();
 export function broadcastAll(msg: ServerMessage): void {

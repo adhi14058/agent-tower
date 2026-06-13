@@ -84,7 +84,41 @@ tracked move/merge flat-ops debt. **No Phase 4, no live migration.**
   28 skipped, 0 failed).
 
 **ALL THREE UNITS DONE.** Suite: 152 passed / 28 skipped / 0 failed (was 138/41 at the start of this
-session — +14 active tests: Unit A +1, Unit B +1, Unit C +12 un-skipped). Last commit: see git log.
+session — +14 active tests: Unit A +1, Unit B +1, Unit C +12 un-skipped). Commits a78ce05 · 7bc0143 · 4c6cb1f.
+
+## Cleanup pass — remove migrator + dead code, fresh-start decision (2026-06-13)
+
+User decision: **fresh start, NO data-vault migration, OK to lose existing data; remove dead code /
+no residuals; update CLAUDE.md + the plan accordingly.**
+- **Migrator removed:** deleted `lib/vault/migrate.js` + `test/e2e/migrator.spec.js`; dropped
+  `migrateIfNeeded()` from `server/index.ts` (boot is now just `rebuildWebIndex()` → empty vault →
+  empty `web.json`). An existing nested vault is IGNORED, never converted (delete `~/.fleet/vault`
+  by hand for a physically clean start). Removed the `vault.v1` snapshot skip in `webindex.js`.
+- **Dead specs deleted (4, old nested model, coverage exists in flat specs):** `memory-bus`,
+  `sessionstart-context`, `manifest-rebuild`, `persisted-sessions`.
+- **`projects.spec` TRIMMED (not deleted — review caught an over-deletion):** kept its LIVE
+  `add-dir → trackProject → GET /api/projects` test (unique coverage of a still-wired feature; no
+  active spec replicated it), removed only its skipped/superseded `/api/features` test.
+- **`mcp-facade.spec` REWRITTEN flat + un-skipped** (NOT deleted — it covers the live fleet-MCP
+  facade `remember`/`recall` arg→REST surface; the only spec that does). Feature/project scopes; the
+  `remember` enum is asserted to be `['feature','project']` (session removed).
+- **Regression found + fixed:** `graph.spec.js` live-fallback seeded the OLD nested layout and
+  relied on the migrator to flatten it at boot — re-seeded it FLAT (`memory/feature/Auth/`). Caught
+  by the full-suite run (the only failure the migrator removal caused).
+- **Residual scrub:** `manifest`/`rebuildManifest`/`vault.v1` references purged from live code +
+  active-spec comments (`webindex.js`, `atomic.js`, `paths.js`, `graph.js` [param `manifest`→`webIndex`],
+  `broadcast.ts`, `graph.spec`, `preferences-siblings.spec`, `rebuild-graph-op.spec`). Also dropped
+  the now-pointless `'manifest.json'` line from the graphify-ignore set (`policy.js` +
+  `graphifyignore.spec` + the committed `vault/.graphifyignore`, kept byte-matched). **Kept:** the
+  superseded 2026-06-12 design docs/plans (historical record, clearly dated; CLAUDE.md points to v4),
+  `schemaVersion:2` (legit web.json format/cache-invalidation field), `artifacts.spec` (Plan-4 scaffold).
+- **CLAUDE.md fully rewritten** to current reality (flat scope-as-data + `web.json`, no migrator/
+  fresh-start, Slate theme, feature-first frontend, running-log memory, `server/*.ts`, flat move/merge
+  + conflicts behavior, Plan-4 not built). Plan `2026-06-13-1` banner-annotated (migrator superseded).
+- **Phase 4 (gallery) scaffolding KEPT** — "fresh start" was about migration, not cancelling Phase 4.
+  If Phase 4 should be dropped too, that's a separate purge (artifacts.spec, gallery-stub, plan -4).
+- Gate green: server+web tsc, build, full e2e — **152 passed / 8 skipped (all `artifacts.spec`, Plan 4)
+  / 0 failed.** Skip-audit clean (one file, Plan-4-owned).
 
 ## Phase 3 review — resolved + consciously deferred
 
@@ -108,7 +142,9 @@ Per-phase review (subagent vs plan §3–§11) + advisor pass. **Resolved:** pen
 - Model-agnostic specs (ws/terminal/hooks) stay green throughout.
 - Backend specs asserting the OLD vault shape are **rewritten** by the plan that changes them (P1/P2).
 - Frontend browser specs asserting the OLD project-first UI are **`test.skip`-ped during P1–P2** with reason `'feature-first rewrite — restored in Plan 3'` (a recorded skip = green). **Plan 3 must un-skip/rewrite every one** (its green gate forbids leftover skips). The exact skipped-file list goes in the P1 commit body + here.
-- Migrator: **dry-run against a COPY of the real `~/.fleet/vault` before the first real boot** (it deletes nested `projects/` at finalize; `vault.v1/` snapshot retained).
+- ~~Migrator: dry-run against a COPY of the real `~/.fleet/vault` before the first real boot.~~
+  **OBSOLETE — the migrator was removed (fresh-start decision, see the Cleanup pass below).** No data
+  migration happens; boot just `rebuildWebIndex()`s the flat vault.
 
 ## Plan files (spec §19)
 

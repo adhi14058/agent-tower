@@ -22,7 +22,6 @@ import { makeInboxRouter } from './routes/inbox';
 import { makeFilesRouter } from './routes/files';
 
 // lib (CommonJS, allowJs)
-const { migrateIfNeeded } = require('../lib/vault/migrate');
 const { rebuildWebIndex } = require('../lib/vault/webindex');
 const { ensureGraphifyignore } = require('../lib/vault/graphifyignore');
 const { VAULT_ROOT } = require('../lib/vault/paths');
@@ -57,10 +56,11 @@ attachWebSocket(wss, deps);
 startIdleReaper();
 
 // SECURITY: bind to 127.0.0.1 only — UNAUTHENTICATED PTYs with --dangerously-skip-permissions.
-// Migrate a pre-schema nested vault to the flat layout (gated, one-time), THEN derive
-// web.json from disk before serving (invariant 12). The session registry rehydrates
-// lazily via GET /api/sessions (listPersisted) — no PTYs are spawned at boot (§20).
-try { migrateIfNeeded(); } catch (e) { console.error('migrate failed:', (e as any)?.message); }
+// Derive web.json from disk before serving (invariant 12) — on a fresh/empty vault this
+// just stamps an empty schemaVersion-2 index. There is NO data migration: an existing
+// pre-flat (nested) vault is simply ignored (scanned as flat → nothing), never converted.
+// The session registry rehydrates lazily via GET /api/sessions (listPersisted) — no PTYs
+// are spawned at boot (§20).
 rebuildWebIndex();
 try { ensureGraphifyignore(VAULT_ROOT); } catch { /* non-fatal backstop */ }
 

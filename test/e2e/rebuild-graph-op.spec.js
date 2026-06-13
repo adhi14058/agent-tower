@@ -105,7 +105,7 @@ test('rebuild-graph (not idle): defers — logs, re-enqueues itself scope:global
 
 test('rebuild-graph is registered in server.js with scope:global (POST /api/ops accepts it; idle gate defers on a busy vault)', async () => {
   // CMD='cat' (harness default) + a fresh temp vault. The server writes its own
-  // .graphifyignore/manifest at boot, so the real isVaultIdle sees a recent write and
+  // .graphifyignore/web.json at boot, so the real isVaultIdle sees a recent write and
   // takes the DEFER branch — confirming both the registration AND the idle gate
   // without running graphify. (A non-registered op would 400 "unknown op".)
   const srv = await startServer({ env: { FLEET_GRAPH_IDLE_MS: '999999999' } });

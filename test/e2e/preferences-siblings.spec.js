@@ -23,7 +23,7 @@ async function newSession(baseURL, extra) {
   return r.json;
 }
 
-test('preferences: propose -> list -> approve promotes the file + registers in manifest', async () => {
+test('preferences: propose -> list -> approve promotes the file + registers in the web index', async () => {
   const srv = await startServer();
   try {
     const s = await newSession(srv.baseURL);

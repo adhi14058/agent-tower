@@ -1,4 +1,7 @@
-// Task 5: add-dir auto-track + the Feature model, via the real REST path.
+// add-dir auto-track via the real REST path: attaching a dir to a session records it in
+// the session meta AND upserts it into the tracked-projects registry (trackProject), so it
+// surfaces in GET /api/projects. (The old GET/POST /api/features assertions that lived here
+// were superseded by flat-vault.spec — features now return Feature objects — and removed.)
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const os = require('os');
@@ -25,19 +28,5 @@ test('add-dir auto-tracks the dir as a project and records it in meta', async ()
     const projects = await (await fetch(`${srv.baseURL}/api/projects`)).json();
     expect(projects.some((p) => p.path === added)).toBe(true);
     fs.rmSync(added, { recursive: true, force: true });
-  } finally { await srv.stop(); }
-});
-
-test('features: GET returns at least Unfiled; POST creates a feature', async () => {
-  test.skip(true, 'GET /api/features now returns Feature objects; superseded by flat-vault.spec');
-  const srv = await startServer();
-  try {
-    const url = `${srv.baseURL}/api/features?project=${encodeURIComponent(CWD)}`;
-    const feats0 = await (await fetch(url)).json();
-    expect(feats0).toContain('Unfiled');
-    const r = await post(srv.baseURL, '/api/features', { project: CWD, name: 'Auth' });
-    expect(r.status).toBe(201);
-    const feats1 = await (await fetch(url)).json();
-    expect(feats1).toContain('Auth');
   } finally { await srv.stop(); }
 });

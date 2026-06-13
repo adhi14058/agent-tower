@@ -37,11 +37,11 @@ function writeGraph(vaultDir, graph) {
   fs.writeFileSync(path.join(dir, 'graph.json'), JSON.stringify(graph));
 }
 
-// Seed manifest-shaped notes on disk so the server's rebuildManifest picks them up
-// at boot (memory notes live under projects/<p>/features/<f>/memory/<name>.md, with a
-// session segment for session scope). Returns nothing; the manifest is derived.
+// Seed flat scope-as-data notes on disk so rebuildWebIndex picks them up at boot
+// (feature notes live under memory/feature/<fid>/<name>.md). Returns nothing; the
+// web index is derived from disk.
 function seedNotes(vaultDir) {
-  const mem = path.join(vaultDir, 'projects', 'api', 'features', 'Auth', 'memory');
+  const mem = path.join(vaultDir, 'memory', 'feature', 'Auth');
   fs.mkdirSync(mem, { recursive: true });
   // login.md links to [[token]]; token.md is a plain note. A note titled with the
   // XSS payload proves the live fallback also round-trips a malicious label.
@@ -79,9 +79,9 @@ test('GET /api/graph: graphify source when graph.json present & fresh, with conf
   }
 });
 
-test('GET /api/graph: live fallback from the manifest when graph.json is absent', async () => {
-  // Seed notes BEFORE boot — the manifest is derived at startup, so the notes must
-  // exist on disk when the server boots and runs rebuildManifest. No graph.json is
+test('GET /api/graph: live fallback from the web index when graph.json is absent', async () => {
+  // Seed notes BEFORE boot — the web index is derived at startup, so the notes must
+  // exist on disk when the server boots and runs rebuildWebIndex. No graph.json is
   // written, so the route takes the live-fallback branch.
   const vaultDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-live-'));
   seedNotes(vaultDir);

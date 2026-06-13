@@ -1,5 +1,14 @@
 # Flat Vault · Migrator · Session Rehydration — Implementation Plan
 
+> **⚠ MIGRATOR REMOVED (post-build decision, 2026-06-13).** The flat vault + rehydration shipped,
+> but the one-time nested→flat **migrator was deleted** (`lib/vault/migrate.js` + `migrator.spec.js`
+> gone; `migrateIfNeeded()` removed from `server/index.ts`). The product does a **fresh start with
+> NO data migration** — boot just `rebuildWebIndex()`s the flat vault (empty → empty `web.json`); an
+> existing pre-flat nested vault is ignored, never converted. Disregard **Task 6 (the migrator)**,
+> the `vault.v1/` snapshot, and migrator tests 7/7b/7c/8 below — they are historical record. The
+> flat layout, `web.json`/`rebuildWebIndex`, project registry, fid/pseg derivation, and §20
+> rehydration (everything else here) remain live.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 > **Testing:** e2e ONLY (Playwright + ws against `test/helpers/server.js`/`ws.js`, hermetic temp vault, `cat` CMD, recorded fixtures). NO TDD, NO unit tests — per CLAUDE.md and the build prompt.
 
