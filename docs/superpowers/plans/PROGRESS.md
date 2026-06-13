@@ -42,8 +42,23 @@ tracked move/merge flat-ops debt. **No Phase 4, no live migration.**
   pre-seeds the buffer over the ws (cat echo), asserts the card shows snippet + last-active.
   Review subagent: 0 high/0 med (1 low efficiency fixed = tail-slice). Gate green (139 passed,
   41 skipped, 0 failed).
-- **UNIT B — HomePage to spec §9.1 (counters strip + equal-tile 3-col grid + feature-row jump).** Next.
-- **UNIT C — flat-ops rewrite of move/merge handlers + un-skip ops-conflicts/ops-mechanical.** Pending.
+- **UNIT B — HomePage to spec §9.1 (counters strip + equal-tile 3-col grid + feature-row jump). DONE.**
+  Reworked web/src/pages/HomePage.tsx from the prior triage-list dashboard to the §9.1 layout: a
+  4-counter strip (needs-you · working · idle · ops) + an equal-tile 3-col grid of 6 tiles
+  (needs-you · working · idle · cost/project · today · conflicts), rolling up across ALL sessions+ops.
+  **Decisions (advisor-confirmed):** needs-you COUNTER stays sessions-only (preserves prior behavior);
+  failed/needs-you OPS surface in the needs-you TILE (the §10 "sessions+ops" triage rollup), not the
+  counter — ops is its own counter dimension. **Feature jump = a per-row chip** keyed by session id
+  (`home-jump-feature-<sid>`, a sibling button, never nested) → `onJumpFeature = selectFeature(fid)`
+  threaded from App.tsx; session rows jump via `home-jump-session-<sid>`, op rows via
+  `home-jump-op-<id>`. cost-per-project bars left non-clickable (scope guard). idle bucket is a
+  catch-all (idle + dormant/`stopped`) so dormant sessions stay reachable from Home (parity with the
+  old triage rank-2). Preserved load-bearing testids: home-page, home-count-needs-you/-conflicts
+  (sole-text), home-conflicts-callout, home-resolve-conflicts (navigate-only, no auto-fire — inv 9).
+  Test: home-inbox.spec extended (tile-grid assertions in test 1 + a new feature-chip jump test).
+  Review subagent: 0 high/0 med (1 low = dormant-parity, fixed via the idle catch-all). Gate green
+  (140 passed, 41 skipped, 0 failed).
+- **UNIT C — flat-ops rewrite of move/merge handlers + un-skip ops-conflicts/ops-mechanical.** Next.
 
 ## Phase 3 review — resolved + consciously deferred
 

@@ -350,8 +350,9 @@ export default function App() {
         );
       case 'home':
         return (
-          <HomePage sessions={sessions} ops={{ running: ops.running, queue: ops.queue, recent: ops.recent }}
-            onJumpSession={activate} onJumpOp={jumpToOp} onResolveConflicts={navigateToConflicts} refreshSignal={insightsRefresh} />
+          <HomePage sessions={sessions} features={features} ops={{ running: ops.running, queue: ops.queue, recent: ops.recent }}
+            onJumpSession={activate} onJumpOp={jumpToOp} onJumpFeature={selectFeature}
+            onResolveConflicts={navigateToConflicts} refreshSignal={insightsRefresh} />
         );
       case 'memory':
         return <GraphPage />;

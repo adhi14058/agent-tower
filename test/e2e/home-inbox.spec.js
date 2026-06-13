@@ -61,9 +61,17 @@ test('Home: counters reflect seeded state; conflicts "resolve →" navigates to 
     await page.locator('[data-testid="rail-global-home"]').click();
     await expect(page.locator('[data-testid="home-page"]')).toBeVisible({ timeout: 8000 });
 
-    // Counters reflect the seeded state.
+    // Counters reflect the seeded state (needs-you sessions-only; conflicts in its tile).
     await expect(page.locator('[data-testid="home-count-needs-you"]')).toHaveText('1');
     await expect(page.locator('[data-testid="home-count-conflicts"]')).toHaveText('1');
+
+    // The §9.1 equal-tile grid is present (needs-you · working · idle · cost · today · conflicts)…
+    await expect(page.locator('[data-testid="home-grid"]')).toBeVisible();
+    for (const t of ['needs-you', 'working', 'idle', 'cost', 'today', 'conflicts']) {
+      await expect(page.locator(`[data-testid="home-tile-${t}"]`)).toBeVisible();
+    }
+    // …and the needs-you session row is in the needs-you tile (a session jump).
+    await expect(page.locator(`[data-testid="home-tile-needs-you"] [data-testid="home-jump-session-${sid}"]`)).toBeVisible();
 
     // The conflicts callout is present; clicking "resolve →" must NAVIGATE only.
     const callout = page.locator('[data-testid="home-conflicts-callout"]');
@@ -85,6 +93,32 @@ test('Home: counters reflect seeded state; conflicts "resolve →" navigates to 
     // Give any (erroneous) auto-fire a beat to appear, then assert it didn't.
     await page.waitForTimeout(300);
     expect(autoFired).toBe(false);
+  } finally {
+    await srv.stop();
+  }
+});
+
+test('Home: a session-row feature chip jumps to the feature (spec §9.1 "every row jumps")', async ({ page }) => {
+  const srv = await startServer();
+  try {
+    const sess = await post(srv.baseURL, '/api/sessions', { path: CWD, cmd: 'cat', feature: 'Auth' });
+    const sid = sess.json.id;
+
+    await page.goto(srv.baseURL);
+    await page.waitForSelector('[data-testid="app-shell"]');
+    await page.locator('[data-testid="rail-global-home"]').click();
+    await expect(page.locator('[data-testid="home-page"]')).toBeVisible({ timeout: 8000 });
+
+    // The active session sits in the working tile, with a session jump + a feature chip.
+    await expect(page.locator(`[data-testid="home-tile-working"] [data-testid="home-jump-session-${sid}"]`)).toBeVisible();
+    const chip = page.locator(`[data-testid="home-jump-feature-${sid}"]`);
+    await expect(chip).toBeVisible();
+
+    // Clicking the feature chip jumps to the feature: the Home overlay unmounts and the
+    // feature's first running session becomes the visible terminal.
+    await chip.click();
+    await expect(page.locator('[data-testid="home-page"]')).toHaveCount(0);
+    await expect(page.locator(`[data-testid="terminal-${sid}"]`)).toHaveCSS('visibility', 'visible');
   } finally {
     await srv.stop();
   }
