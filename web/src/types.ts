@@ -30,6 +30,11 @@ export interface SessionSummary {
   // injected into this session's NEXT prompt turn.
   pendingMemory?: boolean;
   pendingCount?: number;
+  // Feature-board enrichment (spec §7.1): ms timestamp of the last PTY activity (null
+  // for dormant rows) + a one-line plain-text snippet of the session's last buffer line
+  // ('' for dormant rows — no live buffer).
+  lastActive?: number | null;
+  snippet?: string;
 }
 
 // A feature as returned by GET /api/features (flat-vault §0.2 + the feature builder).

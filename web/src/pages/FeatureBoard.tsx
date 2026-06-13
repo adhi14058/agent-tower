@@ -30,8 +30,21 @@ function costUsd(cost: unknown): string | null {
   return null;
 }
 
+// A compact "last active" stamp. Null when there's no timestamp (dormant rows).
+function relTime(ms?: number | null): string | null {
+  if (!ms) return null;
+  const diff = Date.now() - ms;
+  if (diff < 45_000) return 'just now';
+  const m = Math.floor(diff / 60_000);
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ago`;
+  return `${Math.floor(h / 24)}d ago`;
+}
+
 function Card({ s, onJump }: { s: SessionSummary; onJump: (id: string) => void }) {
   const c = costUsd(s.cost);
+  const rel = relTime(s.lastActive);
   return (
     <button
       type="button"
@@ -43,9 +56,15 @@ function Card({ s, onJump }: { s: SessionSummary; onJump: (id: string) => void }
         <span className="text-text-1 text-xs truncate flex-1 font-mono">{s.name || s.label}</span>
         {s.pendingMemory && <span className="text-accent text-[10px] shrink-0 animate-pulse" title="pending memory">⟳</span>}
       </div>
+      {s.snippet && (
+        <div data-testid={`board-card-snippet-${s.id}`} className="text-text-2 text-[10px] font-mono truncate" title={s.snippet}>
+          {s.snippet}
+        </div>
+      )}
       <div className="flex items-center gap-2 text-[10px] text-text-3 font-mono">
         <span>{s.status}</span>
         {c && <span className="text-text-2">{c}</span>}
+        {rel && <span data-testid={`board-card-lastactive-${s.id}`} title="last active">{rel}</span>}
         {s.running === false && <span className="italic">○ dormant</span>}
       </div>
     </button>

@@ -23,6 +23,13 @@ export interface SessionSummary {
   cmd: string;
   tags: string[];
   running: boolean;
+  // Plan 2 running-log memory (surfaced by summarize()).
+  pendingMemory?: boolean;
+  pendingCount?: number;
+  // Feature-board enrichment (spec §7.1): last PTY activity ms (null when dormant) +
+  // a one-line plain-text snippet of the last buffer line ('' when dormant).
+  lastActive?: number | null;
+  snippet?: string;
 }
 
 // --- Ops (Plan 4) ------------------------------------------------------------

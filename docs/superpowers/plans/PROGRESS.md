@@ -24,6 +24,27 @@
 - **Test status:** baseline 41 specs green (not re-run yet this session). Suite-transition rule below.
 - **Last commit:** c79f449 (spec v4) — no new commits yet this session.
 
+## Post-Plan-3 follow-up — Units A · B · C (closing defers + tracked debt)
+
+Three discrete units, each its own green commit, closing the Phase-3 conscious-defers + the
+tracked move/merge flat-ops debt. **No Phase 4, no live migration.**
+
+- **UNIT A — FeatureBoard last-message snippet + last-active (spec §7.1). DONE.**
+  `summarize()` (server/registry.ts) now emits `lastActive: s.lastActivity ?? null` + `snippet`
+  (last non-empty buffer line; ASCII-clean ANSI/CSI/OSC + control strip via `fromCharCode`-built
+  regexes; tail-sliced to 8 KB so it never strips the whole 1.5 MB ring buffer; 120-char cap).
+  Dormant rows (server/persisted.ts) surface `lastActive: meta.lastActive ?? null` (usually null —
+  meta isn't rewritten per keystroke) + `snippet: ''`. `SessionSummary` gained
+  `lastActive?`/`snippet?` in BOTH web/src/types.ts and server/types.ts (contract parity; also
+  back-filled the pre-existing pendingMemory/pendingCount drift in server/types.ts). FeatureBoard
+  `Card` shows the snippet (truncated, `board-card-snippet-<id>`) + a relative last-active stamp
+  (`relTime`, `board-card-lastactive-<id>`, null-guarded). Test: feature-board.spec.js extended —
+  pre-seeds the buffer over the ws (cat echo), asserts the card shows snippet + last-active.
+  Review subagent: 0 high/0 med (1 low efficiency fixed = tail-slice). Gate green (139 passed,
+  41 skipped, 0 failed).
+- **UNIT B — HomePage to spec §9.1 (counters strip + equal-tile 3-col grid + feature-row jump).** Next.
+- **UNIT C — flat-ops rewrite of move/merge handlers + un-skip ops-conflicts/ops-mechanical.** Pending.
+
 ## Phase 3 review — resolved + consciously deferred
 
 Per-phase review (subagent vs plan §3–§11) + advisor pass. **Resolved:** pending chip → Memory tab link (panelNav bus); `.md` rendered as real markdown in ArtifactViewer; pinned-digest test made non-vacuous (unpinned-rebuild contrast); `[[link]]`→Vault round-trip tested. **Deferred (with reasons):**

@@ -180,6 +180,36 @@ function spawnSession(project: SpawnInput): Session {
   return session;
 }
 
+// Strip ANSI (CSI + OSC + standalone Fe escapes) + control bytes so a buffer
+// snippet reads as plain text. Built via fromCharCode to keep the source ASCII-clean
+// (no literal ESC/BEL/NUL bytes in the file).
+const ESC = String.fromCharCode(27);
+const ANSI_RE = new RegExp(
+  ESC + '(?:\\][\\s\\S]*?(?:' + String.fromCharCode(7) + '|' + ESC + '\\\\)'
+      + '|\\[[0-9;?]*[ -/]*[@-~]|[@-_])',
+  'g',
+);
+const CTRL_RE = new RegExp(
+  '[' + String.fromCharCode(0) + '-' + String.fromCharCode(31) + String.fromCharCode(127) + ']',
+  'g',
+);
+
+// The last non-empty line of a session's ring buffer, control-stripped + length-capped —
+// a one-line "what's on screen now" hint for the feature board cards (spec §7.1).
+function lastLineSnippet(buffer: string): string {
+  if (!buffer) return '';
+  // Only the tail can hold the last line; avoid stripping the whole ~1.5 MB ring buffer
+  // on every summarize() (fires per session on each /api/sessions poll + tree broadcast).
+  const tail = buffer.length > 8192 ? buffer.slice(-8192) : buffer;
+  const cleaned = tail.replace(ANSI_RE, '').replace(/\r/g, '\n');
+  const lines = cleaned
+    .split('\n')
+    .map((l) => l.replace(CTRL_RE, '').trim())
+    .filter(Boolean);
+  const last = lines.length ? lines[lines.length - 1] : '';
+  return last.length > 120 ? last.slice(0, 119) + '…' : last;
+}
+
 const summarize = (s: Session) => {
   let pendingCount = 0;
   try {
@@ -207,6 +237,8 @@ const summarize = (s: Session) => {
     reserved: !!s.reserved,
     pendingMemory: pendingCount > 0,
     pendingCount,
+    lastActive: s.lastActivity ?? null,
+    snippet: lastLineSnippet(s.buffer),
   };
 };
 

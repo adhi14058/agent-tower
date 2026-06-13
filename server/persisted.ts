@@ -40,6 +40,10 @@ export function listPersisted(): SessionSummary[] {
       running: false,
       pendingMemory: false,
       pendingCount: 0,
+      // Dormant rows have no live buffer; surface a persisted lastActive if meta carries
+      // one (it usually won't — meta isn't rewritten on every keystroke), else null.
+      lastActive: meta.lastActive ?? null,
+      snippet: '',
     } as SessionSummary);
   }
   return out;

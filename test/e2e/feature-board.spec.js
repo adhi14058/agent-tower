@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { startServer, REPO_ROOT } = require('../helpers/server');
+const { connect } = require('../helpers/ws');
 
 const CWD = process.cwd();
 test.beforeAll(() => { execFileSync('npm', ['run', 'build'], { cwd: REPO_ROOT, stdio: 'ignore' }); });
@@ -67,5 +68,33 @@ test('board: page tabs switch; a fixture artifact renders in the Artifacts tab',
     await page.locator('[data-testid="board-artifact-pill-demo"]').click();
     const frame = page.locator('[data-testid="board-artifacts"]').frameLocator('[data-testid="artifact-iframe"]');
     await expect(frame.locator('h1')).toContainText('fixture-board', { timeout: 8000 });
+  } finally { await srv.stop(); }
+});
+
+test('board card: shows a last-message snippet + a last-active stamp (spec §7.1)', async ({ page }) => {
+  const srv = await startServer();
+  try {
+    const a = await newSession(srv.baseURL, { feature: 'Auth' });
+
+    // Pre-seed the session's server-owned ring buffer with a known line via the ws
+    // (cat echoes it). The first /api/sessions fetch then carries the snippet — no
+    // reload race, since summarize() reads the live buffer.
+    const c = connect(srv.wsURL);
+    await c.open();
+    c.send({ type: 'attach', sessionId: a.id });
+    c.send({ type: 'input', sessionId: a.id, data: 'BOARDSNIP-77\n' });
+    await c.waitForOutput(a.id, 'BOARDSNIP-77');
+    await c.close();
+
+    await page.goto(srv.baseURL);
+    await page.waitForSelector('[data-testid="session-tree"]');
+    await page.locator('[data-testid="tree-open-board"]').click();
+    await expect(page.locator('[data-testid="feature-board"]')).toBeVisible();
+
+    await expect(page.locator(`[data-testid="board-card-${a.id}"]`)).toBeVisible();
+    // The card surfaces the last buffer line (control-stripped) …
+    await expect(page.locator(`[data-testid="board-card-snippet-${a.id}"]`)).toContainText('BOARDSNIP-77');
+    // … and a relative "last active" stamp (text varies — assert presence by testid).
+    await expect(page.locator(`[data-testid="board-card-lastactive-${a.id}"]`)).toBeVisible();
   } finally { await srv.stop(); }
 });
