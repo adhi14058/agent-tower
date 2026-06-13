@@ -121,6 +121,7 @@ export default function CommandPalette({
                 role="option"
                 aria-selected={sel}
                 data-testid="cmdk-item"
+                data-kind={it.kind}
                 onMouseEnter={() => setCursor(i)}
                 onClick={() => choose(it)}
                 className={'px-3 py-1.5 cursor-pointer flex items-baseline gap-2 ' + (sel ? 'bg-bg-2' : '')}
