@@ -1,42 +1,46 @@
-// The session menu bar above the terminal: editable title (✎ / double-click / F2),
-// a project ▸ feature breadcrumb, a live/reconnecting pill driven by the socket,
-// and a ⋯ overflow menu wired to the Task-4 REST routes (rename / duplicate /
-// restart / add-dir / close / reveal vault). Every control is 1px-bordered, mono,
-// accent-on-hover (no filled buttons).
+// The session menu bar above the terminal: a feature ▸ project ▸ session breadcrumb
+// (names RESOLVED from the fid/pseg — never the raw ids), an editable title
+// (✎ / double-click / F2 → POST /rename, sets name_source:manual), a live/reconnecting
+// pill from the socket, a ⟳ pending-memory chip, and a ⋯ overflow menu (rename ·
+// duplicate · close · restart · add-dir · git diff drawer · move-to-feature[fid] ·
+// reveal vault). 1px-bordered, mono, accent-on-hover (no filled buttons) — Slate.
 import { useEffect, useRef, useState } from 'react';
 import { useFleetSocket } from '../hooks/useFleetSocket';
 import { useDialog } from '../hooks/useDialog';
-import type { SessionSummary } from '../types';
+import { openInVault } from '../lib/vaultNav';
+import { moveSession as apiMove } from '../lib/api';
+import DiffTab from './tabs/DiffTab';
+import type { Feature, SessionSummary } from '../types';
 
 async function post(path: string, body?: unknown): Promise<unknown> {
-  const res = await fetch(path, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  const res = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   if (!res.ok) throw new Error(await res.text());
   return res.status === 204 ? null : res.json();
 }
 
-type MenuAction = 'rename' | 'duplicate' | 'restart' | 'add-dir' | 'reveal' | 'move' | 'close';
+type MenuAction = 'rename' | 'duplicate' | 'restart' | 'add-dir' | 'reveal' | 'move' | 'diff' | 'close';
 
 interface SessionMenuBarProps {
   session: SessionSummary | null;
+  features: Feature[];
   onRenamed?: (id: string, name: string) => void;
   onClose?: (id: string) => void;
   onChanged?: () => void;
 }
 
-export default function SessionMenuBar({ session, onRenamed, onClose, onChanged }: SessionMenuBarProps) {
+export default function SessionMenuBar({ session, features, onRenamed, onClose, onChanged }: SessionMenuBarProps) {
   const dialog = useDialog();
   const { status } = useFleetSocket();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [diffOpen, setDiffOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const title = session ? (session.name || session.label) : '';
+  const featureName = session ? (features.find((f) => f.id === session.feature)?.name ?? session.feature) : '';
+  const projectName = session ? (session.projectName || session.project) : '';
 
   function startEdit() {
     setDraft(title);
@@ -47,16 +51,14 @@ export default function SessionMenuBar({ session, onRenamed, onClose, onChanged 
   useEffect(() => {
     const onDocKey = (e: KeyboardEvent) => {
       if (e.key === 'F2' && session && !editing) { startEdit(); }
-      else if (e.key === 'Escape' && menuOpen) { setMenuOpen(false); }
+      else if (e.key === 'Escape') { if (menuOpen) setMenuOpen(false); if (diffOpen) setDiffOpen(false); }
     };
-    const onDocClick = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
-    };
+    const onDocClick = (e: MouseEvent) => { if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false); };
     document.addEventListener('keydown', onDocKey);
     document.addEventListener('mousedown', onDocClick);
     return () => { document.removeEventListener('keydown', onDocKey); document.removeEventListener('mousedown', onDocClick); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, editing, menuOpen]);
+  }, [session, editing, menuOpen, diffOpen]);
 
   if (!session) {
     return (
@@ -86,20 +88,16 @@ export default function SessionMenuBar({ session, onRenamed, onClose, onChanged 
       else if (kind === 'add-dir') {
         const dir = await dialog.prompt('Add a directory to this session:', { title: 'Add dir' });
         if (dir) await post(`/api/sessions/${session.id}/add-dir`, { dir });
-      } else if (kind === 'reveal') {
-        // Vault reveal is a Plan-2/host concern; surface the derived path.
-        await dialog.alert(`vault scope:\nprojects/${session.project}/features/${session.feature}/sessions/${session.id}`, { title: 'Reveal vault' });
-        return;
-      } else if (kind === 'move') {
-        const res = await fetch(`/api/features?project=${encodeURIComponent(session.project)}`);
-        const features: string[] = res.ok ? await res.json() : ['Unfiled'];
+      } else if (kind === 'diff') { setDiffOpen(true); return; }
+      else if (kind === 'reveal') { openInVault(`sessions/${session.id}`); return; }
+      else if (kind === 'move') {
+        // Pick an EXISTING feature; move sends its fid (Plan-1 §0.6a).
         const choice = await dialog.pick({
           title: 'Move to feature',
-          options: features.map((f) => ({ value: f, label: f })),
-          allowCreate: true,
+          options: features.map((f) => ({ value: f.id, label: f.name })),
         });
         if (!choice) return;
-        await post(`/api/sessions/${session.id}/move`, { feature: choice });
+        await apiMove(session.id, choice);
         onChanged && onChanged();
         return;
       } else if (kind === 'close') {
@@ -117,97 +115,81 @@ export default function SessionMenuBar({ session, onRenamed, onClose, onChanged 
 
   return (
     <div className="flex items-center gap-2 px-3 h-9 bg-bg-1 border-b border-border-1 font-mono text-xs shrink-0">
-      {/* breadcrumb */}
-      <span className="text-text-3 truncate shrink min-w-0" title={`${session.project} ▸ ${session.feature}`}>
-        {session.project} <span className="text-border-2">▸</span> {session.feature}
+      {/* breadcrumb (resolved names) */}
+      <span className="text-text-3 truncate shrink min-w-0" title={`${featureName} ▸ ${projectName}`}>
+        {featureName} <span className="text-border-2">▸</span> {projectName}
       </span>
       <span className="text-border-2">/</span>
 
-      {/* editable title */}
       {editing ? (
         <input
           ref={inputRef}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={commitEdit}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') commitEdit();
-            else if (e.key === 'Escape') setEditing(false);
-          }}
+          onKeyDown={(e) => { if (e.key === 'Enter') commitEdit(); else if (e.key === 'Escape') setEditing(false); }}
           data-testid="title-input"
           className="bg-bg-0 text-text-1 px-1.5 py-0.5 rounded-sm border border-accent outline-none min-w-0"
         />
       ) : (
-        <button
-          type="button"
-          onDoubleClick={startEdit}
-          onClick={startEdit}
-          title="Rename (double-click / F2)"
-          data-testid="title"
-          className="group flex items-center gap-1 text-text-1 truncate"
-        >
+        <button type="button" onDoubleClick={startEdit} onClick={startEdit} title="Rename (double-click / F2)" data-testid="title" className="group flex items-center gap-1 text-text-1 truncate">
           <span className="truncate">{title}</span>
           <span className="text-text-3 opacity-0 group-hover:opacity-100">✎</span>
         </button>
       )}
 
+      {session.pendingMemory && (
+        <span data-testid="menubar-pending" className="flex items-center gap-1 px-1.5 py-0.5 rounded-pill border border-accent/60 text-accent" title="Queued memory will inject next turn">
+          <span className="animate-pulse">⟳</span>{session.pendingCount ?? ''}
+        </span>
+      )}
+
       <div className="flex-1" />
 
-      {/* live / reconnecting pill */}
-      <span
-        data-testid="conn-pill"
-        className={'flex items-center gap-1 px-1.5 py-0.5 rounded-sm border ' +
-          (pillLive ? 'border-border-2 text-ok' : 'border-warn text-warn')}
-      >
-        <span
-          className={'inline-block w-1.5 h-1.5 rounded-full ' + (pillLive ? 'bg-ok' : 'bg-warn animate-pulse')}
-          aria-hidden
-        />
+      <span data-testid="conn-pill" className={'flex items-center gap-1 px-1.5 py-0.5 rounded-sm border ' + (pillLive ? 'border-border-2 text-ok' : 'border-warn text-warn')}>
+        <span className={'inline-block w-1.5 h-1.5 rounded-full ' + (pillLive ? 'bg-ok' : 'bg-warn animate-pulse')} aria-hidden />
         {pillLive ? 'live' : 'reconnecting'}
       </span>
 
-      {/* ⋯ menu */}
       <div className="relative" ref={menuRef}>
-        <button
-          type="button"
-          onClick={() => setMenuOpen((v) => !v)}
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          title="Session actions"
-          data-testid="session-menu"
-          className="px-1.5 py-0.5 rounded-sm border border-border-2 text-text-2 hover:border-accent hover:text-text-1 transition-colors"
-        >
+        <button type="button" onClick={() => setMenuOpen((v) => !v)} aria-haspopup="menu" aria-expanded={menuOpen} title="Session actions" data-testid="session-menu" className="px-1.5 py-0.5 rounded-sm border border-border-2 text-text-2 hover:border-accent hover:text-text-1 transition-colors">
           ⋯
         </button>
         {menuOpen && (
-          <div
-            role="menu"
-            className="absolute right-0 top-7 z-30 w-40 rounded-sm border border-border-2 bg-bg-1 py-1 shadow-xl"
-          >
+          <div role="menu" className="absolute right-0 top-7 z-30 w-40 rounded-sm border border-border-2 bg-bg-1 py-1 shadow-xl">
             {([
               ['rename', 'Rename'],
               ['duplicate', 'Duplicate'],
               ['restart', 'Restart'],
               ['add-dir', 'Add dir…'],
-              ['reveal', 'Reveal vault'],
+              ['diff', 'Git diff'],
               ['move', 'Move to feature…'],
+              ['reveal', 'Reveal vault'],
               ['close', 'Close'],
             ] as [MenuAction, string][]).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                role="menuitem"
-                onClick={() => action(k)}
-                data-testid={`menu-${k}`}
-                className={'w-full text-left px-3 py-1 hover:bg-bg-2 transition-colors ' +
-                  (k === 'close' ? 'text-err' : 'text-text-1')}
-              >
+              <button key={k} type="button" role="menuitem" onClick={() => action(k)} data-testid={`menu-${k}`} className={'w-full text-left px-3 py-1 hover:bg-bg-2 transition-colors ' + (k === 'close' ? 'text-err' : 'text-text-1')}>
                 {label}
               </button>
             ))}
           </div>
         )}
       </div>
+
+      {/* git-diff drawer (moved here from the removed Diff tab) */}
+      {diffOpen && (
+        <div className="fixed inset-0 z-50 flex justify-end" data-testid="diff-drawer">
+          <div className="absolute inset-0 bg-black/50" onClick={() => setDiffOpen(false)} aria-hidden />
+          <div role="dialog" aria-label="Git diff" className="relative w-[min(720px,90vw)] h-full bg-bg-1 border-l border-border-2 shadow-2xl flex flex-col">
+            <div className="flex items-center justify-between px-3 h-9 border-b border-border-1 shrink-0">
+              <span className="font-mono text-text-2 text-xs"># git diff · {title}</span>
+              <button type="button" onClick={() => setDiffOpen(false)} aria-label="Close diff" className="px-1.5 py-0.5 rounded-sm border border-border-2 text-text-2 hover:border-accent hover:text-text-1 transition-colors">×</button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-auto">
+              <DiffTab session={session} />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

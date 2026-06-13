@@ -1,0 +1,115 @@
+// Shared, type-aware artifact viewer (Plan 3 §11 — Produced Interface). Renders ONE
+// artifact INLINE by file type. Plan 4 reuses this exact component inside the gallery
+// overlay drawer and the feature/project Artifacts tabs (avoids two renderers).
+//
+// Types: .html → 2px-bordered light <iframe>; .md → rendered (XSS-safe preformatted —
+// no markdown lib / sanitizer is bundled, so artifact-authored markdown is shown as a
+// React text node, never innerHTML); .json/code → mono <pre>; .svg/image → inline <img>.
+//
+// SECURITY: artifact bytes are LLM/skill-authored. The ONLY HTML path is the sandboxed
+// iframe (its own document, served text/html from the artifacts route). Text modes are
+// React text nodes (escaped). We never set innerHTML.
+import { useEffect, useRef, useState } from 'react';
+import type { Artifact } from '../types';
+
+type RenderMode = 'html' | 'md' | 'json' | 'image' | 'svg' | 'code';
+
+function modeFor(entry: string): RenderMode {
+  const e = (entry || '').toLowerCase();
+  if (e.endsWith('.html') || e.endsWith('.htm')) return 'html';
+  if (e.endsWith('.md') || e.endsWith('.markdown')) return 'md';
+  if (e.endsWith('.json')) return 'json';
+  if (e.endsWith('.svg')) return 'svg';
+  if (/\.(png|jpe?g|gif|webp|avif|bmp|ico)$/.test(e)) return 'image';
+  return 'code';
+}
+
+// Build the file URL for an artifact (raw bytes). The scope + entry live in the URL
+// PATH (not a query) so a multi-file artifact's RELATIVE refs (assets/x.css) resolve
+// against the right dir. Each segment is encoded individually; the entry's own '/'
+// separators are preserved. (Lifted verbatim from the original ArtifactsTab — the
+// backend serves /api/artifacts/file/:project/:feature/:session/:slug/<entry...>.)
+export function artifactFileSrc(a: Artifact): string {
+  const seg = (s: string) => encodeURIComponent(s);
+  const entry = (a.entry || 'index.html').split('/').map(seg).join('/');
+  return `/api/artifacts/file/${seg(a.project ?? '')}/${seg(a.feature ?? '')}/${seg(a.session)}/${seg(a.slug)}/${entry}`;
+}
+
+const MODE_LABEL: Record<RenderMode, string> = {
+  html: 'html', md: 'md', json: 'json', image: 'image', svg: 'svg', code: 'code',
+};
+
+export default function ArtifactViewer({ artifact }: { artifact: Artifact }) {
+  const mode = modeFor(artifact.entry);
+  const src = artifactFileSrc(artifact);
+  const fileName = (artifact.entry || 'index.html').split('/').pop() || artifact.entry;
+
+  // Text modes (md/json/code) fetch the raw bytes and render them as escaped text.
+  const isText = mode === 'md' || mode === 'json' || mode === 'code';
+  const [text, setText] = useState<{ kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; value: string }>(
+    { kind: 'loading' },
+  );
+  const srcRef = useRef(src);
+  srcRef.current = src;
+
+  useEffect(() => {
+    if (!isText) return;
+    let cancelled = false;
+    setText({ kind: 'loading' });
+    fetch(src)
+      .then(async (r) => {
+        if (!r.ok) throw new Error(`${r.status}`);
+        return r.text();
+      })
+      .then((value) => { if (!cancelled) setText({ kind: 'ready', value }); })
+      .catch((e) => { if (!cancelled) setText({ kind: 'error', message: e instanceof Error ? e.message : String(e) }); });
+    return () => { cancelled = true; };
+  }, [src, isText]);
+
+  return (
+    <div className="h-full flex flex-col min-w-0" data-testid="artifact-viewer" data-mode={mode} data-slug={artifact.slug}>
+      {/* viewer bar: filename + render mode */}
+      <div className="flex items-baseline gap-2 px-2 py-1 border-b border-border-1 shrink-0">
+        <span className="font-mono text-text-2 text-[11px] truncate" title={artifact.entry}>{fileName}</span>
+        <span data-testid="artifact-mode" className="ml-auto font-mono text-[10px] text-text-3 border border-border-2 rounded-pill px-1.5 py-0.5">
+          {MODE_LABEL[mode]}
+        </span>
+      </div>
+
+      <div className="flex-1 min-h-0 p-2 flex">
+        {mode === 'html' && (
+          <iframe
+            key={src}
+            data-testid="artifact-iframe"
+            title={artifact.title}
+            src={src}
+            className="flex-1 w-full h-full rounded bg-white"
+            style={{ border: '2px solid var(--border-2)' }}
+          />
+        )}
+
+        {(mode === 'image' || mode === 'svg') && (
+          <div className="flex-1 grid place-items-center overflow-auto rounded" style={{ border: '2px solid var(--border-2)', background: '#fff' }}>
+            {/* eslint-disable-next-line jsx-a11y/img-redundant-alt */}
+            <img data-testid="artifact-image" src={src} alt={artifact.title} className="max-w-full max-h-full object-contain" />
+          </div>
+        )}
+
+        {isText && (
+          <div className="flex-1 min-w-0 overflow-auto rounded bg-bg-0/60" style={{ border: '1px solid var(--border-2)' }}>
+            {text.kind === 'loading' && <div className="font-mono text-text-3 text-[11px] p-2">loading…</div>}
+            {text.kind === 'error' && <div className="font-mono text-err text-[11px] p-2">load failed: {text.message}</div>}
+            {text.kind === 'ready' && (
+              <pre
+                data-testid="artifact-text"
+                className={'whitespace-pre-wrap break-words p-3 text-xs leading-relaxed ' + (mode === 'md' ? 'font-ui text-text-1' : 'font-mono text-text-2')}
+              >
+                {text.value}
+              </pre>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

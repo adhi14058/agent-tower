@@ -6,13 +6,16 @@
 export type SessionStatus = 'working' | 'active' | 'idle' | 'needs-you' | 'exited' | 'stopped';
 export type NameSource = 'default' | 'auto' | 'manual';
 
+// NOTE (flat-vault v4): `feature` is now a **fid** (feature id) and `project` is a
+// **pseg** (project segment) — NOT display names. Render names by resolving the fid
+// against the Feature list and the pseg against the project list; never show these raw.
 export interface SessionSummary {
   id: string;
   projectPath: string;
   projectName: string;
   label: string;
-  project: string;
-  feature: string;
+  project: string;   // pseg
+  feature: string;   // fid
   session: string; // === id
   name: string;
   name_source: NameSource;
@@ -23,6 +26,24 @@ export interface SessionSummary {
   cmd: string;
   tags: string[];
   running: boolean;
+  // Plan 2 running-log memory (surfaced by summarize()): peer deltas waiting to be
+  // injected into this session's NEXT prompt turn.
+  pendingMemory?: boolean;
+  pendingCount?: number;
+}
+
+// A feature as returned by GET /api/features (flat-vault §0.2 + the feature builder).
+// A feature spans projects: `projects` is an array of pseg values it touches.
+export interface Feature {
+  id: string;             // fid
+  name: string;           // display name
+  slug: string;
+  projects: string[];     // psegs this feature touches
+  pinnedProjects: string[];
+  nextIndex: number;
+  created: number;
+  sessionIds: string[];
+  status: SessionStatus;  // rollup of its sessions
 }
 
 // A project as returned by GET /api/projects (lib/projects.js listProjects()).
@@ -32,25 +53,46 @@ export interface ProjectSummary {
   cmd?: string;
 }
 
-// --- Memory & vault (Plan 2) -------------------------------------------------
-// The layered memory model: broad-on-top precedence preferences→project→feature→session.
-export type MemoryScope = 'session' | 'feature' | 'project' | 'preferences';
-
-// A note as returned by GET /api/memory/:scope (recall).
-export interface MemoryNote {
-  path: string;
-  title: string;
-  summary: string;
-  snippet: string;
-  score: number;
-  superseded: boolean;
-  created: string | null;
+// A raw transcript candidate for adoption (GET /api/projects/:pseg/transcripts, §20b).
+export interface TranscriptCandidate {
+  transcriptId: string;   // absolute path to the .jsonl
+  firstPrompt: string;    // first ~120 chars of the first user message
+  mtime: number;
+  alreadyFleet: boolean;  // already adopted into a Fleet session
 }
 
+// --- Memory & vault (Plan 2) -------------------------------------------------
+// The layered memory model: broad-on-top precedence preferences→project→feature.
+// (The session scope was removed in the flat-vault redesign — memory lives at the
+// feature layer, not per-session.)
+export type MemoryScope = 'feature' | 'project' | 'preferences';
+
+// A note as returned by GET /api/memory/:scope (recall) AND /api/memory/:scope/log.
+// The flat vault keys notes by `id` (filename without .md); there is no `path`.
+export interface MemoryNote {
+  id: string;
+  title: string;
+  summary: string;
+  createdBy: string | null;
+  created: string | null;
+  sessionId: string | null;  // which session contributed the note (running-log tag)
+  superseded: boolean;
+}
+
+// GET /api/memory/:scope (recall — scored/ranked).
 export interface RecallResult {
   scope: MemoryScope;
+  key: string;
   notes: MemoryNote[];
   truncated: boolean;
+}
+
+// GET /api/memory/:scope/log?key= (chronological running log; newest-first).
+export interface MemoryLogResult {
+  scope: MemoryScope;
+  key: string;
+  notes: MemoryNote[];
+  archivedCount: number;
 }
 
 // A vault directory listing entry (GET /api/vault/<dir>).
@@ -121,11 +163,14 @@ export interface RenamedMessage { type: 'renamed'; sessionId: string; name: stri
 export interface StatusMessage { type: 'status'; sessionId: string; status: SessionStatus }
 export interface TreeMessage { type: 'tree'; sessionId: string }
 // Plan 2: a memory note was written / a digest rebuilt for a session+scope.
+// The WRITER receives `notePath`; PEERS receiving a queued delta receive `pending:true`
+// (so a peer's tree row / Memory tab flips its pending-injection indicator live).
 export interface MemoryMessage {
   type: 'memory';
   sessionId: string;
   scope: MemoryScope;
-  notePath: string;
+  notePath?: string;
+  pending?: true;
 }
 // Plan 3: an artifact was registered for a session (skill curl or PostToolUse hook).
 // The Artifacts tab auto-opens it when sessionId matches the open session.
@@ -166,7 +211,10 @@ export type ServerMessageOf<T extends ServerMessageType> = Extract<ServerMessage
 export type ConnectionStatus = 'connecting' | 'live' | 'reconnecting';
 
 // --- Tabbed panel registry (P3 A7) -------------------------------------------
-export type TabKey = 'artifacts' | 'notes' | 'diff' | 'cost' | 'files' | 'memory';
+// Per-session panel is Artifacts·Notes·Memory only (spec §10.1). Diff moved to the
+// session ⋯ menu, Cost to Home/Projects, Files to the Vault page — their components
+// are retained in the tree, just unmounted from the panel.
+export type TabKey = 'artifacts' | 'notes' | 'memory';
 
 // A sibling-supplied tab body. Stub tabs have Component: null.
 export type TabComponent = React.ComponentType<{ session: SessionSummary }>;
@@ -306,11 +354,16 @@ export type CostResponse =
   | { available: false; reason: string; usage?: Partial<CostUsage> };
 
 // --- Global navigation views -------------------------------------------------
-export type GlobalViewKey = 'home' | 'memory' | 'vault' | 'ops' | 'inbox' | 'projects';
+// Rail order: home · projects · gallery · memory · vault · ops · inbox. The 'gallery'
+// page is stubbed in Plan 3 (empty-state) and filled by Plan 4.
+export type GlobalViewKey = 'home' | 'projects' | 'gallery' | 'memory' | 'vault' | 'ops' | 'inbox';
 
+// Feature-first views: a feature (the working shell scoped to a fid), a project
+// (the Projects master-detail with a pseg pre-selected), or a global page.
 export type AppView =
   | { kind: 'global'; key: GlobalViewKey }
-  | { kind: 'project'; path: string };
+  | { kind: 'feature'; fid: string }
+  | { kind: 'project'; pseg: string };
 
 // --- Test seams (the browser e2e reads these off window) ---------------------
 declare global {

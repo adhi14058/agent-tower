@@ -1,118 +1,116 @@
-// The Feature ▸ Session tree for the selected project. Status dots roll UP: a
-// feature shows its worst child status (needs-you > working > active > idle > exited).
-// Supports + feature / + session, an always-present "Unfiled" feature, a by-tag
-// grouping toggle, and drag-to-reorder of sessions with a keyboard/ARIA-equivalent
-// (focus a session, Space to pick up, ↑/↓ to move, Space to drop). Reorder
-// persists to localStorage and survives reload.
+// The Session tree for the SELECTED FEATURE, grouped by PROJECT (a feature spans
+// repos). The feature header shows repo chips + "spans N repos · M sessions" and a
+// board link. Each project group rolls up its sessions' status; each session row shows
+// a status dot, the `<feature>-<n>` name, a project badge, a ⟳ pending-memory glyph,
+// a tag chip, and a close-×. DORMANT rows (running:false / status 'stopped') render
+// dimmed with a slate "○ dormant" dot (NOT the --err exited color); clicking one is
+// focus-or-spawn (never silently dropped). Drag + keyboard reorder persists per feature.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ProjectSummary, SessionStatus, SessionSummary } from '../types';
+import type { Feature, SessionStatus, SessionSummary } from '../types';
 
-const STATUS_RANK: Record<string, number> = { 'needs-you': 4, working: 3, active: 2, idle: 1, exited: 0, stopped: 0 };
+const STATUS_RANK: Record<string, number> = { 'needs-you': 4, working: 3, active: 2, idle: 1, stopped: 0, exited: -1 };
 const STATUS_COLOR: Record<string, string> = {
   'needs-you': 'var(--warn)',
-  working: 'var(--warn)',   // amber; pulsing via the dot class below
+  working: 'var(--warn)',
   active: 'var(--ok)',
   idle: 'var(--text-3)',
   exited: 'var(--err)',
-  stopped: '#5a6a8c',  // slate — on-disk, resumable, not running
+  stopped: '#5a6a8c', // slate — dormant, on-disk, resumable
 };
+
+function isDormant(s: SessionSummary): boolean {
+  return s.running === false || s.status === 'stopped';
+}
 
 function worstStatus(sessions: SessionSummary[]): SessionStatus {
   let worst: SessionStatus | null = null;
-  let rank = -1;
+  let rank = -2;
   for (const s of sessions) {
-    const r = STATUS_RANK[s.status] ?? -1;
+    const r = STATUS_RANK[s.status] ?? -2;
     if (r > rank) { rank = r; worst = s.status; }
   }
   return worst || 'idle';
 }
 
-function StatusDot({ status, testid }: { status: string; testid: string }) {
+function StatusDot({ status, dormant, testid }: { status: string; dormant?: boolean; testid: string }) {
+  const color = dormant ? STATUS_COLOR.stopped : (STATUS_COLOR[status] || 'var(--text-3)');
   return (
     <span
       data-testid={testid}
-      data-status={status}
-      title={status}
-      className={'inline-block w-2 h-2 rounded-full shrink-0' + (status === 'working' ? ' animate-pulse' : '')}
-      style={{ background: STATUS_COLOR[status] || 'var(--text-3)' }}
+      data-status={dormant ? 'dormant' : status}
+      title={dormant ? 'dormant' : status}
+      className={'inline-block w-2 h-2 rounded-full shrink-0' + (status === 'working' && !dormant ? ' animate-pulse' : '')}
+      style={{ background: color }}
     />
   );
 }
 
-const orderKey = (projectPath?: string | null) => `fleet.tree.order.${projectPath || 'none'}`;
+const orderKey = (fid?: string | null) => `fleet.tree.order.${fid || 'none'}`;
 
 interface SessionTreeProps {
-  project: ProjectSummary | null;
+  feature: Feature | null;
   sessions: SessionSummary[];
-  features: string[];
+  projects: { pseg: string; name: string }[]; // pseg→display-name resolution
   activeId: string | null;
   onActivate: (id: string) => void;
-  onAddFeature?: () => void;
-  onAddSession?: (feature: string) => void;
+  onAddSession?: (pseg?: string) => void;   // group's pseg, or undefined → pick a project
   onCloseSession?: (id: string) => void;
+  onOpenBoard?: () => void;
 }
 
-interface Group { name: string; sessions: SessionSummary[] }
+interface Group { pseg: string; name: string; sessions: SessionSummary[] }
 
 export default function SessionTree({
-  project, sessions, features, activeId,
-  onActivate, onAddFeature, onAddSession, onCloseSession,
+  feature, sessions, projects, activeId,
+  onActivate, onAddSession, onCloseSession, onOpenBoard,
 }: SessionTreeProps) {
-  const [byTag, setByTag] = useState(false);
+  const fid = feature?.id ?? null;
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
-  // Persisted manual session order (array of session ids); applied on top of the
-  // server's ordering. Survives reload.
   const [order, setOrder] = useState<string[]>(() => {
-    try { return JSON.parse(localStorage.getItem(orderKey(project?.path)) || '[]'); }
-    catch { return []; }
+    try { return JSON.parse(localStorage.getItem(orderKey(fid)) || '[]'); } catch { return []; }
   });
   const [grabbedId, setGrabbedId] = useState<string | null>(null);
 
   useEffect(() => {
-    try { setOrder(JSON.parse(localStorage.getItem(orderKey(project?.path)) || '[]')); }
-    catch { setOrder([]); }
-  }, [project?.path]);
+    try { setOrder(JSON.parse(localStorage.getItem(orderKey(fid)) || '[]')); } catch { setOrder([]); }
+  }, [fid]);
 
   const persistOrder = (next: string[]) => {
     setOrder(next);
-    try { localStorage.setItem(orderKey(project?.path), JSON.stringify(next)); } catch { /* ignore */ }
+    try { localStorage.setItem(orderKey(fid), JSON.stringify(next)); } catch { /* ignore */ }
   };
 
-  // Apply the persisted order to a session list: known ids first (in saved order),
-  // then any new sessions in arrival order.
   const applyOrder = (list: SessionSummary[]): SessionSummary[] => {
     const idx = new Map(order.map((id, i) => [id, i]));
     return [...list].sort((a, b) => {
       const ia = idx.has(a.id) ? idx.get(a.id)! : Infinity;
       const ib = idx.has(b.id) ? idx.get(b.id)! : Infinity;
-      if (ia !== ib) return ia - ib;
-      return 0;
+      return ia - ib;
     });
   };
 
-  // Group sessions by feature (always include Unfiled + any server features).
+  const nameFor = useMemo(() => {
+    const m = new Map(projects.map((p) => [p.pseg, p.name]));
+    return (pseg: string) => m.get(pseg) || pseg;
+  }, [projects]);
+
+  // Group the feature's sessions by project (pseg). Include every pseg the feature
+  // touches (feature.projects) so an attached-but-empty repo still shows a group.
   const groups = useMemo<Group[]>(() => {
-    const featNames = Array.from(new Set([...(features || []), 'Unfiled', ...sessions.map((s) => s.feature)]));
-    if (byTag) {
-      const tagMap = new Map<string, SessionSummary[]>();
-      for (const s of sessions) {
-        const tags = (s.tags && s.tags.length) ? s.tags : ['untagged'];
-        for (const t of tags) {
-          if (!tagMap.has(t)) tagMap.set(t, []);
-          tagMap.get(t)!.push(s);
-        }
-      }
-      return [...tagMap.entries()].map(([name, ss]) => ({ name, sessions: applyOrder(ss) }));
+    const byPseg = new Map<string, SessionSummary[]>();
+    for (const s of sessions) {
+      if (!byPseg.has(s.project)) byPseg.set(s.project, []);
+      byPseg.get(s.project)!.push(s);
     }
-    return featNames.map((name) => ({
-      name,
-      sessions: applyOrder(sessions.filter((s) => s.feature === name)),
+    const psegs = Array.from(new Set([...(feature?.projects ?? []), ...byPseg.keys()]));
+    return psegs.map((pseg) => ({
+      pseg,
+      name: nameFor(pseg) || (sessions.find((s) => s.project === pseg)?.projectName ?? pseg),
+      sessions: applyOrder(byPseg.get(pseg) ?? []),
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessions, features, byTag, order]);
+  }, [sessions, feature, order, nameFor]);
 
-  // Move a grabbed session up/down within the FLAT visible session order, then
-  // persist. (Keyboard equivalent of drag-reorder.)
   const flatOrder = useMemo(() => groups.flatMap((g) => g.sessions.map((s) => s.id)), [groups]);
 
   const moveSession = (id: string, dir: number) => {
@@ -124,7 +122,6 @@ export default function SessionTree({
     persistOrder(arr);
   };
 
-  // Native drag-reorder
   const dragId = useRef<string | null>(null);
   const onDragStart = (id: string) => { dragId.current = id; };
   const onDropOn = (targetId: string) => {
@@ -138,98 +135,92 @@ export default function SessionTree({
   };
 
   const onRowKeyDown = (e: React.KeyboardEvent<HTMLLIElement>, id: string) => {
-    if (e.key === ' ' || e.key === 'Spacebar') {
-      e.preventDefault();
-      setGrabbedId((g) => (g === id ? null : id));
-    } else if (grabbedId === id && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-      e.preventDefault();
-      moveSession(id, e.key === 'ArrowUp' ? -1 : 1);
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      onActivate(id);
-    }
+    if (e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); setGrabbedId((g) => (g === id ? null : id)); }
+    else if (grabbedId === id && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); moveSession(id, e.key === 'ArrowUp' ? -1 : 1); }
+    else if (e.key === 'Enter') { e.preventDefault(); onActivate(id); }
   };
 
-  const toggleCollapse = (name: string) => {
-    setCollapsed((prev) => {
-      const next = new Set(prev);
-      if (next.has(name)) next.delete(name); else next.add(name);
-      return next;
-    });
+  const toggleCollapse = (key: string) => {
+    setCollapsed((prev) => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); return next; });
   };
 
-  if (!project) {
+  if (!feature) {
     return (
       <div className="h-full flex flex-col bg-bg-1 border-r border-border-1">
         <div className="px-2 py-1.5 text-text-3 text-xs font-mono"># sessions</div>
-        <div className="flex-1 grid place-items-center text-text-3 text-xs font-mono px-3 text-center">
-          # select a project from the rail
-        </div>
+        <div className="flex-1 grid place-items-center text-text-3 text-xs font-mono px-3 text-center"># select a feature from the rail</div>
       </div>
     );
   }
 
+  const repoCount = new Set([...(feature.projects ?? []), ...sessions.map((s) => s.project)]).size;
+
   return (
-    <div className="h-full flex flex-col bg-bg-1 border-r border-border-1 min-w-0" data-testid="session-tree">
-      <div className="flex items-center justify-between px-2 py-1.5 border-b border-border-1">
-        <span className="text-text-3 text-xs font-mono truncate"># {project.name}</span>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setByTag((v) => !v)}
-            title="Group by tag"
-            aria-pressed={byTag}
-            data-testid="tree-bytag"
-            className={'px-1.5 py-0.5 text-[10px] rounded-sm border font-mono transition-colors ' +
-              (byTag ? 'border-accent text-text-1' : 'border-border-2 text-text-2 hover:border-accent')}
-          >
-            #tag
-          </button>
-          <button
-            type="button"
-            onClick={() => onAddFeature && onAddFeature()}
-            title="New feature"
-            aria-label="New feature"
-            data-testid="tree-add-feature"
-            className="px-1.5 py-0.5 text-xs rounded-sm border border-border-2 text-text-2 hover:border-accent transition-colors font-mono"
-          >
-            +feat
-          </button>
+    <div className="h-full flex flex-col bg-bg-1 border-r border-border-1 min-w-0" data-testid="session-tree" data-fid={feature.id}>
+      {/* feature header */}
+      <div className="px-2 py-1.5 border-b border-border-1 flex flex-col gap-1">
+        <div className="flex items-center justify-between gap-1">
+          <span className="text-text-1 text-xs font-mono truncate" data-testid="tree-feature-name"># {feature.name}</span>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenBoard}
+              title="Feature board"
+              aria-label="Feature board"
+              data-testid="tree-open-board"
+              className="px-1.5 py-0.5 text-[10px] rounded-sm border border-border-2 text-text-2 hover:border-accent transition-colors font-mono"
+            >
+              ▦ board
+            </button>
+            <button
+              type="button"
+              onClick={() => onAddSession && onAddSession()}
+              title="New session"
+              aria-label="New session"
+              data-testid="tree-add-session"
+              className="px-1.5 py-0.5 text-xs rounded-sm border border-border-2 text-text-2 hover:border-accent transition-colors font-mono"
+            >
+              + session
+            </button>
+          </div>
         </div>
+        <div className="text-text-3 text-[10px] font-mono" data-testid="tree-feature-spans">
+          spans {repoCount} repo{repoCount === 1 ? '' : 's'} · {sessions.length} session{sessions.length === 1 ? '' : 's'}
+        </div>
+        {(feature.projects ?? []).length > 0 && (
+          <div className="flex flex-wrap gap-1" data-testid="tree-feature-chips">
+            {feature.projects.map((pseg) => (
+              <span key={pseg} className="px-1.5 py-0.5 rounded-pill border border-border-2 text-text-2 text-[10px] font-mono truncate max-w-[110px]" title={pseg}>
+                {nameFor(pseg)}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
       <div role="tree" aria-label="Sessions" className="flex-1 overflow-y-auto py-1 font-mono">
         {groups.map((g) => {
-          const isCollapsed = collapsed.has(g.name);
+          const isCollapsed = collapsed.has(g.pseg);
           const rollup = worstStatus(g.sessions);
           return (
-            <div key={g.name} role="treeitem" aria-expanded={!isCollapsed} className="select-none">
+            <div key={g.pseg} role="treeitem" aria-expanded={!isCollapsed} className="select-none">
               <div className="group flex items-center gap-1.5 px-2 py-1 text-xs text-text-2 hover:text-text-1">
-                <button
-                  type="button"
-                  onClick={() => toggleCollapse(g.name)}
-                  aria-label={isCollapsed ? `Expand ${g.name}` : `Collapse ${g.name}`}
-                  className="w-3 text-text-3 hover:text-text-1"
-                >
+                <button type="button" onClick={() => toggleCollapse(g.pseg)} aria-label={isCollapsed ? `Expand ${g.name}` : `Collapse ${g.name}`} className="w-3 text-text-3 hover:text-text-1">
                   {isCollapsed ? '▸' : '▾'}
                 </button>
-                {g.sessions.length > 0 && (
-                  <StatusDot status={rollup} testid={`feature-dot-${g.name}`} />
-                )}
-                <span className="truncate flex-1">{g.name}</span>
+                {g.sessions.length > 0 && <StatusDot status={rollup} testid={`project-dot-${g.pseg}`} />}
+                <span className="truncate flex-1" title={g.pseg}># {g.name}</span>
                 <span className="text-text-3 text-[10px]">{g.sessions.length}</span>
-                {!byTag && (
-                  <button
-                    type="button"
-                    onClick={() => onAddSession && onAddSession(g.name)}
-                    title={`New session in ${g.name}`}
-                    aria-label={`New session in ${g.name}`}
-                    data-testid={`tree-add-session-${g.name}`}
-                    className="opacity-0 group-hover:opacity-100 px-1 rounded-sm border border-border-2 text-text-2 hover:border-accent transition-all"
-                  >
-                    +
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => onAddSession && onAddSession(g.pseg)}
+                  title={`New session in ${g.name}`}
+                  aria-label={`New session in ${g.name}`}
+                  data-testid={`tree-add-session-${g.pseg}`}
+                  className="opacity-0 group-hover:opacity-100 px-1 rounded-sm border border-border-2 text-text-2 hover:border-accent transition-all"
+                >
+                  +
+                </button>
               </div>
 
               {!isCollapsed && (
@@ -237,6 +228,7 @@ export default function SessionTree({
                   {g.sessions.map((s) => {
                     const isActive = s.id === activeId;
                     const grabbed = grabbedId === s.id;
+                    const dormant = isDormant(s);
                     return (
                       <li
                         key={s.id}
@@ -246,23 +238,25 @@ export default function SessionTree({
                         tabIndex={0}
                         draggable
                         data-testid={`tree-session-${s.id}`}
+                        data-dormant={dormant ? 'true' : 'false'}
                         onClick={() => onActivate(s.id)}
                         onKeyDown={(e) => onRowKeyDown(e, s.id)}
                         onDragStart={() => onDragStart(s.id)}
                         onDragOver={(e) => e.preventDefault()}
                         onDrop={() => onDropOn(s.id)}
                         className={
-                          'group flex items-center gap-2 pl-2 pr-1 py-1 text-xs cursor-pointer outline-none ' +
-                          'border-l-2 -ml-px transition-colors ' +
-                          (isActive ? 'border-accent text-text-1 bg-bg-2' : 'border-transparent text-text-2 hover:text-text-1') +
-                          (grabbed ? ' bg-bg-2 ring-1 ring-accent' : '')
+                          'group flex items-center gap-2 pl-2 pr-1 py-1 text-xs cursor-pointer outline-none border-l-2 -ml-px transition-colors '
+                          + (isActive ? 'border-accent text-text-1 bg-bg-2' : 'border-transparent ' + (dormant ? 'text-text-3' : 'text-text-2 hover:text-text-1'))
+                          + (grabbed ? ' bg-bg-2 ring-1 ring-accent' : '')
                         }
                       >
-                        <StatusDot status={s.status} testid={`session-dot-${s.id}`} />
-                        <span className="truncate flex-1">{s.name || s.label}</span>
-                        {s.tags && s.tags.length > 0 && (
-                          <span className="text-text-3 text-[10px] truncate">#{s.tags[0]}</span>
+                        <StatusDot status={s.status} dormant={dormant} testid={`session-dot-${s.id}`} />
+                        <span className={'truncate flex-1 ' + (dormant ? 'italic' : '')}>{s.name || s.label}</span>
+                        {dormant && <span className="text-text-3 text-[9px] shrink-0" data-testid={`session-dormant-${s.id}`}>○ dormant</span>}
+                        {s.pendingMemory && (
+                          <span className="text-accent text-[10px] shrink-0 animate-pulse" data-testid={`session-pending-${s.id}`} title={`${s.pendingCount ?? ''} memory updates inject next turn`}>⟳</span>
                         )}
+                        {s.tags && s.tags.length > 0 && <span className="text-text-3 text-[10px] truncate">#{s.tags[0]}</span>}
                         <button
                           type="button"
                           title="Close session"
@@ -278,14 +272,12 @@ export default function SessionTree({
                   {g.sessions.length === 0 && (
                     <li className="pl-3 py-1 text-[10px] text-text-3 flex items-center gap-2">
                       <span># empty</span>
-                      {!byTag && (
-                        <button
-                          type="button"
-                          data-testid={`tree-empty-add-${g.name}`}
-                          onClick={() => onAddSession && onAddSession(g.name)}
-                          className="px-1 rounded-sm border border-border-2 text-text-2 hover:border-accent transition-colors"
-                        >+ session</button>
-                      )}
+                      <button
+                        type="button"
+                        data-testid={`tree-empty-add-${g.pseg}`}
+                        onClick={() => onAddSession && onAddSession(g.pseg)}
+                        className="px-1 rounded-sm border border-border-2 text-text-2 hover:border-accent transition-colors"
+                      >+ session</button>
                     </li>
                   )}
                 </ul>
@@ -293,6 +285,17 @@ export default function SessionTree({
             </div>
           );
         })}
+        {groups.length === 0 && (
+          <div className="px-3 py-2 text-text-3 text-[11px] italic flex flex-col gap-1.5">
+            <span># no sessions in this feature</span>
+            <button
+              type="button"
+              data-testid="tree-empty-add"
+              onClick={() => onAddSession && onAddSession()}
+              className="self-start px-2 py-1 rounded-sm border border-border-2 text-text-2 hover:border-accent transition-colors"
+            >+ session</button>
+          </div>
+        )}
       </div>
     </div>
   );

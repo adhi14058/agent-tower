@@ -1,9 +1,9 @@
-// ⌘K command palette — the at-scale project/session switcher. Fuzzy filter over
-// open sessions and projects; full keyboard nav (↑/↓, Enter, Esc) with an ARIA
-// combobox/listbox pattern. Opening a session activates it; opening a project
-// spawns a session in it.
+// ⌘K command palette — the at-scale feature/project/session switcher. Fuzzy filter
+// over features, projects, and open sessions; full keyboard nav (↑/↓, Enter, Esc)
+// with an ARIA combobox/listbox pattern. Selecting a feature shows it; a project
+// opens the Projects detail; a session activates it (and selects its feature).
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ProjectSummary, SessionSummary } from '../types';
+import type { Feature, ProjectSummary, SessionSummary } from '../types';
 
 // Tiny subsequence fuzzy match + score (lower = better; -1 = no match).
 function fuzzyScore(needle: string, hay: string): number {
@@ -24,20 +24,23 @@ function fuzzyScore(needle: string, hay: string): number {
 }
 
 type PaletteItem =
+  | { kind: 'feature'; id: string; title: string; sub: string; payload: Feature }
   | { kind: 'session'; id: string; title: string; sub: string; payload: SessionSummary }
   | { kind: 'project'; id: string; title: string; sub: string; payload: ProjectSummary };
 
 interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;
+  features: Feature[];
   sessions: SessionSummary[];
   projects: ProjectSummary[];
   onActivateSession: (id: string) => void;
   onOpenProject: (p: ProjectSummary) => void;
+  onOpenFeature: (fid: string) => void;
 }
 
 export default function CommandPalette({
-  open, onClose, sessions, projects, onActivateSession, onOpenProject,
+  open, onClose, features, sessions, projects, onActivateSession, onOpenProject, onOpenFeature,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
   const [cursor, setCursor] = useState(0);
@@ -45,8 +48,10 @@ export default function CommandPalette({
   const listRef = useRef<HTMLUListElement>(null);
 
   const items = useMemo<PaletteItem[]>(() => {
+    const featName = new Map(features.map((f) => [f.id, f.name]));
     const base: PaletteItem[] = [
-      ...sessions.map((s): PaletteItem => ({ kind: 'session', id: s.id, title: s.name || s.label, sub: `${s.project} ▸ ${s.feature}`, payload: s })),
+      ...features.map((f): PaletteItem => ({ kind: 'feature', id: `feat:${f.id}`, title: f.name, sub: `spans ${f.projects.length} repo${f.projects.length === 1 ? '' : 's'}`, payload: f })),
+      ...sessions.map((s): PaletteItem => ({ kind: 'session', id: s.id, title: s.name || s.label, sub: `${featName.get(s.feature) ?? s.feature} ▸ ${s.projectName || s.project}`, payload: s })),
       ...projects.map((p): PaletteItem => ({ kind: 'project', id: `proj:${p.path}`, title: p.name, sub: p.path, payload: p })),
     ];
     if (!query) return base;
@@ -58,7 +63,7 @@ export default function CommandPalette({
       .filter((x) => x.score !== Infinity)
       .sort((a, b) => a.score - b.score)
       .map((x) => x.it);
-  }, [query, sessions, projects]);
+  }, [query, features, sessions, projects]);
 
   useEffect(() => { if (open) { setQuery(''); setCursor(0); setTimeout(() => inputRef.current?.focus(), 0); } }, [open]);
   useEffect(() => { setCursor(0); }, [query]);
@@ -68,6 +73,7 @@ export default function CommandPalette({
   const choose = (it: PaletteItem | undefined) => {
     if (!it) return;
     if (it.kind === 'session') onActivateSession(it.payload.id);
+    else if (it.kind === 'feature') onOpenFeature(it.payload.id);
     else onOpenProject(it.payload);
     onClose();
   };
@@ -98,7 +104,7 @@ export default function CommandPalette({
           aria-controls="cmdk-list"
           aria-autocomplete="list"
           aria-activedescendant={items[cursor] ? `cmdk-opt-${items[cursor].id}` : undefined}
-          placeholder="Jump to session or project…"
+          placeholder="Jump to feature, project, or session…"
           data-testid="command-palette-input"
           className="bg-bg-0 text-text-1 placeholder:text-text-3 px-3 py-2.5 text-sm border-b border-border-1 outline-none"
         />

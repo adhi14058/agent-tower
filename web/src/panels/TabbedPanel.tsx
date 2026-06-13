@@ -1,6 +1,7 @@
-// The tabbed-panel SHELL. Fixed tab order: Artifacts · Notes · Diff · Cost ·
-// Files · Memory. All six tabs have real components registered in the registry
-// below. The fallback (no active session) renders a neutral "# no session" message.
+// The tabbed-panel SHELL. Per-session tab set (Plan 3 §6): Artifacts · Notes ·
+// Memory. Diff/Cost/Files were REMOVED from the panel (their components are retained
+// in the tree for reuse — Diff → session ⋯ git-diff drawer, Cost → Home/Projects,
+// Files → the Vault page). The fallback (no active session) renders "# no session".
 //
 // CANONICAL CONTRACT (P3 A7): `tabsFor(sessionId)` returns entries shaped
 // `{ key, label, Component }`. Sibling plans install a real Component for their
@@ -9,18 +10,12 @@ import { useState } from 'react';
 import type { SessionSummary, TabComponent, TabEntry, TabKey } from '../types';
 import MemoryTab from '../components/tabs/MemoryTab';
 import ArtifactsTab from '../components/tabs/ArtifactsTab';
-import DiffTab from '../components/tabs/DiffTab';
-import CostTab from '../components/tabs/CostTab';
 import NotesTab from '../components/tabs/NotesTab';
-import FilesTab from '../components/tabs/FilesTab';
 
 // Fixed display order + labels. `Component` starts null (stub); siblings override.
 const TAB_ORDER: { key: TabKey; label: string }[] = [
   { key: 'artifacts', label: 'Artifacts' },
   { key: 'notes', label: 'Notes' },
-  { key: 'diff', label: 'Diff' },
-  { key: 'cost', label: 'Cost' },
-  { key: 'files', label: 'Files' },
   { key: 'memory', label: 'Memory' },
 ];
 
@@ -32,18 +27,10 @@ export function setTabComponent(key: TabKey, Component: TabComponent): void {
   componentRegistry.set(key, Component);
 }
 
-// Plan 2 installs the real Memory tab into the `memory` slot (replacing MemoryStub).
-// This is the sibling-plan registration path the registry was designed for.
+// Plan 2 installs the Memory tab; Plan 3 installs Artifacts; Notes is the third tab.
 setTabComponent('memory', MemoryTab);
-// Plan 3 installs the real Artifacts tab into the `artifacts` slot.
 setTabComponent('artifacts', ArtifactsTab);
-// Plan 5 installs the real Diff + Cost tabs into their slots (git status/diff/commit
-// and transcript token usage × the bundled price table).
-setTabComponent('diff', DiffTab);
-setTabComponent('cost', CostTab);
-// Phase E installs the real Notes + Files tabs.
 setTabComponent('notes', NotesTab);
-setTabComponent('files', FilesTab);
 
 // The canonical registry accessor. `sessionId` is accepted so a sibling could
 // vary tabs per session; all tabs are uniform across sessions.

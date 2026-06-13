@@ -43,6 +43,7 @@ export default {
       DEFAULT: 'var(--radius-md)',
       md: 'var(--radius-md)',
       lg: 'var(--radius)',
+      pill: '9999px',
       full: '9999px',
     },
     extend: {
