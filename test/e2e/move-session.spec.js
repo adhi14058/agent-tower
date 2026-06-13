@@ -1,5 +1,8 @@
+// Move a session to another feature via the ⋯ menu. Feature-first: the picker lists
+// features by name and POSTs the chosen FEATURE ID (fid) to /api/sessions/:id/move
+// (Plan-1 §0.6a). The tree shows ONE feature at a time, so we verify the move via the
+// API and by navigating to the target feature's rail avatar.
 const { test, expect } = require('@playwright/test');
-test.beforeEach(() => test.skip(true, 'feature-first frontend rewrite — Plan 3'));
 const { execFileSync } = require('child_process');
 const { startServer, REPO_ROOT } = require('../helpers/server');
 const CWD = process.cwd();
@@ -10,19 +13,28 @@ test('move a session to another feature via the ⋯ menu', async ({ page }) => {
   try {
     const s = await (await fetch(`${srv.baseURL}/api/sessions`, { method: 'POST',
       headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: CWD, cmd: 'cat' }) })).json();
-    // pre-create a target feature
-    await fetch(`${srv.baseURL}/api/features`, { method: 'POST',
-      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project: s.project, name: 'Auth' }) });
+    // Pre-create a target feature; capture its fid (the move body is an existing fid).
+    const tf = await (await fetch(`${srv.baseURL}/api/features`, { method: 'POST',
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Auth' }) })).json();
+    const fid = tf.fid;
+    expect(fid).toBeTruthy();
+
     await page.goto(srv.baseURL);
     await page.waitForSelector(`[data-testid="tree-session-${s.id}"]`);
     await page.locator(`[data-testid="tree-session-${s.id}"]`).click();
     await page.locator('[data-testid="session-menu"]').click();
     await page.locator('[data-testid="menu-move"]').click();
-    await page.locator('[data-testid="dialog-option-Auth"]').click();
-    // The tree refreshes (tree broadcast) and the session now sits under Auth.
-    await expect(page.locator('[data-testid="session-tree"]')).toContainText('Auth');
+    // The picker keys options off the fid (value), labelled by the feature name.
+    await page.locator(`[data-testid="dialog-option-${fid}"]`).click();
+
+    // The session's feature is now the target fid (server truth).
     await expect.poll(async () =>
       (await (await fetch(`${srv.baseURL}/api/sessions`)).json()).find((x) => x.id === s.id).feature
-    ).toBe('Auth');
+    ).toBe(fid);
+
+    // Navigating to the target feature avatar shows the moved session in its tree.
+    await page.locator(`[data-testid="rail-feature-${fid}"]`).click();
+    await expect(page.locator('[data-testid="tree-feature-name"]')).toContainText('Auth');
+    await expect(page.locator(`[data-testid="tree-session-${s.id}"]`)).toBeVisible();
   } finally { await srv.stop(); }
 });

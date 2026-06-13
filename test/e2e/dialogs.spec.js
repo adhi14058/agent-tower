@@ -1,6 +1,5 @@
 // Phase A: native dialogs replaced by the Phosphor DialogProvider.
 const { test, expect } = require('@playwright/test');
-test.beforeEach(() => test.skip(true, 'feature-first frontend rewrite — Plan 3'));
 const { execFileSync } = require('child_process');
 const { startServer, REPO_ROOT } = require('../helpers/server');
 const CWD = process.cwd();
@@ -21,7 +20,7 @@ test('add-feature uses the modal prompt, not window.prompt', async ({ page }) =>
     await newSession(srv.baseURL);
     await page.goto(srv.baseURL);
     await page.waitForSelector('[data-testid="session-tree"]');
-    await page.locator('[data-testid="tree-add-feature"]').click();
+    await page.locator('[data-testid="rail-add-feature"]').click();
     await expect(page.locator('[data-testid="dialog"]')).toBeVisible();
     await page.locator('[data-testid="dialog-input"]').fill('Billing');
     await page.locator('[data-testid="dialog-ok"]').click();
@@ -35,7 +34,7 @@ test('Esc cancels the modal', async ({ page }) => {
     await newSession(srv.baseURL);
     await page.goto(srv.baseURL);
     await page.waitForSelector('[data-testid="session-tree"]');
-    await page.locator('[data-testid="tree-add-feature"]').click();
+    await page.locator('[data-testid="rail-add-feature"]').click();
     await expect(page.locator('[data-testid="dialog"]')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('[data-testid="dialog"]')).toHaveCount(0);

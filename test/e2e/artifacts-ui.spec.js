@@ -8,14 +8,13 @@
 //
 // CONVENTION: build once in beforeAll; the real artifact skill is never invoked.
 const { test, expect } = require('@playwright/test');
-test.beforeEach(() => test.skip(true, 'feature-first frontend rewrite — Plan 3'));
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { startServer, REPO_ROOT } = require('../helpers/server');
 
 const CWD = process.cwd();
-const ACCENT = 'rgb(74, 222, 128)'; // --accent = #4ade80
+const ACCENT = 'rgb(98, 168, 234)'; // --accent = #62a8ea (Slate)
 
 test.beforeAll(() => {
   execFileSync('npm', ['run', 'build'], { cwd: REPO_ROOT, stdio: 'ignore' });
@@ -34,7 +33,7 @@ async function newSession(baseURL, extra) {
   return r.json;
 }
 const artifactsDir = (srv, s) =>
-  path.join(srv.vaultDir, 'projects', s.project, 'features', s.feature || 'Unfiled', 'sessions', s.id, 'artifacts');
+  path.join(srv.vaultDir, 'sessions', s.id, 'artifacts');
 
 function seedArtifact(srv, s, slug, html) {
   const dir = path.join(artifactsDir(srv, s), slug);
@@ -66,8 +65,8 @@ test('artifacts tab: switcher lists, iframe loads (2px border), switching swaps 
     await openArtifactsTab(page, srv, s);
 
     // The switcher lists both artifacts by title.
-    await expect(page.locator('[data-testid="artifacts-switcher"]')).toContainText('Demo One', { timeout: 8000 });
-    await expect(page.locator('[data-testid="artifacts-switcher"]')).toContainText('Beta Two');
+    await expect(page.locator('[data-testid="artifacts-pills"]')).toContainText('Demo One', { timeout: 8000 });
+    await expect(page.locator('[data-testid="artifacts-pills"]')).toContainText('Beta Two');
 
     // The iframe is present and framed with a 2px solid border (Appendix A).
     const iframe = page.locator('[data-testid="artifact-iframe"]');
@@ -76,14 +75,14 @@ test('artifacts tab: switcher lists, iframe loads (2px border), switching swaps 
     await expect(iframe).toHaveCSS('border-top-style', 'solid');
 
     // Select 'demo' explicitly → its body (served text/html) renders in the iframe.
-    await page.locator('[data-testid="artifact-item-demo"]').click();
-    await expect(page.locator('[data-testid="artifact-item-demo"]')).toHaveAttribute('data-selected', 'true');
+    await page.locator('[data-testid="artifact-pill-demo"]').click();
+    await expect(page.locator('[data-testid="artifact-pill-demo"]')).toHaveAttribute('data-selected', 'true');
     const frame1 = page.frameLocator('[data-testid="artifact-iframe"]');
     await expect(frame1.locator('h1')).toContainText('fixture-one', { timeout: 8000 });
 
     // Switch to 'beta' → the iframe swaps to its body.
-    await page.locator('[data-testid="artifact-item-beta"]').click();
-    await expect(page.locator('[data-testid="artifact-item-beta"]')).toHaveAttribute('data-selected', 'true');
+    await page.locator('[data-testid="artifact-pill-beta"]').click();
+    await expect(page.locator('[data-testid="artifact-pill-beta"]')).toHaveAttribute('data-selected', 'true');
     const frame2 = page.frameLocator('[data-testid="artifact-iframe"]');
     await expect(frame2.locator('h1')).toContainText('fixture-two', { timeout: 8000 });
   } finally { await srv.stop(); }
@@ -104,9 +103,9 @@ test('artifacts tab: a second POSTed artifact auto-opens via the {type:artifact}
     await post(srv.baseURL, '/api/artifacts', { project: s.project, feature: s.feature, session: s.id, slug: 'live', title: 'Live Three' });
 
     // (a) the switcher gains the new artifact.
-    await expect(page.locator('[data-testid="artifact-item-live"]')).toBeVisible({ timeout: 8000 });
+    await expect(page.locator('[data-testid="artifact-pill-live"]')).toBeVisible({ timeout: 8000 });
     // (b) the iframe auto-switches to the new artifact.
-    await expect(page.locator('[data-testid="artifact-item-live"]')).toHaveAttribute('data-selected', 'true', { timeout: 8000 });
+    await expect(page.locator('[data-testid="artifact-pill-live"]')).toHaveAttribute('data-selected', 'true', { timeout: 8000 });
     const frame = page.frameLocator('[data-testid="artifact-iframe"]');
     await expect(frame.locator('h1')).toContainText('fixture-live', { timeout: 8000 });
     // (c) the "auto-opened" indicator appears (then fades — we assert it appeared).
@@ -137,8 +136,8 @@ test('artifacts tab: a broadcast for a DIFFERENT session does not change this ta
 
     // Give the broadcast time to (not) act, then assert the iframe is still demo.
     await page.waitForTimeout(500);
-    await expect(page.locator('[data-testid="artifact-item-demo"]')).toHaveAttribute('data-selected', 'true');
-    await expect(page.locator('[data-testid="artifact-item-elsewhere"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="artifact-pill-demo"]')).toHaveAttribute('data-selected', 'true');
+    await expect(page.locator('[data-testid="artifact-pill-elsewhere"]')).toHaveCount(0);
     await expect(frame.locator('h1')).toContainText('fixture-one');
     await expect(page.locator('[data-testid="artifacts-autoopened"]')).toHaveCount(0);
   } finally { await srv.stop(); }
