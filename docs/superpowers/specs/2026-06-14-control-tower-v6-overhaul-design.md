@@ -1,7 +1,7 @@
 # Agent Control Tower — v6 Overhaul (Design / Spec)
 
 **Date:** 2026-06-14
-**Status:** Draft — all 9 sections specced; pending user review (see *Open / unresolved*)
+**Status:** Draft — all 9 sections specced & decision-complete; ready for implementation plans
 **Supersedes/extends:** `2026-06-13-control-tower-v5-fixes-and-extensions-design.md`
 
 ## Overview
@@ -23,7 +23,7 @@ Tags used per item: **🐛 confirmed bug · 💡 idea/feature · ❓ needs input
 6. **§6 Visual depth & polish** `[M]` — elevation language, modal depth, motion. Pairs with §5.
 7. **§7 Memory routing & self-awareness** `[M]` — scope-routing prompts, session self-awareness primer, ops observability.
 8. **§8 Vault page UX & hygiene** `[M]` — hide plumbing files, JSON editor, clear-the-vault danger zone.
-9. **§9 Projects & features management** `[M]` — "add repo as project", delete-a-feature flow.
+9. **§9 Projects & features management** `[M]` — "add repo as project", archive-a-feature flow.
 
 > Build order note: §1 first (foundation), then the cheap independent wins (§2 bug + §3 + §9-cost),
 > then §4 (unblocks board/feature views), then the design-heavy §5+§6 as one coherent effort, then
@@ -160,12 +160,20 @@ like fresh spawns.
   `remember` works, and matches "rename again once it understands more about what this session is
   about". Never overwrites a `manual` name. (A small `_renameTurns` counter gates the one-shot.)
 
-### 2d. Feature default folder `[M]`
+### 2d. Feature folders: per-project spawn + cross-repo add-dir `[M]` (#2)
 
-A feature remembers its folder(s) via the existing `pinnedProjects[]`. New sessions spawn into the
-feature's **most-recently-used** pinned project **silently**; the picker only appears when the
-feature has **0** pinned projects (or you hold a modifier to force-pick). Spawn flow records
-"last used project" per feature. Removes the "asked every time" friction (#2).
+A feature's repos are its `pinnedProjects[]` (§9a). Two coupled behaviors:
+- **Per-project spawn (no folder prompt).** The session column's per-group **`+ session`** (§5a)
+  spawns with **that project as cwd** — one click, zero prompt. The header-level `+` defaults to
+  the **most-recently-used** project; the picker appears only when the feature has **0** repos.
+  Removes the "asked every time" friction (#2).
+- **All feature repos as `--add-dir` (new requirement).** Regardless of which project a session's
+  cwd is, **every project attached to the feature is wired into that session via `--add-dir`**
+  (cwd = the project it was spawned under; the rest = add-dirs). So any session can read/edit any
+  of the feature's repos. Persisted on the session's `added_dirs[]` and applied at `pty.spawn`.
+- **Propagation.** Attaching/detaching a repo on the feature updates its sessions' add-dirs — live
+  sessions via the existing add-dir flow, dormant ones on next open; new sessions get the current
+  set at spawn.
 
 ## §3 — Quick-win bug batch + cost removal `[S×N]`
 
@@ -295,13 +303,21 @@ TOP BAR:  ◆ Agent Tower   ⌂ ▤ ▫ ◔ ▥ ⚒ ⚑      ⌕ search everythi
   left, settings ⚙ on the right. These icons **move out of the rail**.
 - **Left rail** (~52px) = **feature avatars only** + `+` (new feature) at the bottom. Status dot
   per avatar (worst-of its sessions, new 6-state palette from §2a).
-- **Session column** (adjacent) lists the **selected feature's** sessions, grouped by project as
-  today, with status dots, star pins (5c), and drag-reorder. The hated **"session / board"
-  buttons are removed**.
+- **Session column** (adjacent) — the chosen **project-grouped** layout (mock B refined): a
+  `★ Starred` cluster pinned on top, then **collapsible project groups**, each group ending in a
+  **`+ session`** that spawns a session with *that project* as cwd (one click, no folder prompt —
+  §2d). 6-state status dots (§2a / §6c palette), star toggle (5c), drag-reorder, **dormant rows
+  shown dimmed inline**. The hated **"session / board" buttons are removed**. The header `+`
+  defaults to the most-recent project; `⌕` filters within the feature.
 - **Selection model replaces the toggle:** App state is `selection = {kind:'feature'|'session',
   id}`. Selecting a **feature avatar → opens its board** in the main area; selecting a **session
   row → opens that terminal**. The board is simply "a feature is selected, no specific session" —
   not a mode button.
+- **Board entry points (no toggle button):** (1) clicking a feature **avatar** lands on its board;
+  (2) the **feature-name header** at the top of the session column (the `Auth` header) is the
+  persistent **"return to board"** link once you've drilled into a session; (3) the **breadcrumb's
+  feature segment** in the top bar. Drilling into a session never loses the board — clicking the
+  feature name brings it back.
 - **Invariants preserved:** global views + the board still render as **overlays** over the
   always-mounted Terminals + right panel, so terminals are never disposed (attach-once replay
   intact). When a feature/board is selected, the right panel shows the **feature-scoped**
@@ -348,7 +364,7 @@ Today: feature avatar, session row, vault folder/file, project card. **Standardi
 - **Note / memory entry** — open · edit · archive · supersede.
 - **Board tiles** & **Home dashboard session cards** — open · star · close.
 - **Breadcrumb segments** — jump to feature / project.
-- **Feature avatar** — rename · add repo · **delete feature** (§9) · star.
+- **Feature avatar** — rename · add repo · **archive feature** (§9) · star.
 Define the vocabulary once so every surface feels the same.
 
 ## §6 — Visual depth & polish `[M]` — *depth + accent/texture refresh* (#17, #26)
@@ -455,7 +471,7 @@ No bulk delete exists today. Add **Settings → Danger Zone**, behind a **type-t
 
 ## §9 — Projects & features management `[M]`
 
-**Items:** "add repo as a project" (#10), delete a feature (#12).
+**Items:** "add repo as a project" (#10), archive a feature (#12).
 
 ### 9a. Add a repo as a first-class project `[M]` (#10) — *local path registration*
 Clarify the model: **a Project ≡ a repo (a local path)**, registered once and **reusable across
@@ -467,20 +483,44 @@ muddled). **Design:**
 - A feature's `pinnedProjects` is reframed in the UI as **"repos attached to this feature."**
 - **No git clone / remote** (chosen) — local-path registration only; no creds/progress/error UI.
 
-### 9b. Delete a feature `[M]` (#12)
-No flow exists today. **Design:**
-- **Feature avatar → "Delete feature"** (context menu, §5e), behind a confirm.
-- Its sessions **reassign to `Unfiled`** (default — don't destroy work; "also close sessions" is an
-  optional checkbox), and the feature dir **archives** to `features/_archive/<fid>/` — reuse the
-  existing `archive`/`merge` op machinery (inv-9: archived, not hard-deleted).
-- `web.json` reindexed; the avatar leaves the rail.
+### 9b. Archive a feature (there is no delete) `[M]` (#12)
+**Nothing is destroyed** — "removing" a feature **archives** it:
+- **Feature avatar → "Archive feature"** (context menu, §5e), behind a confirm. It leaves the
+  active rail and appears on an **Archived view** (low-frequency entry — top-bar overflow or a
+  Features/Projects filter; placement is a minor UI detail).
+- **Sessions stay attached to the feature** — their `feature` field is **unchanged** (NOT
+  reassigned to Unfiled). You can still open the archived feature and its sessions; **un-archive**
+  restores it to the rail.
+- **Everything feature-owned *except artifacts* moves into a flat `archived/` area** of the vault:
+  the feature's `meta.json` + `digest.md` and its feature-memory notes
+  (`memory/feature/<fid>/`) move under **`archived/<fid>/`** — one dir per archived feature,
+  flattest option. **Artifacts are NOT moved** (first-class, id-keyed, possibly shared). Session
+  dirs stay put in `sessions/<id>/`.
+- `web.json` marks the feature `archived:true` (+ `archivedAt`); active views filter it out, the
+  Archived view lists it; un-archive moves the bundle back and clears the flag.
+- Reuses/extends the existing archive machinery (the `merge` op already archives a feature dir);
+  inv-9 holds trivially.
+
+```
+vault/archived/<fid>/
+    meta.json     (feature meta + archived:true, archivedAt)
+    digest.md
+    memory/       (feature notes moved from memory/feature/<fid>/)
+```
 
 ---
 
-## Open / unresolved
+## Resolved review-gate items
 
-- **#9 "on the main session page, …"** — your note trailed off and is **still unanswered**. Not
-  yet specced. Please supply it at the review gate so it doesn't get dropped.
-- **§4d artifact-tiles** assumption (consistent thumbnail cards everywhere) — confirm or correct.
-- **§7c** removing the dead `rehome-memory` op — confirm.
-- **§9b** delete-feature default (reassign sessions to Unfiled vs close) — confirm.
+- **#9 "on the main session page, …"** — **dropped** by the user (intentionally left out).
+- **§4d** consistent thumbnail artifact tiles everywhere — **confirmed**.
+- **§7c** remove the dead `rehome-memory` op — **confirmed**.
+- **§9b** — **corrected**: not "delete" but **archive** (sessions stay attached, flat
+  `archived/<fid>/`, artifacts not moved, nothing destroyed).
+
+## Resolved: feature execution model
+- **add-dir, NOT symlink-folder (§2d locked).** Keep cwd = a real repo + `--add-dir` for the
+  feature's other repos — *not* a per-feature vault folder of symlinks. Rationale: cwd stays a real
+  git/buildable repo, transcripts stay linked to real repo paths, and we avoid the
+  ripgrep-no-follow / non-buildable-cwd / vault-coupling pitfalls. The "unified feature workspace"
+  feeling is delivered as a **UI-level aggregated tree** across the feature's repos, not on disk.
