@@ -11,11 +11,16 @@
 // drawer reuse live in gallery.spec.js; the per-session pill UI in artifacts-ui.spec.js.)
 const { test, expect } = require('@playwright/test');
 const { execFileSync } = require('child_process');
+const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { startServer } = require('../helpers/server');
 const { connect, sleep } = require('../helpers/ws');
+
+// Mirror the server's deterministic artifact id (Artifacts v2): sha1(createdBy:slug)[:12].
+const aidFor = (createdBy, slug) =>
+  crypto.createHash('sha1').update(`${createdBy}:${slug}`).digest('hex').slice(0, 12);
 
 const CWD = process.cwd();
 const HOOKS = path.join(__dirname, '..', '..', 'hooks');
@@ -62,11 +67,11 @@ function setTags(vaultDir, id, tags) {
   fs.writeFileSync(p, JSON.stringify(meta));
 }
 
-// Flat 3-segment file URL (Plan 4 §1.4 — no project/feature segments).
-function fileUrl(baseURL, id, slug, entry) {
+// Id-keyed file URL (Artifacts v2 — flat 2-segment store route /file/<id>/<entry...>).
+function fileUrl(baseURL, aid, entry) {
   const seg = (x) => encodeURIComponent(x);
   const e = (entry || 'index.html').split('/').map(seg).join('/');
-  return `${baseURL}/api/artifacts/file/${seg(id)}/${seg(slug)}/${e}`;
+  return `${baseURL}/api/artifacts/file/${seg(aid)}/${e}`;
 }
 
 // Find any *.tmp under a dir (atomicity check).
@@ -117,9 +122,10 @@ test('multi-type: html/md/json/svg register with the right type; .exe → 400', 
   } finally { await srv.stop(); }
 });
 
-// §7.2 — default entry index.html; a cold rebuild picks note.md when no index exists;
-// a stray thumb.png is never treated as the entry.
-test('entry default + cold pick: index.html default; only-note.md picked; thumb.png never the entry', async () => {
+// §7.2 — Artifacts v2: the entry is fixed at REGISTRATION (default index.html, or the
+// explicit POST entry) and persisted in the store meta.json. A cold rebuild re-keys the
+// store by id and preserves each registered entry/type — no disk entry-pick.
+test('entry is registration-fixed; cold rebuild preserves it (default index.html; explicit note.md)', async () => {
   const vaultDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-pick-'));
   let srv = await startServer({ vaultDir });
   try {
@@ -127,17 +133,17 @@ test('entry default + cold pick: index.html default; only-note.md picked; thumb.
     // (1) default entry: a slug with index.html, POST with NO entry.
     seedFile(srv.vaultDir, s.id, 'withindex', 'index.html');
     expect((await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'withindex' })).status).toBe(200);
-    // (2) a slug with only note.md (+ a stray thumb.png) — never registered.
-    const d = seedFile(srv.vaultDir, s.id, 'onlymd', 'note.md', '# only md');
-    fs.writeFileSync(path.join(d, 'thumb.png'), PNG_FIXTURE);
+    // (2) a non-html bundle is registered EXPLICITLY with its entry (note.md).
+    seedFile(srv.vaultDir, s.id, 'onlymd', 'note.md', '# only md');
+    expect((await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'onlymd', entry: 'note.md' })).status).toBe(200);
 
-    // Restart → cold rebuildWebIndex() scans disk + entry-picks.
+    // Restart → cold rebuildWebIndex() scans the id-keyed store from meta.json.
     await srv.stop();
     srv = await startServer({ vaultDir });
     const m = await get(srv.baseURL, '/api/artifacts?session=' + s.id);
     const byslug = Object.fromEntries(m.json.artifacts.map((a) => [a.slug, a]));
     expect(byslug.withindex.entry).toBe('index.html');
-    expect(byslug.onlymd.entry).toBe('note.md');  // thumb.png excluded; note.md picked
+    expect(byslug.onlymd.entry).toBe('note.md');  // the registered entry survives the rebuild
     expect(byslug.onlymd.type).toBe('md');
   } finally { await srv.stop(); fs.rmSync(vaultDir, { recursive: true, force: true }); }
 });
@@ -152,25 +158,24 @@ test('flat serving: file route returns bytes by type; old 5-segment route is 404
     await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'h' });
     await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'j', entry: 'data.json' });
 
-    const html = await fetch(fileUrl(srv.baseURL, s.id, 'h', 'index.html'));
+    const html = await fetch(fileUrl(srv.baseURL, aidFor(s.id, 'h'), 'index.html'));
     expect(html.status).toBe(200);
     expect(html.headers.get('content-type')).toMatch(/text\/html/);
     expect(await html.text()).toContain('flat-body');
 
-    const json = await fetch(fileUrl(srv.baseURL, s.id, 'j', 'data.json'));
+    const json = await fetch(fileUrl(srv.baseURL, aidFor(s.id, 'j'), 'data.json'));
     expect(json.status).toBe(200);
     expect(json.headers.get('content-type')).toMatch(/application\/json/);
 
-    // The old project/feature 5-segment URL no longer resolves (flat route → 404).
-    const old = await fetch(`${srv.baseURL}/api/artifacts/file/${encodeURIComponent(s.project)}`
-      + `/${encodeURIComponent(s.feature)}/${encodeURIComponent(s.id)}/h/index.html`);
+    // The old session/slug 3-segment file route no longer resolves (id-keyed route → 404).
+    const old = await fetch(`${srv.baseURL}/api/artifacts/file/${encodeURIComponent(s.id)}/h/index.html`);
     expect(old.status).toBe(404);
   } finally { await srv.stop(); }
 });
 
-// §7.3 — a multi-file artifact's RELATIVE sub-resources resolve against the 3-segment
+// §7.3 — a multi-file artifact's RELATIVE sub-resources resolve against the id-keyed
 // entry URL (regression guard for the path scheme; + traversal stays 400).
-test('multi-file artifact: relative sub-resources resolve against the 3-segment entry URL', async () => {
+test('multi-file artifact: relative sub-resources resolve against the id-keyed entry URL', async () => {
   const srv = await startServer();
   try {
     const s = await newSession(srv.baseURL, { feature: 'demo 1' }); // feature name with a space
@@ -181,8 +186,9 @@ test('multi-file artifact: relative sub-resources resolve against the 3-segment 
     fs.mkdirSync(path.join(dir, 'pages'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'pages', 'x.html'), '<h1>page x</h1>');
     await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'handbook' });
+    const hbId = aidFor(s.id, 'handbook');
 
-    const indexUrl = fileUrl(srv.baseURL, s.id, 'handbook', 'index.html');
+    const indexUrl = fileUrl(srv.baseURL, hbId, 'index.html');
     expect((await fetch(indexUrl)).status).toBe(200);
 
     const css = await fetch(new URL('assets/atlas.css', indexUrl).toString());
@@ -196,7 +202,7 @@ test('multi-file artifact: relative sub-resources resolve against the 3-segment 
     expect(await page.text()).toContain('page x');
 
     // Traversal stays rejected (encoded slashes keep `..` inside one splat segment).
-    const bad = await fetch(`${srv.baseURL}/api/artifacts/file/${encodeURIComponent(s.id)}/handbook/..%2f..%2f..%2fetc%2fpasswd`);
+    const bad = await fetch(`${srv.baseURL}/api/artifacts/file/${encodeURIComponent(hbId)}/..%2f..%2f..%2fetc%2fpasswd`);
     expect(bad.status).toBe(400);
     expect(await bad.text()).not.toContain('root:');
   } finally { await srv.stop(); }
@@ -232,29 +238,33 @@ test('gallery feed: GET /api/artifacts lists all with type/title/thumb/project/f
   } finally { await srv.stop(); }
 });
 
-// §7.5 — thumbnails degrade (disabled), then a SEEDED fixture thumb.png serves.
+// §7.5 — thumbnails degrade (disabled), then a SEEDED fixture thumb.png in the id-keyed
+// store serves (picked up by a cold rebuild of the store).
 test('thumbnails: degrade to no-thumb (disabled), then a seeded fixture thumb.png serves', async () => {
-  const srv = await startServer(); // FLEET_DISABLE_THUMBNAILS=1 by harness default
+  const vaultDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-thumb-'));
+  let srv = await startServer({ vaultDir }); // FLEET_DISABLE_THUMBNAILS=1 by harness default
   try {
     const s = await newSession(srv.baseURL, { feature: 'Auth' });
-    const dir = seedFile(srv.vaultDir, s.id, 'demo', 'index.html', '<h1>x</h1>');
+    seedFile(srv.vaultDir, s.id, 'demo', 'index.html', '<h1>x</h1>');
     expect((await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'demo' })).status).toBe(200);
+    const aid = aidFor(s.id, 'demo');
 
-    // (a) degrade: thumb null in the feed + thumb route 404.
+    // (a) degrade: thumb null in the feed + the id-keyed thumb route 404.
     let m = await get(srv.baseURL, '/api/artifacts?session=' + s.id);
     expect(m.json.artifacts[0].thumb).toBeNull();
-    let t = await fetch(`${srv.baseURL}/api/artifacts/thumb/${s.id}/demo`);
+    let t = await fetch(`${srv.baseURL}/api/artifacts/thumb/${aid}`);
     expect(t.status).toBe(404);
 
-    // (b) seed a fixture thumb.png + re-register (reindex) → served as image/png.
-    fs.writeFileSync(path.join(dir, 'thumb.png'), PNG_FIXTURE);
-    await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'demo' });
+    // (b) seed a fixture thumb.png into the STORE dir + cold rebuild → served as image/png.
+    fs.writeFileSync(path.join(vaultDir, 'artifacts', aid, 'thumb.png'), PNG_FIXTURE);
+    await srv.stop();
+    srv = await startServer({ vaultDir });
     m = await get(srv.baseURL, '/api/artifacts?session=' + s.id);
     expect(m.json.artifacts[0].thumb).toBe('thumb.png');
-    t = await fetch(`${srv.baseURL}/api/artifacts/thumb/${s.id}/demo`);
+    t = await fetch(`${srv.baseURL}/api/artifacts/thumb/${aid}`);
     expect(t.status).toBe(200);
     expect(t.headers.get('content-type')).toMatch(/image\/png/);
-  } finally { await srv.stop(); }
+  } finally { await srv.stop(); fs.rmSync(vaultDir, { recursive: true, force: true }); }
 });
 
 // §7.8 — flat per-layer roll-ups (feature/project/root), escaped, 2px-framed, ignored.
@@ -295,19 +305,22 @@ test('flat roll-ups: feature/project/root files, escaped title, 2px iframe, wide
   } finally { await srv.stop(); }
 });
 
-// §7.8b — rebuild idempotency for a mixed-type slug (persisted entry preferred).
+// §7.8b — rebuild idempotency: the registered entry lives in the store meta.json, so a
+// cold rebuild re-keys by id and reads the entry from meta (no disk pick) — a stray
+// index.html dropped into the store dir never flips a registered report.md.
 test('rebuild idempotency: a registered report.md stays the entry when a stray index.html appears', async () => {
   const vaultDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-idem-'));
   let srv = await startServer({ vaultDir });
   try {
     const s = await newSession(srv.baseURL, { feature: 'Auth' });
-    const dir = seedFile(srv.vaultDir, s.id, 'mix', 'report.md', '# report');
+    seedFile(srv.vaultDir, s.id, 'mix', 'report.md', '# report');
     await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'mix', entry: 'report.md' });
-    // A stray index.html lands in the SAME slug dir.
-    fs.writeFileSync(path.join(dir, 'index.html'), '<h1>stray</h1>');
+    const aid = aidFor(s.id, 'mix');
+    // A stray index.html lands in the promoted STORE dir (meta.json is still truth).
+    fs.writeFileSync(path.join(vaultDir, 'artifacts', aid, 'index.html'), '<h1>stray</h1>');
 
     await srv.stop();
-    srv = await startServer({ vaultDir }); // cold rebuild reads the prior web.json entry
+    srv = await startServer({ vaultDir }); // cold rebuild reads entry from the store meta.json
     const m = await get(srv.baseURL, '/api/artifacts?session=' + s.id);
     const a = m.json.artifacts.find((x) => x.slug === 'mix');
     expect(a.entry).toBe('report.md'); // NOT flipped to the stray index.html

@@ -145,20 +145,30 @@ export interface OpsList {
 // One artifact record. The per-session list (GET /api/artifacts?session=<id>) and the
 // gallery feed (GET /api/artifacts) return the same shape; the gallery adds tags + the
 // resolved project/feature, both carry entry/type/thumb/created (Plan 4 §1.4).
-export type ArtifactType = 'html' | 'md' | 'json' | 'svg' | 'image';
+export type ArtifactType = 'html' | 'md' | 'json' | 'svg' | 'image' | 'url';
 export interface Artifact {
+  id: string;                 // first-class artifact id (v2)
   slug: string;
   title: string;
-  entry: string;
+  entry: string | null;       // null for type:'url' (meta-only)
+  createdBy: string;          // session that produced it
+  refs?: string[];            // sessions referencing it (incl. createdBy)
+  features?: string[];
   project: string | null;
   feature: string | null;
-  session: string;
-  // Plan 4 multi-type fields (optional so a Plan-3 caller still type-checks):
+  session: string;            // == createdBy (back-compat alias; prefer createdBy)
   key?: string;
   type?: ArtifactType;
-  thumb?: string | null;     // 'thumb.png' when a cached thumbnail exists, else null
+  thumb?: string | null;
   created?: number;
-  tags?: string[];           // gallery feed only — the owning session's meta.tags[]
+  tags?: string[];
+  // live-server (Theme-1 live-server plan):
+  url?: string;
+  port?: number;
+  live?: boolean;
+  // sharing (Theme-1 sharing plan) — present only on the per-session list response:
+  borrowed?: boolean;
+  createdByName?: string;
 }
 
 // --- WebSocket protocol (one socket per page, sessionId-tagged) --------------
@@ -191,6 +201,7 @@ export interface MemoryMessage {
 export interface ArtifactMessage {
   type: 'artifact';
   sessionId: string;
+  id: string;
   project: string;
   feature: string;
   slug: string;

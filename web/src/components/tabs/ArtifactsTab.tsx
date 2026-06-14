@@ -43,7 +43,7 @@ export default function ArtifactsTab({ session }: { session: SessionSummary }) {
         const artifacts = await load();
         if (cancelled) return;
         setState({ kind: 'ready', artifacts });
-        setSelected((cur) => cur ?? (artifacts[0]?.slug ?? null));
+        setSelected((cur) => cur ?? (artifacts[0]?.id ?? null));
       } catch (e) {
         if (!cancelled) setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
       }
@@ -59,8 +59,8 @@ export default function ArtifactsTab({ session }: { session: SessionSummary }) {
         try {
           const artifacts = await load();
           setState({ kind: 'ready', artifacts });
-          setSelected(msg.slug);
-          setAutoOpened(msg.slug);
+          setSelected(msg.id);
+          setAutoOpened(msg.id);
           if (fadeTimer.current) clearTimeout(fadeTimer.current);
           fadeTimer.current = setTimeout(() => setAutoOpened(null), 3000);
         } catch { /* keep the prior list on a transient refetch failure */ }
@@ -75,12 +75,12 @@ export default function ArtifactsTab({ session }: { session: SessionSummary }) {
   const retry = useCallback(() => {
     setState({ kind: 'loading' });
     load()
-      .then((artifacts) => { setState({ kind: 'ready', artifacts }); setSelected((c) => c ?? (artifacts[0]?.slug ?? null)); })
+      .then((artifacts) => { setState({ kind: 'ready', artifacts }); setSelected((c) => c ?? (artifacts[0]?.id ?? null)); })
       .catch((e) => setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) }));
   }, [load]);
 
   const artifacts = state.kind === 'ready' ? state.artifacts : [];
-  const current = artifacts.find((a) => a.slug === selected) ?? null;
+  const current = artifacts.find((a) => a.id === selected) ?? null;
 
   return (
     <div className="h-full flex flex-col bg-bg-1 min-w-0" data-testid="artifacts-tab">
@@ -113,14 +113,14 @@ export default function ArtifactsTab({ session }: { session: SessionSummary }) {
         {state.kind === 'ready' && artifacts.length > 0 && (
           <div className="flex items-center gap-1.5 whitespace-nowrap">
             {artifacts.map((a) => {
-              const isSel = a.slug === selected;
+              const isSel = a.id === selected;
               return (
                 <button
-                  key={a.slug}
+                  key={a.id}
                   type="button"
                   data-testid={`artifact-pill-${a.slug}`}
                   data-selected={isSel ? 'true' : 'false'}
-                  onClick={() => setSelected(a.slug)}
+                  onClick={() => setSelected(a.id)}
                   title={a.slug}
                   className={
                     'px-2.5 py-1 rounded-pill border font-mono text-[11px] transition-colors shrink-0 '

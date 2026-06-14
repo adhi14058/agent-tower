@@ -19,7 +19,9 @@ function psegFromPath(p: string): string {
   return base.replace(/[/\\]/g, '-').replace(/\.{2,}/g, '.').trim() || 'unknown';
 }
 
-const keyOf = (a: Artifact) => a.key ?? `${a.session}/${a.slug}`;
+// Display key for the card (React key + testid). Pinned to session/slug (stable, unique,
+// and survives sharing) — NOT a.key, which is now the artifact id (v2 store scan).
+const keyOf = (a: Artifact) => `${a.session}/${a.slug}`;
 
 export default function GalleryPage({
   features, projects, sessions,
@@ -77,7 +79,7 @@ export default function GalleryPage({
       type: mk((a) => [a.type ?? 'html']),
       feature: mk((a) => (a.feature ? [a.feature] : [])),
       project: mk((a) => (a.project ? [a.project] : [])),
-      session: mk((a) => [a.session]),
+      session: mk((a) => [a.createdBy]),
       tag: mk((a) => (a.tags ?? [])),
     } as Record<FacetGroup, [string, number][]>;
   }, [all]);
@@ -88,7 +90,7 @@ export default function GalleryPage({
       if (filters.type && (a.type ?? 'html') !== filters.type) return false;
       if (filters.feature && a.feature !== filters.feature) return false;
       if (filters.project && a.project !== filters.project) return false;
-      if (filters.session && a.session !== filters.session) return false;
+      if (filters.session && a.createdBy !== filters.session) return false;
       if (filters.tag && !(a.tags ?? []).includes(filters.tag)) return false;
       if (q && !(a.title || a.slug).toLowerCase().includes(q)) return false;
       return true;

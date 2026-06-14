@@ -33,13 +33,12 @@ function modeFor(entry: string): RenderMode {
 export function artifactFileSrc(a: Artifact): string {
   const seg = (s: string) => encodeURIComponent(s);
   const entry = (a.entry || 'index.html').split('/').map(seg).join('/');
-  return `/api/artifacts/file/${seg(a.session)}/${seg(a.slug)}/${entry}`;
+  return `/api/artifacts/file/${seg(a.id)}/${entry}`;
 }
 
 // The cached thumbnail URL (404s when none exists → caller falls back to a type card).
 export function artifactThumbSrc(a: Artifact): string {
-  const seg = (s: string) => encodeURIComponent(s);
-  return `/api/artifacts/thumb/${seg(a.session)}/${seg(a.slug)}`;
+  return `/api/artifacts/thumb/${encodeURIComponent(a.id)}`;
 }
 
 const MODE_LABEL: Record<RenderMode, string> = {
@@ -97,9 +96,10 @@ function Markdown({ text }: { text: string }) {
 }
 
 export default function ArtifactViewer({ artifact }: { artifact: Artifact }) {
-  const mode = modeFor(artifact.entry);
+  const entry = artifact.entry || 'index.html';
+  const mode = modeFor(entry);
   const src = artifactFileSrc(artifact);
-  const fileName = (artifact.entry || 'index.html').split('/').pop() || artifact.entry;
+  const fileName = entry.split('/').pop() || entry;
 
   // Text modes (md/json/code) fetch the raw bytes and render them as escaped text.
   const isText = mode === 'md' || mode === 'json' || mode === 'code';
@@ -127,7 +127,7 @@ export default function ArtifactViewer({ artifact }: { artifact: Artifact }) {
     <div className="h-full flex flex-col min-w-0" data-testid="artifact-viewer" data-mode={mode} data-slug={artifact.slug}>
       {/* viewer bar: filename + render mode */}
       <div className="flex items-baseline gap-2 px-2 py-1 border-b border-border-1 shrink-0">
-        <span className="font-mono text-text-2 text-[11px] truncate" title={artifact.entry}>{fileName}</span>
+        <span className="font-mono text-text-2 text-[11px] truncate" title={entry}>{fileName}</span>
         <span data-testid="artifact-mode" className="ml-auto font-mono text-[10px] text-text-3 border border-border-2 rounded-pill px-1.5 py-0.5">
           {MODE_LABEL[mode]}
         </span>
