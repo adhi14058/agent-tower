@@ -32,6 +32,20 @@ NeedsYouDrawer forwards these exactly.
 
 ### inbox.spec.js: API-only test -- PASSES (no UI changes affect it)
 
+### Other Home-page specs confirmed safe
+`grep -rln "rail-global-home|home-page|home-tile|home-jump|home-resolve" test/e2e/` returns only:
+- `home-inbox.spec.js` (already analyzed above)
+- `shell-layout.spec.js` (no needs-you seeding -- drawer never opens -- SAFE)
+- `terminal-browser.spec.js` (no needs-you seeding -- drawer never opens -- SAFE)
+
+**Only home-inbox.spec.js Test 1 breaks.**
+
+### Orchestrator notes (non-blocking)
+
+1. **Auto-open re-fires on every `needsYouCount` change while on Home** (effect deps: `[view, needsYouCount]`). If the orchestrator's fix for Test 1 is "close drawer then click", a concurrent socket event bumping `needsYouCount` could re-open the drawer between close and click. Safer fix: navigate Home elsewhere before clicking, or close the drawer and assert inbox empty before Home actions.
+
+2. **Auto-open gated on `needsYouCount > 0`** -- deliberate deviation from the plan's unconditional auto-open. This saved Test 2 (no items, no drawer) and is better UX. Flagged here for orchestrator awareness.
+
 ## Typecheck + build results
 - `npm run typecheck`: PASS
 - `(cd web && npx tsc -p tsconfig.json --noEmit)`: PASS
