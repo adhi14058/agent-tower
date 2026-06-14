@@ -313,11 +313,23 @@ TOP BAR:  ◆ Agent Tower   ⌂ ▤ ▫ ◔ ▥ ⚒ ⚑      ⌕ search everythi
   id}`. Selecting a **feature avatar → opens its board** in the main area; selecting a **session
   row → opens that terminal**. The board is simply "a feature is selected, no specific session" —
   not a mode button.
-- **Board entry points (no toggle button):** (1) clicking a feature **avatar** lands on its board;
-  (2) the **feature-name header** at the top of the session column (the `Auth` header) is the
-  persistent **"return to board"** link once you've drilled into a session; (3) the **breadcrumb's
-  feature segment** in the top bar. Drilling into a session never loses the board — clicking the
-  feature name brings it back.
+- **Board entry points (the old "board" button is REMOVED).** The dedicated `session / board`
+  toggle that used to live in the left panel is gone. The board is reached by: (1) clicking a
+  feature **avatar** in the rail (lands on its board by default); (2) clicking the
+  **feature-name header** at the top of the session column — this is the persistent
+  **"return to board"** link once you've drilled into a session; (3) the **breadcrumb's feature
+  segment** in the top bar. Drilling into a session never loses the board — clicking the feature
+  name brings it back.
+
+```
+┌─ Auth ───────── + ⌕ ─┐   ← click "Auth" (the feature-name header) = open the BOARD
+│ ★ oauth-flow ●        │
+│ ▾ web-app             │
+│   ◍ login-form        │   ← click a session row = open its TERMINAL
+│   + session           │
+└───────────────────────┘
+feature name / avatar = board   ·   session row = terminal   (no separate board button)
+```
 - **Invariants preserved:** global views + the board still render as **overlays** over the
   always-mounted Terminals + right panel, so terminals are never disposed (attach-once replay
   intact). When a feature/board is selected, the right panel shows the **feature-scoped**
