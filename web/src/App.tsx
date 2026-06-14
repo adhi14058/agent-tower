@@ -23,12 +23,12 @@ import OpsPage from './pages/OpsPage';
 import OpsWatchTerminals from './pages/OpsWatchTerminals';
 import GraphPage from './pages/GraphPage';
 import HomePage from './pages/HomePage';
-import InboxPage from './pages/InboxPage';
 import ProjectsPage from './pages/ProjectsPage';
 import FeatureBoard from './pages/FeatureBoard';
 import GalleryPage from './pages/GalleryPage';
 import SettingsPage from './pages/SettingsPage';
 import ArtifactDrawer from './components/ArtifactDrawer';
+import NeedsYouDrawer from './components/NeedsYouDrawer';
 import MainArtifactOverlay from './components/MainArtifactOverlay';
 import { useOps } from './pages/useOps';
 import { onOpenInVault } from './lib/vaultNav';
@@ -80,6 +80,10 @@ export default function App() {
   // The "open in main" artifact home (v5 preview-surfaces): one artifact shown over the
   // live (still-mounted) terminals via the previewHome bus.
   const [mainArtifact, setMainArtifact] = useState<Artifact | null>(null);
+
+  // Needs-you drawer (P12): toggled by the flag rail button; auto-opens on Home
+  // when there are items waiting.
+  const [needsYouOpen, setNeedsYouOpen] = useState(false);
 
   const ops = useOps();
   const [selectedOpId, setSelectedOpId] = useState<string | null>(null);
@@ -169,6 +173,13 @@ export default function App() {
   useEffect(() => {
     fetch('/api/artifacts').then((r) => r.json()).then((d) => setAllArtifacts(d.artifacts ?? [])).catch(() => {});
   }, [insightsRefresh]);
+
+  // --- needs-you drawer: auto-open on Home when there are items waiting (P12) --
+  useEffect(() => {
+    if (view.kind === 'global' && view.key === 'home' && needsYouCount > 0) {
+      setNeedsYouOpen(true);
+    }
+  }, [view, needsYouCount]);
 
   // --- live socket updates -----------------------------------------------------
   useEffect(() => {
@@ -276,6 +287,8 @@ export default function App() {
     requestAnimationFrame(() => requestAnimationFrame(() => { document.getElementById('conflicts')?.scrollIntoView({ block: 'start' }); }));
   }, []);
   const jumpToInboxItem = useCallback((item: InboxItem) => {
+    // Close the needs-you drawer so the destination is visible.
+    setNeedsYouOpen(false);
     switch (item.kind) {
       case 'session': activate(item.id); break;
       case 'op': jumpToOp(item.id); break;
@@ -399,8 +412,6 @@ export default function App() {
         );
       case 'memory':
         return <GraphPage />;
-      case 'inbox':
-        return <InboxPage onJumpTo={jumpToInboxItem} onRetryOp={retryOp} refreshSignal={insightsRefresh} />;
       case 'gallery':
         return <GalleryPage features={features} projects={projects} sessions={sessions} />;
       case 'settings':
@@ -416,7 +427,14 @@ export default function App() {
         features={features}
         activeFid={selectedFid}
         view={view}
-        onView={setView}
+        onView={(v) => {
+          // The inbox flag button toggles the drawer instead of navigating to an overlay.
+          if (v.kind === 'global' && v.key === 'inbox') {
+            setNeedsYouOpen((open) => !open);
+          } else {
+            setView(v);
+          }
+        }}
         onSelectFeature={selectFeature}
         onAddFeature={addFeature}
         onSettings={() => setView({ kind: 'global', key: 'settings' })}
@@ -508,6 +526,15 @@ export default function App() {
           await fetch(`/api/artifacts/${a.id}/ref`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ session: activeId }) });
           setPaletteOpen(false);
         }}
+      />
+
+      {/* needs-you drawer — right slide-in, z-40, toggled by the flag rail button (P12) */}
+      <NeedsYouDrawer
+        open={needsYouOpen}
+        onClose={() => setNeedsYouOpen(false)}
+        onJumpTo={jumpToInboxItem}
+        onRetryOp={retryOp}
+        refreshSignal={insightsRefresh}
       />
 
       {/* the single shared artifact drawer — above the global/project overlay (z-40) */}

@@ -152,7 +152,7 @@ export default function InboxPage({ onJumpTo, onRetryOp, refreshSignal = 0 }: In
 
 function Frame({ children }: { children: React.ReactNode }) {
   return (
-    <div data-testid="inbox-page" className="absolute inset-0 z-20 bg-bg-0 font-mono overflow-hidden">
+    <div data-testid="inbox-page" className="h-full w-full overflow-auto bg-bg-1 font-mono">
       {children}
     </div>
   );
