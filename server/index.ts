@@ -3,7 +3,7 @@ import http from 'http';
 import path from 'path';
 import { WebSocketServer } from 'ws';
 
-import { REPO_ROOT, PORT, DEFAULT_CMD } from './config';
+import { REPO_ROOT, PORT, HOST, DEFAULT_CMD } from './config';
 import { sessions, transcripts, spawnSession, summarize, setStatus, startIdleReaper } from './registry';
 import { broadcast, broadcastAll } from './broadcast';
 import { orchestrator } from './ops/register';
@@ -55,7 +55,9 @@ app.use(makeFilesRouter(deps));
 attachWebSocket(wss, deps);
 startIdleReaper();
 
-// SECURITY: bind to 127.0.0.1 only — UNAUTHENTICATED PTYs with --dangerously-skip-permissions.
+// SECURITY: defaults to 127.0.0.1 only — UNAUTHENTICATED PTYs with --dangerously-skip-permissions.
+// HOST is overridable (e.g. HOST=0.0.0.0 to reach it from a phone on a TRUSTED LAN); anyone who
+// can reach the bound address gets an unauthenticated shell, so only widen it on a network you trust.
 // Derive web.json from disk before serving (invariant 12) — on a fresh/empty vault this
 // just stamps an empty schemaVersion-2 index. There is NO data migration: an existing
 // pre-flat (nested) vault is simply ignored (scanned as flat → nothing), never converted.
@@ -64,7 +66,12 @@ startIdleReaper();
 rebuildWebIndex();
 try { ensureGraphifyignore(VAULT_ROOT); } catch { /* non-fatal backstop */ }
 
-server.listen(Number(PORT), '127.0.0.1', () => {
-  console.log(`Claude web terminal:  http://127.0.0.1:${PORT}`);
+server.listen(Number(PORT), HOST, () => {
+  console.log(`Claude web terminal:  http://${HOST}:${PORT}`);
   console.log(`Default command:  ${DEFAULT_CMD}`);
+  if (HOST !== '127.0.0.1' && HOST !== 'localhost') {
+    console.warn(`\n⚠️  SECURITY: bound to ${HOST} — UNAUTHENTICATED terminals with`);
+    console.warn(`   --dangerously-skip-permissions are now reachable from the network.`);
+    console.warn(`   Anyone who can reach ${HOST}:${PORT} gets a shell. Trusted networks only.\n`);
+  }
 });

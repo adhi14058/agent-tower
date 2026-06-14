@@ -6,6 +6,11 @@ import fs from 'fs';
 // `clauded` alias is baked in here: `claude` + flags, ENABLE_TOOL_SEARCH in env.
 const DEFAULT_CMD = process.env.CMD || 'claude --dangerously-skip-permissions --ide';
 const PORT = process.env.PORT || 3000;
+// Bind address. Defaults to 127.0.0.1 (loopback only) because each PTY runs an
+// UNAUTHENTICATED claude --dangerously-skip-permissions shell. Override with
+// HOST=0.0.0.0 to expose it on the LAN (e.g. to reach it from a phone) — ONLY do
+// this on a fully trusted network; anyone who can reach the port gets a shell.
+const HOST = process.env.HOST || '127.0.0.1';
 // The command used to resume a Claude transcript (focus-or-spawn, §9). Overridable
 // so tests can substitute a deterministic command instead of launching claude.
 const RESUME_BASE = process.env.FLEET_RESUME_CMD || 'claude --resume';
@@ -48,4 +53,4 @@ function withFleetConfig(file: string, args: string[]) {
   return [...args, ...extra];
 }
 
-export { REPO_ROOT, DEFAULT_CMD, PORT, BUFFER_LIMIT, RESUME_BASE, tokenize, withFleetConfig, optionalRequire };
+export { REPO_ROOT, DEFAULT_CMD, PORT, HOST, BUFFER_LIMIT, RESUME_BASE, tokenize, withFleetConfig, optionalRequire };
