@@ -78,10 +78,13 @@ export default function Rail({
     },
   ];
   return (
+    // relative z-50 keeps the Rail's nav controls clickable above any z-40 drawer scrim
+    // (NeedsYou / Artifact) — those slide in from the right and never overlap the Rail,
+    // so navigating away (which closes the drawer via App's close-on-nav effect) stays reachable.
     <nav
       aria-label="Global navigation"
       data-testid="rail"
-      className="flex flex-col items-center gap-2 py-2 px-1.5 bg-bg-1 border-r border-border-1 select-none shrink-0"
+      className="relative z-50 flex flex-col items-center gap-2 py-2 px-1.5 bg-bg-1 border-r border-border-1 select-none shrink-0"
       style={{ width: 52 }}
     >
       <button

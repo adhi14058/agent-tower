@@ -174,6 +174,22 @@ export default function App() {
     fetch('/api/artifacts').then((r) => r.json()).then((d) => setAllArtifacts(d.artifacts ?? [])).catch(() => {});
   }, [insightsRefresh]);
 
+  // --- needs-you drawer: close on navigation (so its modal scrim never blocks ---
+  // another view). The drawer is modal — focused on the current view — so any
+  // genuine view change dismisses it. Keyed on a DERIVED STRING key (view is an
+  // object whose identity changes on every setView), so it fires only on real
+  // navigation, not on needsYouCount changes. Declared BEFORE the auto-peek effect
+  // so on a →Home transition close runs first, then auto-peek re-opens (React runs
+  // effects in declaration order).
+  const viewKey = view.kind === 'global' ? `g:${view.key}` : view.kind === 'feature' ? `f:${view.fid}` : `p:${view.pseg}`;
+  const prevViewKey = useRef(viewKey);
+  useEffect(() => {
+    if (prevViewKey.current !== viewKey) {
+      prevViewKey.current = viewKey;
+      setNeedsYouOpen(false);
+    }
+  }, [viewKey]);
+
   // --- needs-you drawer: auto-peek ONCE per Home visit (P12) -------------------
   // Keyed to "first time on Home where items are waiting," not to every
   // needsYouCount change — so a manual close stays closed while the user remains
