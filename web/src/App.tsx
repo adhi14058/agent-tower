@@ -27,6 +27,7 @@ import InboxPage from './pages/InboxPage';
 import ProjectsPage from './pages/ProjectsPage';
 import FeatureBoard from './pages/FeatureBoard';
 import GalleryPage from './pages/GalleryPage';
+import SettingsPage from './pages/SettingsPage';
 import ArtifactDrawer from './components/ArtifactDrawer';
 import MainArtifactOverlay from './components/MainArtifactOverlay';
 import { useOps } from './pages/useOps';
@@ -402,6 +403,8 @@ export default function App() {
         return <InboxPage onJumpTo={jumpToInboxItem} onRetryOp={retryOp} refreshSignal={insightsRefresh} />;
       case 'gallery':
         return <GalleryPage features={features} projects={projects} sessions={sessions} />;
+      case 'settings':
+        return <SettingsPage />;
       default:
         return <div className="h-full w-full grid place-items-center font-mono text-text-3 text-sm">{`# ${(view as { key: string }).key}`}</div>;
     }
@@ -416,7 +419,7 @@ export default function App() {
         onView={setView}
         onSelectFeature={selectFeature}
         onAddFeature={addFeature}
-        onSettings={() => setView({ kind: 'global', key: 'home' })}
+        onSettings={() => setView({ kind: 'global', key: 'settings' })}
         onCommandPalette={() => setPaletteOpen(true)}
         needsYouCount={needsYouCount}
       />

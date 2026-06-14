@@ -404,7 +404,7 @@ export type CostResponse =
 // --- Global navigation views -------------------------------------------------
 // Rail order: home · projects · gallery · memory · vault · ops · inbox. The 'gallery'
 // page is stubbed in Plan 3 (empty-state) and filled by Plan 4.
-export type GlobalViewKey = 'home' | 'projects' | 'gallery' | 'memory' | 'vault' | 'ops' | 'inbox';
+export type GlobalViewKey = 'home' | 'projects' | 'gallery' | 'memory' | 'vault' | 'ops' | 'inbox' | 'settings';
 
 // Feature-first views: a feature (the working shell scoped to a fid), a project
 // (the Projects master-detail with a pseg pre-selected), or a global page.
