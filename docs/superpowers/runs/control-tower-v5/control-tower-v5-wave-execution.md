@@ -96,10 +96,13 @@ plans:
     wave: 3
     isolation: worktree
     branch: null
-    status: pending
+    status: done
+    branch: "worktree-agent-a4c77f21dd0787319 (merged)"
     depends_on: [P5]
     progress_file: control-tower-v5-P6-progress.md
-    attempts: { spec_review: 0, e2e: 0 }
+    commits: ["e2f1bac", "331bb5b", "c17ec51", "69c55f4"]
+    attempts: { spec_review: 1, e2e: 1 }
+    note: "digest.md unlocked from structural lock (preserves shipped pinned-digest memory feature; spec-reviewer confirmed correct reconciliation). Out-of-lane vault specs (vault-formats/dialogs/vault-editor-css) updated for three-pane nav in integration commit 06b03ad."
   - id: P8
     title: "Theme 3a — adddir propagation (+ feature menu Task 4)"
     plan_file: docs/superpowers/plans/2026-06-13-v5-theme3a-adddir-propagation.md
@@ -107,10 +110,13 @@ plans:
     wave: 3
     isolation: worktree
     branch: null
-    status: pending
+    status: done
+    branch: "worktree-agent-aa106e39f15e770e7 (merged)"
     depends_on: [P5]
     progress_file: control-tower-v5-P8-progress.md
-    attempts: { spec_review: 0, e2e: 0 }
+    commits: ["cedf426", "a6f8cd8", "9dbe990", "21d06ce"]
+    attempts: { spec_review: 1, e2e: 1 }
+    note: "clean (no out-of-lane needs); psegForPath imported from ../registry (it's there, not paths.js)"
   - id: P10
     title: "Theme 3c — projects page"
     plan_file: docs/superpowers/plans/2026-06-13-v5-theme3c-projects-page.md
@@ -118,10 +124,13 @@ plans:
     wave: 3
     isolation: worktree
     branch: null
-    status: pending
+    status: done
+    branch: "worktree-agent-a6897c69106155385 (merged)"
     depends_on: [P5]
     progress_file: control-tower-v5-P10-progress.md
-    attempts: { spec_review: 0, e2e: 0 }
+    commits: ["0115ed5", "c68e3d4"]
+    attempts: { spec_review: 1, e2e: 1 }
+    note: "reused existing onJumpSession prop (no App.tsx edit); out-of-lane projects-nav stale tests removed in 06b03ad"
   - id: P9
     title: "Theme 3b — AI rename MCP"
     plan_file: docs/superpowers/plans/2026-06-13-v5-theme3b-ai-rename.md
@@ -180,8 +189,8 @@ waves:
   - n: 3
     purpose: "Wave B — vault three-pane + projects page + adddir/feature-menu (disjoint, parallel)"
     plans: [P6, P10, P8]
-    status: pending
-    integration_e2e: pending
+    status: done
+    integration_e2e: green        # 202 passed / 1 known-flake (out-of-lane vault/projects specs fixed in 06b03ad)
   - n: 4
     purpose: "Wave C — AI rename (needs sessions.ts after P8 + fleet-mcp/skills after P7)"
     plans: [P9]
@@ -204,8 +213,8 @@ waves:
     integration_e2e: pending
 quarantined: []
 resume_pointer:
-  next_wave: 3
-  next_action: "run Wave B (P6 vault ∥ P10 projects ∥ P8 adddir+feature-menu) in 3 worktrees, then merge + gate"
+  next_wave: 4
+  next_action: "run Wave C (P9 ai-rename, sequential/shared-dir) — depends on P5 SessionTree menu + P7 fleet-mcp/skills + P8 sessions.ts. NOTE: P9 adds a 'rename' MCP tool → orchestrator must update the out-of-lane mcp-facade.spec.js tool-list assertion (now 6 tools) at the gate."
 ```
 
 ## Lane reconciliation (advisor Gate 1 — lane sufficiency, not just disjointness)

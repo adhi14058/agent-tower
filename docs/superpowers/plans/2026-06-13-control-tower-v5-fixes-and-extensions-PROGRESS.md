@@ -25,11 +25,11 @@ the real tree before executing it. Commit after each task as the plans specify.
 | 3 | 1 · Artifacts v2 | `v5-artifacts-v2-live-server` | DONE | gate green (183 passed / 1 known-flake) | `02c867e..3e8bc5d` |
 | 4 | 1 · Artifacts v2 | `v5-artifacts-v2-sharing` | DONE | gate green (187 passed / 1 known-flake) — **Theme 1 complete** | `9660b43..9d218c4` |
 | 5 | 2 · Vault/menu/cmds | `v5-theme2a-context-menu` | DONE | Wave-2 gate green (191 passed / 1 known-flake) | `4603694..c36a457` (worktree, merged) |
-| 6 | 2 · Vault/menu/cmds | `v5-theme2b-vault-three-pane` | TODO | — | — |
+| 6 | 2 · Vault/menu/cmds | `v5-theme2b-vault-three-pane` | DONE | Wave-3 gate green (202 passed / 1 known-flake) | `e2f1bac..69c55f4` (worktree, merged) |
 | 7 | 2 · Vault/menu/cmds | `v5-theme2c-command-system` | DONE | Wave-2 gate green (191 passed / 1 known-flake) | `58aa00a..3575482` (worktree, merged) |
-| 8 | 3 · Feat/Proj/Sess | `v5-theme3a-adddir-propagation` | TODO | — | — |
+| 8 | 3 · Feat/Proj/Sess | `v5-theme3a-adddir-propagation` | DONE | Wave-3 gate green (202 passed / 1 known-flake) | `cedf426..21d06ce` (worktree, merged) |
 | 9 | 3 · Feat/Proj/Sess | `v5-theme3b-ai-rename` | TODO | — | — |
-| 10 | 3 · Feat/Proj/Sess | `v5-theme3c-projects-page` | TODO | — | — |
+| 10 | 3 · Feat/Proj/Sess | `v5-theme3c-projects-page` | DONE | Wave-3 gate green (202 passed / 1 known-flake) | `0115ed5..c68e3d4` (worktree, merged) |
 | 11 | 4 · Settings/Dash | `v5-theme4a-settings` | TODO | — | — |
 | 12 | 4 · Settings/Dash | `v5-theme4b-needs-you-drawer` | TODO | — | — |
 | 13 | 5 · Loose threads | `v5-theme5-rail-hover` (memory: no code) | TODO | — | — |
@@ -222,6 +222,16 @@ corruption in `mcp/fleet-mcp.js` (a JS syntax error breaking every `require()` o
 `mcp-facade.spec.js` tool-list assertion (now 5 tools incl. `open_picker`). Fixed both; both spec
 reviews SPEC_OK. Clean Wave-2 gate: **191 passed / 1 known-flake**. Worktree mechanism smoke-tested
 first (node_modules symlink + typecheck), per advisor.
+
+**Wave 3 (P6 vault ∥ P10 projects ∥ P8 adddir+feature-menu) — DONE.** Three workers (Opus/Sonnet/Opus)
+in isolated worktrees, disjoint lanes, merged clean. P8 fully clean. P6+P10 flagged expected
+out-of-lane breakage (three-pane removed old vault-tree rows; projects redesign removed the
+reassign/adopt menu) — one integration-fix agent applied the workers' documented fixes to 4 out-of-lane
+specs (vault-formats/dialogs/vault-editor-css/projects-nav) + built + ran them green (22/22, commit
+`06b03ad`). Notable judgement call (spec-reviewer-confirmed correct): **P6 unlocked `digest.md`** from
+the structural lock because the shipped pinned-digest memory feature PUTs it via `/api/vault/*`
+(`memory-ui.spec.js` asserts that write) — locking it would regress that feature. All 3 spec reviews
+SPEC_OK. Full Wave-3 gate: **202 passed / 1 known-flake**.
 
 **→ Remaining work (Themes 2–5) now driven by the wave-execution skill.** Durable manifest:
 `docs/superpowers/runs/control-tower-v5/control-tower-v5-wave-execution.md`. This PROGRESS.md stays
