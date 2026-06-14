@@ -129,6 +129,37 @@ content) pass. **Interpret every plan's gate as "N passed / 1 failed (this known
 *different* spec fails — that would be a real regression to investigate. (Fixing the assertion is
 out of scope; if desired later, relax it to tolerate non-advancing CSS animations under headless.)
 
+## Parallel execution strategy (revised after Plan 1, per user direction)
+
+Plan 1 (sequential, full-ceremony) was slow. Switching to **worktree-isolated parallel background
+agents + serial merge** (user-chosen over literal TeamCreate, since the plans share one
+build/test/git and hot files). Settings: workers = **mixed models** (Opus for integration-heavy,
+Sonnet for mechanical); **conservative** parallelism (only file-disjoint plans concurrent; the lead
+owns hot-file integration); **streamlined** cadence (workers run typecheck + non-browser targeted
+specs only — NO concurrent builds; lead runs the full green gate once per merged wave; one combined
+spec+quality review per plan).
+
+**Hot files (lead-owned merge integration):** `web/src/App.tsx`, `web/src/types.ts`,
+`server/index.ts`, `server/types.ts`, `web/src/components/Rail.tsx`, `server/routes/sessions.ts`,
+`mcp/fleet-mcp.js`, `web/src/components/ArtifactViewer.tsx`, `lib/vault/context.js`.
+
+**Wave schedule:**
+- **Theme 1 finish (sequential, Opus, main branch):** preview-surfaces → live-server → sharing
+  (collide on ArtifactViewer/artifacts.ts/types.ts/ArtifactDrawer/ArtifactsTab → cannot parallelize).
+- **Wave A (2 worktrees):** `2a context-menu` (Sonnet) ∥ `2c command-system` (Sonnet) — disjoint files.
+- **Wave B (3 worktrees):** `2b vault` (Opus) ∥ `3c projects-page` (Sonnet) ∥ `3a adddir` (Opus) —
+  disjoint: files-router/VaultPage · ProjectsPage · registry/features/sessions/Rail.
+- **Wave C (sequential):** `3b ai-rename` (Sonnet) — needs sessions.ts (after 3a) + fleet-mcp/skills
+  (after 2c).
+- **Theme 4/5 (sequential):** `4a settings` (Opus) → `4b needs-you` (Sonnet) → `5 rail-hover` (Sonnet)
+  — collide on App.tsx + Rail.tsx; 5 also depends on 4a (railHoverExpand setting).
+
+**Worktree worker contract:** symlink deps (`ln -s <repo>/node_modules node_modules`; web/ needs
+none), implement the plan's tasks + commit per its steps, verify with `npm run typecheck` +
+`(cd web && npx tsc --noEmit)` + targeted REST/WS specs, report branch name + commit SHAs. Do NOT
+run `npm run build` or browser (`page.goto`) specs (shared-node_modules/.vite contention) — the lead
+runs those at the per-wave gate after merging.
+
 ## Execution log
 
 **Plan 1 — identity (keystone) — DONE.** Implemented by subagent (8 plan commits `92c3300..09e5524`)
