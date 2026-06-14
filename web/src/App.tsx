@@ -205,6 +205,15 @@ export default function App() {
     setView({ kind: 'global', key: 'vault' });
   }), []);
 
+  // --- open_picker (Theme 2c command system) ------------------------------------
+  // An MCP open_picker call from inside a session broadcasts this frame. The client
+  // opens the matching overlay so the human can interact (gallery, vault, or ⌘K link-artifact).
+  useEffect(() => onMessage('open_picker', (m) => {
+    if (m.kind === 'gallery') setView({ kind: 'global', key: 'gallery' });
+    else if (m.kind === 'vault') setView({ kind: 'global', key: 'vault' });
+    else if (m.kind === 'artifact') { if (m.sessionId) setActiveId(m.sessionId); setPaletteOpen(true); }
+  }), [onMessage]);
+
   // --- shared artifact-drawer bus ----------------------------------------------
   useEffect(() => onOpenArtifactDrawer((a) => {
     setDrawerArtifact(a);

@@ -102,6 +102,13 @@ export interface PortDetectedMessage {
   port: number;
   url: string;
 }
+// Theme 2c (command system): an MCP open_picker call broadcasts this frame to all
+// sockets so the browser opens the matching overlay.
+export interface OpenPickerMessage {
+  type: 'open_picker';
+  kind: 'artifact' | 'gallery' | 'vault';
+  sessionId: string | null;
+}
 
 export type ServerMessage =
   | OutputMessage
@@ -112,7 +119,8 @@ export type ServerMessage =
   | MemoryMessage
   | ArtifactMessage
   | OpMessage
-  | PortDetectedMessage;
+  | PortDetectedMessage
+  | OpenPickerMessage;
 
 // --- Server registry: the Session object -------------------------------------
 // Mirrors the object literal built inside spawnSession (server.js ~lines 238-259)

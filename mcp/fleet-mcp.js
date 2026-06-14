@@ -46,9 +46,14 @@ const TOOLS = [
     },
   },
   {
-    name: 'list_siblings',
-    description: 'List sessions sharing this session’s feature (then project).',
-    inputSchema: { type: 'object', properties: {} },
+    name: ‘list_siblings’,
+    description: ‘List sessions sharing this session’s feature (then project).’,
+    inputSchema: { type: ‘object’, properties: {} },
+  },
+  {
+    name: ‘open_picker’,
+    description: ‘Ask the Fleet tower UI to open an overlay for the human: kind "artifact" (link-artifact picker for this session), "gallery", or "vault". A pure UI callback — returns immediately.’,
+    inputSchema: { type: ‘object’, properties: { kind: { type: ‘string’, enum: [‘artifact’, ‘gallery’, ‘vault’] } }, required: [‘kind’] },
   },
 ];
 
@@ -73,6 +78,8 @@ function toRequest(name, args = {}, env = process.env) {
       return { method: 'POST', url: `${base}/api/preferences/proposed`, body: { sessionId: session, text: args.text } };
     case 'list_siblings':
       return { method: 'GET', url: `${base}/api/sessions/${encodeURIComponent(session)}/siblings` };
+    case 'open_picker':
+      return { method: 'POST', url: `${base}/api/ui/open-picker`, body: { sessionId: session, kind: args.kind } };
     default:
       throw new Error(`unknown tool: ${name}`);
   }
