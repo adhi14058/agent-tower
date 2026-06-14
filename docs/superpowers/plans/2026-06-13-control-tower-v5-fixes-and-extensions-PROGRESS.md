@@ -22,7 +22,7 @@ the real tree before executing it. Commit after each task as the plans specify.
 |---|-------|------|--------|-----------|---------|
 | 1 | 1 · Artifacts v2 | `v5-artifacts-v2-identity` (keystone) | DONE | server tsc ✓, web tsc ✓, build ✓, e2e **173 passed / 1 known-flake** | `92c3300..62b68a4` |
 | 2 | 1 · Artifacts v2 | `v5-artifacts-v2-preview-surfaces` | DONE | gate green (177 passed / 1 known-flake) | `9659ef7..a1d7012` |
-| 3 | 1 · Artifacts v2 | `v5-artifacts-v2-live-server` | TODO | — | — |
+| 3 | 1 · Artifacts v2 | `v5-artifacts-v2-live-server` | DONE | gate green (183 passed / 1 known-flake) | `02c867e..3e8bc5d` |
 | 4 | 1 · Artifacts v2 | `v5-artifacts-v2-sharing` | TODO | — | — |
 | 5 | 2 · Vault/menu/cmds | `v5-theme2a-context-menu` | TODO | — | — |
 | 6 | 2 · Vault/menu/cmds | `v5-theme2b-vault-three-pane` | TODO | — | — |
@@ -186,3 +186,20 @@ h3 CSS cascade (cosmetic) and `persist(PANEL_KEY, 560)` in App.tsx:212 hardcodes
 panel was wider (spec-faithful latent UX bug; fix = `Math.max(panelW, 560)`). Also committed
 `dfa0708` — a pre-existing out-of-band `HOST` env feature (optional LAN bind, default-safe
 127.0.0.1) — scoped separately to keep `server/index.ts` clean for the parallel waves.
+
+**Plan 3 — live-server — DONE.** Opus subagent, sequential, 5 commits `02c867e..3e8bc5d`. Meta-only
+`url` artifacts (`POST /api/artifacts/url`), localhost sniffer → `port-detected` frame, `/api/live/:port`
+reverse proxy (HTTP+ws, allowlisted to live url artifacts), viewer iframe + detection chip. WS
+restructured to `noServer:true` + a single `server.on('upgrade')` router — **attach/replay/resume
+invariant preserved** (`attachWebSocket` binds only `connection`); `HOST` bind preserved.
+Implementer fixed 3 plan omissions (url artifacts have `entry:null` → indexArtifactStore skip,
+reindexArtifact path, orphan-reconcile) + decorate(); file artifacts unaffected; url artifacts
+survive cold rebuild (reboot test). Combined review: **SECURITY ✅ all pass** (allowlist on both
+http `403` + ws `socket.destroy`; proxy target hardcoded `127.0.0.1`; localhost-only sniff), WS
+invariant preserved, spec ✅, quality APPROVED. Full gate: **183 passed / 1 known-flake**.
+**Deferred (honest):** root-absolute asset rewriting / framework HMR (proxy-v1 does `<base href>`
+best-effort only); a `live:false` liveness reaper; **empirically validating the real brainstorm
+companion through `/api/live/<port>/` is a pending LEAD manual step** (tests use in-test fixtures).
+**Non-blocking type tidies for later (fold into hot-file integration):** `server/types.ts`
+`ArtifactMessage.entry` should be `string|null` (+ missing `id`/`url` fields; broadcasts use
+`as any` so no build/runtime impact); `/api/live/:port/*` trailing-slash route works but is fragile.
