@@ -97,6 +97,9 @@ export default function App() {
   const [insightsRefresh, setInsightsRefresh] = useState(0);
   // Sharing (#18): the gallery feed, surfaced as ⌘K "link artifact" targets.
   const [allArtifacts, setAllArtifacts] = useState<Artifact[]>([]);
+  // Settings (Theme 4a): read once on mount; consumed additively by consumers that need it.
+  // Default null; individual consumers provide their own defaults while loading.
+  const [railSettings, setRailSettings] = useState<Record<string, unknown> | null>(null);
 
   const activeSession = useMemo(() => sessions.find((s) => s.id === activeId) ?? null, [sessions, activeId]);
   const selectedFeature = useMemo(() => features.find((f) => f.id === selectedFid) ?? null, [features, selectedFid]);
@@ -173,6 +176,11 @@ export default function App() {
   useEffect(() => {
     fetch('/api/artifacts').then((r) => r.json()).then((d) => setAllArtifacts(d.artifacts ?? [])).catch(() => {});
   }, [insightsRefresh]);
+
+  // --- settings (Theme 4a) — read once on mount so Rail + future consumers can gate on them.
+  useEffect(() => {
+    fetch('/api/settings').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) setRailSettings(d); }).catch(() => {});
+  }, []);
 
   // --- needs-you drawer: close on navigation (so its modal scrim never blocks ---
   // another view). The drawer is modal — focused on the current view — so any
@@ -452,6 +460,7 @@ export default function App() {
         features={features}
         activeFid={selectedFid}
         view={view}
+        hoverExpand={railSettings != null ? (railSettings.railHoverExpand !== false) : true}
         onView={(v) => {
           // The inbox flag button toggles the drawer instead of navigating to an overlay.
           if (v.kind === 'global' && v.key === 'inbox') {
