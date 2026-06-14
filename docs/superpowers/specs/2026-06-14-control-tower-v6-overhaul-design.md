@@ -231,6 +231,33 @@ Surfaces: the session-row context menu (§5e) and the Inbox triage. Home-dashboa
 override immediately (it feeds the same derivation). Consistent with §2a's needs-you exit set —
 this generalizes it to a full state-gated menu with the reverse (idle/new → needs-you) added.
 
+**Complete transition map (auto = system event · man = manual override):**
+
+| From → To | Trigger | Kind |
+|---|---|---|
+| inactive → new | open / reopen (spawn PTY) | man |
+| new → working | first `UserPromptSubmit` | auto |
+| working → needs-you | `Stop` **or** `Notification` | auto |
+| needs-you → working | reply (`UserPromptSubmit`) | auto |
+| working → idle | turn quiet > `IDLE_MS`, no clean Stop (hung / non-Claude CLI) | auto |
+| idle → needs-you | late `Stop`/`Notification` (background task finishes) | auto |
+| idle → working | submit (`UserPromptSubmit`) | auto |
+| needs-you → idle | "mark handled / dismiss" | man |
+| idle → needs-you | "flag for me / remind me" | man |
+| new → idle | "mark seen" | man |
+| new → needs-you | "flag for me" | man |
+| new / needs-you / idle → inactive | Close | man |
+| any live → error | PTY crash (non-clean exit) | auto |
+| any live → inactive | server restart (PTYs die → rehydrate dormant) | auto |
+| error → new | Restart | man |
+| error → inactive | "Dismiss" (acknowledge crash) | man |
+| working → (stays) | Interrupt = Esc only; no status set while responding | — |
+
+**Invariants:** `working` is only ever *entered* by `UserPromptSubmit` and only *leaves* to
+needs-you/idle/error (never a manual state); `new` never auto-decays (leaves via submit or a manual
+mark); manual moves touch only `needs-you ↔ idle` (+ `new →` those), and are rejected while
+`working`.
+
 ## §3 — Quick-win bug batch + cost removal `[S×N]`
 
 Independent, small, high-satisfaction. Each is a contained fix; can ship as one PR.
