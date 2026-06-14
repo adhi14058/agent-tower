@@ -23,6 +23,8 @@ import '../styles/vault-editor.css';
 import type { VaultEntry } from '../types';
 import Empty from '../components/states/Empty';
 import { useDialog } from '../hooks/useDialog';
+import { useContextMenu } from '../components/ContextMenu';
+import type { MenuItem } from '../components/ContextMenu';
 import { renderMarkdown } from '../lib/markdown';
 
 // --- vault REST ---------------------------------------------------------------
@@ -174,11 +176,25 @@ function classify(rel: string): FileKind {
   return 'binary';
 }
 
+// Mirror of the server's isStructural (lib/vault/files-router.js): web.json, any
+// meta.json/digest.md, the scope root dirs, and memory/feature + memory/project are
+// locked (no rename/move/delete; locked rows expose only Copy path). Keep in sync.
+const SCOPE_ROOTS = new Set(['features', 'sessions', 'artifacts', 'memory', 'preferences', 'assets']);
+function isStructuralClient(rel: string): boolean {
+  const parts = String(rel || '').split('/').filter(Boolean);
+  const base = parts[parts.length - 1] || '';
+  if (rel === 'web.json' || base === 'meta.json' || base === 'digest.md') return true;
+  if (parts.length === 1 && SCOPE_ROOTS.has(parts[0])) return true;
+  if (parts.length === 2 && parts[0] === 'memory' && (parts[1] === 'feature' || parts[1] === 'project')) return true;
+  return false;
+}
+
 // --- the page -----------------------------------------------------------------
 type Mode = 'edit' | 'preview';
 
 export default function VaultPage({ openPath }: { openPath?: string | null }) {
   const dialog = useDialog();
+  const openMenu = useContextMenu();
   const [roots, setRoots] = useState<VaultEntry[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [fileType, setFileType] = useState<FileKind | null>(null);
@@ -309,6 +325,84 @@ export default function VaultPage({ openPath }: { openPath?: string | null }) {
     }
   }, [openMarkdown]);
 
+  // --- tree mutations (Task 3): context menu + drag-to-move -------------------
+  // Refresh BOTH the root folder list (loadRoots — picks up new/removed top-level
+  // dirs) and every expanded FolderNode's children (treeReload bump).
+  const reloadTree = useCallback(() => { loadRoots(); setTreeReload((n) => n + 1); }, [loadRoots]);
+
+  // Move src → destDir (drag-drop or rename), then refresh the affected panes.
+  const moveTo = useCallback(async (src: string, to: string) => {
+    if (isStructuralClient(src) || isStructuralClient(to)) return;
+    await fetch(`/api/vault/${src}`, {
+      method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ to }),
+    });
+    reloadTree();
+    reloadFiles();
+  }, [reloadTree, reloadFiles]);
+
+  // Drop a dragged file onto a folder → move it there (basename preserved).
+  const onDropPath = useCallback((src: string, destDir: string) => {
+    if (isStructuralClient(destDir)) return;
+    const base = src.split('/').pop() || '';
+    const to = destDir ? `${destDir}/${base}` : base;
+    if (to !== src) void moveTo(src, to);
+  }, [moveTo]);
+
+  // Right-click menu for a folder (rel='' = the folders-pane root / vault root).
+  const folderMenu = useCallback((rel: string): MenuItem[] => {
+    const locked = isStructuralClient(rel);
+    return [
+      { label: 'New file', onClick: async () => {
+        const n = await dialog.prompt('File name:', { title: 'New file', default: 'note.md' });
+        if (n) {
+          await fetch(`/api/vault/${rel ? rel + '/' : ''}${n}`, {
+            method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ content: '' }),
+          });
+          if (rel === selectedDir) reloadFiles(); else selectDir(rel);
+        }
+      } },
+      { label: 'New folder', onClick: async () => {
+        const n = await dialog.prompt('Folder name:', { title: 'New folder' });
+        if (n) { await fetch(`/api/vault/${rel ? rel + '/' : ''}${n}`, { method: 'POST' }); reloadTree(); }
+      } },
+      ...(locked ? [] : [
+        { label: 'Rename', onClick: async () => {
+          const n = await dialog.prompt('New name:', { title: 'Rename', default: rel.split('/').pop() });
+          if (n) await moveTo(rel, rel.split('/').slice(0, -1).concat(n).join('/'));
+        } },
+        { separator: true, label: '' },
+        { label: 'Delete', danger: true, onClick: async () => {
+          if (await dialog.confirm(`Delete ${rel}?`, { title: 'Delete folder', danger: true, okLabel: 'Delete' })) {
+            await fetch(`/api/vault/${rel}`, { method: 'DELETE' }); reloadTree();
+          }
+        } },
+      ] as MenuItem[]),
+    ];
+  }, [dialog, reloadFiles, reloadTree, moveTo, selectDir, selectedDir]);
+
+  // Right-click menu for a file row.
+  const fileMenu = useCallback((rel: string): MenuItem[] => {
+    const locked = isStructuralClient(rel);
+    return [
+      { label: 'Open', onClick: () => onOpen(rel, 'file') },
+      ...(locked ? [
+        { label: 'Copy path', onClick: () => navigator.clipboard?.writeText(rel) },
+      ] as MenuItem[] : [
+        { label: 'Rename', onClick: async () => {
+          const n = await dialog.prompt('New name:', { title: 'Rename', default: rel.split('/').pop() });
+          if (n) await moveTo(rel, rel.split('/').slice(0, -1).concat(n).join('/'));
+        } },
+        { label: 'Delete', danger: true, onClick: async () => {
+          if (await dialog.confirm(`Delete ${rel}?`, { title: 'Delete file', danger: true, okLabel: 'Delete' })) {
+            await fetch(`/api/vault/${rel}`, { method: 'DELETE' });
+            if (selected === rel) { setSelected(null); setFileType(null); }
+            reloadFiles();
+          }
+        } },
+      ] as MenuItem[]),
+    ];
+  }, [dialog, moveTo, onOpen, reloadFiles, selected]);
+
   // External open request (Memory-tab `[[link]]` → openInVault bus, routed by App).
   useEffect(() => {
     if (openPath) onOpen(openPath, 'file');
@@ -375,6 +469,12 @@ export default function VaultPage({ openPath }: { openPath?: string | null }) {
       <div
         data-testid="vault-pane-folders"
         className="w-52 shrink-0 h-full flex flex-col bg-bg-1 border-r border-border-1"
+        onContextMenu={(e) => openMenu(e, folderMenu(''))}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          const src = e.dataTransfer.getData('text/vault-path');
+          if (src) onDropPath(src, '');
+        }}
       >
         <div className="px-3 py-2 border-b border-border-1 font-mono text-text-3 text-xs"># folders</div>
         <div className="flex-1 overflow-auto py-1.5 px-1" data-testid="vault-tree">
@@ -393,6 +493,8 @@ export default function VaultPage({ openPath }: { openPath?: string | null }) {
               selectedDir={selectedDir}
               onSelectDir={selectDir}
               reloadKey={treeReload}
+              onMenu={(ev, rel) => openMenu(ev, folderMenu(rel))}
+              onDropPath={onDropPath}
             />
           ))}
         </div>
@@ -402,6 +504,7 @@ export default function VaultPage({ openPath }: { openPath?: string | null }) {
       <div
         data-testid="vault-pane-files"
         className="w-56 shrink-0 h-full flex flex-col bg-bg-1 border-r border-border-1"
+        onContextMenu={(e) => { if (selectedDir) openMenu(e, folderMenu(selectedDir)); }}
       >
         <div className="px-3 py-2 border-b border-border-1 font-mono text-text-3 text-xs flex items-center justify-between">
           <span className="truncate"># {selectedDir || 'vault'}</span>
@@ -414,7 +517,10 @@ export default function VaultPage({ openPath }: { openPath?: string | null }) {
                 key={f.name}
                 type="button"
                 data-testid={`vault-file-${rel}`}
+                draggable={!isStructuralClient(rel)}
+                onDragStart={(e) => { e.dataTransfer.setData('text/vault-path', rel); e.dataTransfer.effectAllowed = 'move'; }}
                 onClick={() => onOpen(rel, 'file')}
+                onContextMenu={(e) => { e.stopPropagation(); openMenu(e, fileMenu(rel)); }}
                 className={
                   'w-full flex items-center gap-1.5 px-2 py-0.5 text-left font-mono text-xs rounded-sm ' +
                   (selected === rel

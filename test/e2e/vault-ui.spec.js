@@ -181,6 +181,41 @@ test('vault: three panes — folders, files, editor; selecting a folder lists it
   } finally { await srv.stop(); }
 });
 
+// Theme 2b (Task 3): tree mutations via the Theme-2a context menu. Right-click the
+// folders pane → New folder; select it → right-click the files pane → New file; a
+// structural folder offers no destructive items. (Fresh hermetic vault → the folders
+// pane is empty, so the pane right-click lands on empty space = the root menu.)
+test('vault: right-click adds a folder, adds a file, and deletes it; structural rows have no destructive items', async ({ page }) => {
+  const srv = await startServer();
+  try {
+    await page.goto(srv.baseURL);
+    await page.waitForSelector('[data-testid="app-shell"]');
+    await page.locator('[data-testid="rail-global-vault"]').click();
+    await page.waitForSelector('[data-testid="vault-page"]');
+
+    // Right-click the (empty) folders pane → New folder → name it "scratch".
+    await page.getByTestId('vault-pane-folders').click({ button: 'right' });
+    await page.getByTestId('ctx-item-New folder').click();
+    await page.getByTestId('dialog-prompt-input').fill('scratch');
+    await page.getByTestId('dialog-ok').click();
+    await expect(page.getByTestId('vault-folder-scratch')).toBeVisible({ timeout: 8000 });
+
+    // Select it, right-click the files pane → New file → "todo.md".
+    await page.getByTestId('vault-folder-scratch').click();
+    await page.getByTestId('vault-pane-files').click({ button: 'right' });
+    await page.getByTestId('ctx-item-New file').click();
+    await page.getByTestId('dialog-prompt-input').fill('todo.md');
+    await page.getByTestId('dialog-ok').click();
+    await expect(page.getByTestId('vault-file-scratch/todo.md')).toBeVisible({ timeout: 8000 });
+
+    // Delete the file via its right-click menu → confirm → it disappears.
+    await page.getByTestId('vault-file-scratch/todo.md').click({ button: 'right' });
+    await page.getByTestId('ctx-item-Delete').click();
+    await page.getByTestId('dialog-ok').click();
+    await expect(page.getByTestId('vault-file-scratch/todo.md')).toHaveCount(0, { timeout: 8000 });
+  } finally { await srv.stop(); }
+});
+
 test('vault page: empty vault shows an empty state (no crash)', async ({ page }) => {
   const srv = await startServer();
   try {

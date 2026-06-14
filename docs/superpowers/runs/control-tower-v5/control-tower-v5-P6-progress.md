@@ -3,9 +3,15 @@
 Worktree branch: `worktree-agent-a4c77f21dd0787319`
 
 ## Tasks
-- [ ] Task 1: structural-lock guard + mkdir (POST) + move (PATCH) REST  → `lib/vault/files-router.js` + `test/e2e/vault-mutations.spec.js`
-- [ ] Task 2: three-pane layout (folders → files → editor)  → `web/src/pages/VaultPage.tsx` + `test/e2e/vault-ui.spec.js`
-- [ ] Task 3: tree mutations via context menu + drag-to-move  → `web/src/pages/VaultPage.tsx` + `test/e2e/vault-ui.spec.js`
+- [x] Task 1: structural-lock guard + mkdir (POST) + move (PATCH) REST  → `lib/vault/files-router.js` + `test/e2e/vault-mutations.spec.js`  (commit e2f1bac)
+- [x] Task 2: three-pane layout (folders → files → editor)  → `web/src/pages/VaultPage.tsx` + `test/e2e/vault-ui.spec.js`  (commit 331bb5b)
+- [x] Task 3: tree mutations via context menu + drag-to-move  → `web/src/pages/VaultPage.tsx` + `test/e2e/vault-ui.spec.js`
+
+## Verification
+- `npm run typecheck` (server): PASS
+- `(cd web && npx tsc -p tsconfig.json --noEmit)`: PASS
+- `npx playwright test test/e2e/vault-mutations.spec.js`: 3 passed (REST, runnable in worktree)
+- Browser specs (`vault-ui.spec.js` three-pane/mutation) NOT run here per cadence — orchestrator runs at the wave gate.
 
 ## REVIEW-ME
 
@@ -37,6 +43,51 @@ The plan's literal Task 2 test clicks `vault-folder-memory/project/demo` without
 the browser specs, I keep component + test consistent by making the **test expand parents step-by-step**
 (click `vault-folder-memory` → `vault-folder-memory/project` → `vault-folder-memory/project/demo`), which the
 expand-on-select rule guarantees renders each next level. (Component does not auto-walk arbitrary paths.)
+
+### OUT-OF-LANE NEED — three browser specs click `vault-node-<file>` (removed) — BLOCKS THE WAVE GATE
+The three-pane refactor removes the combined-tree `vault-node-<rel>` file rows (folders pane = dirs only;
+files now render as `vault-file-<rel>` in the files pane, reachable only after selecting their parent folder).
+Three OUT-OF-LANE specs still click `vault-node-<file>` and will FAIL at the wave gate (`npm test`). This is
+expected fallout of the plan's three-pane replacement, NOT a bug in this deliverable. The orchestrator must
+apply these mechanical edits (I am forbidden to touch these files):
+
+Two distinct cases:
+- **NESTED file → add ONE folder-select step before the click.** The parent dir is a depth-0 root (auto-expanded),
+  so click the folder, then the file.
+  - `test/e2e/vault-formats.spec.js` test 1 (`data/config.json`): replace
+    `await page.locator('[data-testid="vault-node-data/config.json"]').click();`
+    with
+    `await page.locator('[data-testid="vault-folder-data"]').click();`
+    `await page.locator('[data-testid="vault-file-data/config.json"]').click();`
+
+- **ROOT-LEVEL file → RELOCATE the seed under a folder AND switch to folder→file nav.** Root files have no render
+  home in the three-pane layout. Move each seed path under a one-level folder and update the open:
+  - `test/e2e/dialogs.spec.js` (note.md): seed `scratch/note.md` instead of `note.md` (the PUT URL becomes
+    `/api/vault/scratch/note.md`; the later GET assertion URL must match). Replace the
+    `vault-node-note.md` visible+click with: click `[data-testid="vault-folder-scratch"]` then click
+    `[data-testid="vault-file-scratch/note.md"]`.
+  - `test/e2e/vault-formats.spec.js` test 2 (`p.html`) → `pages/p.html`; test 3 (`q.html`) → `pages/q.html`.
+    Update the `putVault(... 'pages/p.html' ...)` / `'pages/q.html'` seeds, the matching GET/assert paths,
+    and replace each `vault-node-p.html` / `vault-node-q.html` click with folder-select
+    (`vault-folder-pages`) → file-click (`vault-file-pages/p.html` / `vault-file-pages/q.html`).
+  - `test/e2e/vault-editor-css.spec.js` (`noteRel = 'note.md'`): change `noteRel` to `'notes/note.md'`
+    (the `fs.writeFileSync(path.join(srv.vaultDir, noteRel) ...)` will create `notes/note.md`; add a
+    `fs.mkdirSync(path.dirname(...), {recursive:true})` if needed). Replace the `vault-node-${noteRel}`
+    visible+click with: click `[data-testid="vault-folder-notes"]` then click `[data-testid="vault-file-${noteRel}"]`.
+
+(For reference, the in-lane `test/e2e/vault-ui.spec.js` already adopts the `openVaultFile(page, rel)` helper for
+exactly this two-step folder→file open; the same helper can be lifted into the three specs above.)
+
+### Files-pane right-click = whole-folder menu (footgun, but per-plan)
+The files pane's `onContextMenu` fires `folderMenu(selectedDir)` (the plan's literal Task-3 wiring). That menu
+includes Rename/Delete of the WHOLE selected folder. So right-clicking empty files-pane space exposes a
+"Delete <folder>" — a footgun. Kept as specified by the plan; flagging for review. (Per-file right-click
+correctly uses `fileMenu(rel)`.)
+
+### reloadTree must also loadRoots (bug caught by hand-trace)
+`reloadTree()` calls BOTH `loadRoots()` (so a NEW top-level folder created at root appears — the root folder
+list is `roots` state, not a FolderNode child) AND bumps `treeReload` (refreshes expanded FolderNode children).
+Without the `loadRoots()`, the Task-3 "New folder → scratch" never rendered.
 
 ### reloadFiles after create/delete
 `reloadFiles()` = `selectDir(selectedDir)`, which re-fetches the dir listing and `setDirFiles(...)`, so a newly
