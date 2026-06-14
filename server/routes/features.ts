@@ -1,11 +1,17 @@
 import express from 'express';
 import type { Deps } from '../types';
+// psegForPath wraps lib/vault/paths#psegFor with the web-index taken-map (registry is in lane;
+// no cycle — registry imports neither routes nor index).
+import { psegForPath } from '../registry';
 
-const { listFeatures } = require('../../lib/projects');
-const { allocateFid, ensureFeature } = require('../../lib/vault/meta');
-const { rebuildWebIndex } = require('../../lib/vault/webindex');
+const { listFeatures, trackProject } = require('../../lib/projects');
+const {
+  allocateFid, ensureFeature,
+  readFeatureMeta, writeFeatureMeta, readSessionMeta, writeSessionMeta,
+} = require('../../lib/vault/meta');
+const { rebuildWebIndex, getWebIndex } = require('../../lib/vault/webindex');
 
-export function makeFeaturesRouter(_deps: Deps): express.Router {
+export function makeFeaturesRouter(deps: Deps): express.Router {
   const r = express.Router();
 
   // GET /api/features?project=<path> — features touching that project (always incl. Unfiled).
@@ -26,6 +32,65 @@ export function makeFeaturesRouter(_deps: Deps): express.Router {
     // register the new (session-less) feature in web.json so the rail lists it immediately.
     try { rebuildWebIndex(); } catch { /* derived — non-fatal */ }
     res.status(201).json({ ok: true, fid, name: meta.name, slug: meta.slug });
+  });
+
+  // POST /api/features/:fid/repos { path | pseg } — pin a repo to a feature (#9/#10).
+  // Writes feature.pinnedProjects (web.json derives feature.projects), AND appends the abs
+  // path to every member session's meta.added_dirs (dormant/new pick it up at next spawn),
+  // AND live-injects `/add-dir` into running idle member PTYs (skip mid-turn 'working').
+  r.post('/api/features/:fid/repos', (req: express.Request, res: express.Response) => {
+    const { fid } = req.params;
+    const { path: repoPath, pseg: psegIn } = (req.body || {}) as any;
+    const fmeta = readFeatureMeta(fid);
+    if (!fmeta) return res.status(404).json({ error: 'no such feature' });
+    // Resolve an absolute repo path + its pseg.
+    let abs: string | null = repoPath || null;
+    if (!abs && psegIn) { const p = getWebIndex().projects[psegIn]; abs = (p && p.path) || null; }
+    if (!abs) return res.status(400).json({ error: 'path or a known pseg is required' });
+    const pseg = psegForPath(abs);
+    fmeta.pinnedProjects = Array.isArray(fmeta.pinnedProjects) ? fmeta.pinnedProjects : [];
+    if (!fmeta.pinnedProjects.includes(pseg)) fmeta.pinnedProjects.push(pseg);
+    writeFeatureMeta(fid, fmeta);
+    try { trackProject(abs); } catch { /* projects.json best-effort */ }
+    rebuildWebIndex();
+    // Propagate to member sessions: meta.added_dirs (+ live /add-dir for running idle PTYs).
+    for (const sess of Object.values(getWebIndex().sessions) as any[]) {
+      if (!sess || sess.feature !== fid) continue;
+      const sm = readSessionMeta(sess.id) || {};
+      sm.added_dirs = Array.isArray(sm.added_dirs) ? sm.added_dirs : [];
+      if (!sm.added_dirs.includes(abs)) { sm.added_dirs.push(abs); writeSessionMeta(sess.id, sm); }
+      const live = deps.sessions.get(sess.id);
+      if (live && live.status !== 'working') { try { live.pty.write(`/add-dir ${abs}\r`); } catch { /* ignore */ } }
+    }
+    deps.broadcastAll({ type: 'tree', sessionId: fid } as any);
+    res.json({ ok: true, pseg });
+  });
+
+  // DELETE /api/features/:fid/repos/:pseg — un-pin only. Running sessions keep the dir until
+  // their next spawn (no live un-add-dir — accepted asymmetry).
+  r.delete('/api/features/:fid/repos/:pseg', (req: express.Request, res: express.Response) => {
+    const { fid, pseg } = req.params;
+    const fmeta = readFeatureMeta(fid);
+    if (!fmeta) return res.status(404).json({ error: 'no such feature' });
+    fmeta.pinnedProjects = (fmeta.pinnedProjects || []).filter((p: string) => p !== pseg);
+    writeFeatureMeta(fid, fmeta);
+    rebuildWebIndex();
+    res.json({ ok: true });
+  });
+
+  // POST /api/features/:fid/rename { name } — rename a feature (#8). The slug is left
+  // untouched so existing links survive (web.json derives display name from meta.name).
+  r.post('/api/features/:fid/rename', (req: express.Request, res: express.Response) => {
+    const { fid } = req.params;
+    const name = String((req.body || {}).name || '').trim();
+    if (!name) return res.status(400).json({ error: 'name is required' });
+    const fmeta = readFeatureMeta(fid);
+    if (!fmeta) return res.status(404).json({ error: 'no such feature' });
+    fmeta.name = name;
+    writeFeatureMeta(fid, fmeta);
+    rebuildWebIndex();
+    deps.broadcastAll({ type: 'tree', sessionId: fid } as any);
+    res.json({ ok: true, name });
   });
 
   return r;
