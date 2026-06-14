@@ -7,6 +7,8 @@
 // focus-or-spawn (never silently dropped). Drag + keyboard reorder persists per feature.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Feature, SessionStatus, SessionSummary } from '../types';
+import { useContextMenu } from './ContextMenu';
+import { useDialog } from '../hooks/useDialog';
 
 const STATUS_RANK: Record<string, number> = { 'needs-you': 4, working: 3, active: 2, idle: 1, stopped: 0, exited: -1 };
 const STATUS_COLOR: Record<string, string> = {
@@ -49,6 +51,7 @@ const orderKey = (fid?: string | null) => `fleet.tree.order.${fid || 'none'}`;
 
 interface SessionTreeProps {
   feature: Feature | null;
+  features?: Feature[];  // optional — wired by orchestrator at merge; used by "Move to feature…" menu
   sessions: SessionSummary[];
   projects: { pseg: string; name: string }[]; // pseg→display-name resolution
   activeId: string | null;
@@ -61,9 +64,27 @@ interface SessionTreeProps {
 interface Group { pseg: string; name: string; sessions: SessionSummary[] }
 
 export default function SessionTree({
-  feature, sessions, projects, activeId,
+  feature, features, sessions, projects, activeId,
   onActivate, onAddSession, onCloseSession, onOpenBoard,
 }: SessionTreeProps) {
+  const openMenu = useContextMenu();
+  const dialog = useDialog();
+
+  const sessionMenu = (s: SessionSummary) => [
+    { label: 'Open', onClick: () => onActivate(s.id) },
+    { label: 'Rename', onClick: async () => {
+        const name = await dialog.prompt('New name:', { title: 'Rename session', default: s.name || s.label });
+        if (name) await fetch(`/api/sessions/${s.id}/rename`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
+      } },
+    { label: 'Move to feature…', onClick: async () => {
+        const fid = await dialog.pick({ title: 'Move to feature', options: (features ?? []).map((f) => ({ value: f.id, label: f.name })) });
+        if (fid) await fetch(`/api/sessions/${s.id}/move`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ feature: fid }) });
+      } },
+    { label: 'Duplicate', onClick: () => fetch(`/api/sessions/${s.id}/duplicate`, { method: 'POST' }) },
+    { label: 'Restart', onClick: () => fetch(`/api/sessions/${s.id}/restart`, { method: 'POST' }) },
+    { separator: true, label: '' },
+    { label: 'Close', danger: true, onClick: () => onCloseSession && onCloseSession(s.id) },
+  ];
   const fid = feature?.id ?? null;
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [order, setOrder] = useState<string[]>(() => {
@@ -244,6 +265,7 @@ export default function SessionTree({
                         onDragStart={() => onDragStart(s.id)}
                         onDragOver={(e) => e.preventDefault()}
                         onDrop={() => onDropOn(s.id)}
+                        onContextMenu={(e) => openMenu(e, sessionMenu(s))}
                         className={
                           'group flex items-center gap-2 pl-2 pr-1 py-1 text-xs cursor-pointer outline-none border-l-2 -ml-px transition-colors '
                           + (isActive ? 'border-accent text-text-1 bg-bg-2' : 'border-transparent ' + (dormant ? 'text-text-3' : 'text-text-2 hover:text-text-1'))
