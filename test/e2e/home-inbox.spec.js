@@ -61,6 +61,12 @@ test('Home: counters reflect seeded state; conflicts "resolve →" navigates to 
     await page.locator('[data-testid="rail-global-home"]').click();
     await expect(page.locator('[data-testid="home-page"]')).toBeVisible({ timeout: 8000 });
 
+    // Landing on Home with items waiting auto-peeks the needs-you drawer (spec §4.2).
+    // Dismiss it so its scrim stops intercepting clicks on the Home content below.
+    await expect(page.locator('[data-testid="needs-you-drawer"]')).toBeVisible({ timeout: 8000 });
+    await page.locator('[data-testid="needs-you-close"]').click();
+    await expect(page.locator('[data-testid="needs-you-drawer"]')).toHaveCount(0);
+
     // Counters reflect the seeded state (needs-you sessions-only; conflicts in its tile).
     await expect(page.locator('[data-testid="home-count-needs-you"]')).toHaveText('1');
     await expect(page.locator('[data-testid="home-count-conflicts"]')).toHaveText('1');

@@ -174,9 +174,18 @@ export default function App() {
     fetch('/api/artifacts').then((r) => r.json()).then((d) => setAllArtifacts(d.artifacts ?? [])).catch(() => {});
   }, [insightsRefresh]);
 
-  // --- needs-you drawer: auto-open on Home when there are items waiting (P12) --
+  // --- needs-you drawer: auto-peek ONCE per Home visit (P12) -------------------
+  // Keyed to "first time on Home where items are waiting," not to every
+  // needsYouCount change — so a manual close stays closed while the user remains
+  // on Home, and it only re-peeks on a fresh navigation back to Home. The flag
+  // (rather than a prev-view compare) absorbs the async inbox load: a cold boot
+  // straight to Home still peeks once the count arrives.
+  const peekedThisVisit = useRef(false);
   useEffect(() => {
-    if (view.kind === 'global' && view.key === 'home' && needsYouCount > 0) {
+    const onHome = view.kind === 'global' && view.key === 'home';
+    if (!onHome) { peekedThisVisit.current = false; return; }
+    if (!peekedThisVisit.current && needsYouCount > 0) {
+      peekedThisVisit.current = true;
       setNeedsYouOpen(true);
     }
   }, [view, needsYouCount]);
