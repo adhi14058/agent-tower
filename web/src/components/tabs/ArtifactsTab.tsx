@@ -120,14 +120,17 @@ export default function ArtifactsTab({ session }: { session: SessionSummary }) {
                   type="button"
                   data-testid={`artifact-pill-${a.slug}`}
                   data-selected={isSel ? 'true' : 'false'}
+                  data-borrowed={a.borrowed ? 'true' : 'false'}
                   onClick={() => setSelected(a.id)}
-                  title={a.slug}
+                  title={a.borrowed ? `${a.slug} — borrowed from ${a.createdByName ?? a.createdBy}` : a.slug}
                   className={
                     'px-2.5 py-1 rounded-pill border font-mono text-[11px] transition-colors shrink-0 '
                     + (isSel ? 'border-accent text-text-1 bg-accent-bg' : 'border-border-2 text-text-2 hover:border-accent hover:text-text-1')
+                    + (a.borrowed ? ' border-dashed text-accent' : '')
                   }
                 >
                   {a.title || a.slug}
+                  {a.borrowed && <span className="ml-1 text-[10px] text-text-3" data-testid="pill-borrowed">↗ from {a.createdByName}</span>}
                 </button>
               );
             })}

@@ -26,6 +26,9 @@ export interface SessionSummary {
   cmd: string;
   tags: string[];
   running: boolean;
+  // True for the pooled `internal` ops sessions (summarize() returns it). The public
+  // /api/sessions feed strips reserved sessions, but callers filter on it defensively.
+  reserved?: boolean;
   // Plan 2 running-log memory (surfaced by summarize()): peer deltas waiting to be
   // injected into this session's NEXT prompt turn.
   pendingMemory?: boolean;

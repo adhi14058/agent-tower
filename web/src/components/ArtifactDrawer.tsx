@@ -9,13 +9,15 @@ import type { Artifact } from '../types';
 import ArtifactViewer from './ArtifactViewer';
 
 export default function ArtifactDrawer({
-  artifact, expanded, onToggleExpand, onJump, onClose,
+  artifact, expanded, onToggleExpand, onJump, onClose, onUseIn,
 }: {
   artifact: Artifact | null;
   expanded: boolean;
   onToggleExpand: () => void;
   onJump: () => void;
   onClose: () => void;
+  // Sharing (#18): "＋ Use in" — pick a session/feature to reference this artifact into.
+  onUseIn?: (a: Artifact) => void;
 }) {
   // Escape closes the drawer (does not bubble to the ⌘K / palette handler in App,
   // which only acts on its own open state).
@@ -51,6 +53,17 @@ export default function ArtifactDrawer({
             {artifact.type || 'html'}
           </span>
           <div className="ml-auto flex items-center gap-1.5 shrink-0">
+            {onUseIn && (
+              <button
+                type="button"
+                data-testid="artifact-drawer-usein"
+                onClick={() => onUseIn(artifact)}
+                title="Use in a session or feature"
+                className="font-mono text-[11px] text-text-2 border border-border-2 rounded-sm px-2 py-0.5 hover:border-accent hover:text-text-1 transition-colors"
+              >
+                ＋ Use in
+              </button>
+            )}
             <button
               type="button"
               data-testid="artifact-drawer-jump"

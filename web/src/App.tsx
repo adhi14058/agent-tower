@@ -491,6 +491,18 @@ export default function App() {
         onToggleExpand={() => setDrawerExpanded((v) => !v)}
         onJump={() => { const a = drawerArtifact; setDrawerArtifact(null); if (a) activate(a.session); }}
         onClose={() => setDrawerArtifact(null)}
+        onUseIn={async (a) => {
+          const target = await dialog.pick({
+            title: `Use "${a.title || a.slug}" in…`,
+            options: [
+              ...sessions.filter((x) => !x.reserved).map((x) => ({ value: `s:${x.id}`, label: `session: ${x.name || x.label}` })),
+              ...features.map((f) => ({ value: `f:${f.id}`, label: `feature: ${f.name}` })),
+            ],
+          });
+          if (!target) return;
+          const body = target.startsWith('s:') ? { session: target.slice(2) } : { feature: target.slice(2) };
+          await fetch(`/api/artifacts/${a.id}/ref`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+        }}
       />
     </div>
   );

@@ -208,3 +208,31 @@ test('artifacts tab: ⧉ opens the artifact in the main pane over the (still-mou
     await expect(page.getByTestId('main-artifact-overlay')).toHaveCount(0);
   } finally { await srv.stop(); }
 });
+
+// Sharing (#18): a borrowed artifact (referenced into another session) shows a dashed
+// "↗ from <creator>" pill in the borrower's Artifacts tab.
+const crypto = require('crypto');
+const aidFor = (createdBy, slug) =>
+  crypto.createHash('sha1').update(`${createdBy}:${slug}`).digest('hex').slice(0, 12);
+
+test('artifacts tab: a borrowed artifact shows a dashed "↗ from <creator>" pill', async ({ page }) => {
+  const srv = await startServer();
+  try {
+    const a = await newSession(srv.baseURL, { feature: 'Auth' });
+    const b = await newSession(srv.baseURL, { feature: 'Billing' });
+    seedStaging(srv.vaultDir, a.id, 'chart', 'index.html', '<h1>chart</h1>');
+    await post(srv.baseURL, '/api/artifacts', { session: a.id, slug: 'chart' });
+    const aid = aidFor(a.id, 'chart');
+    await post(srv.baseURL, `/api/artifacts/${aid}/ref`, { session: b.id });
+
+    // Boot activates session a's feature (Auth); select b's feature so b's tree row shows.
+    await page.goto(srv.baseURL);
+    await page.waitForSelector('[data-testid="app-shell"]');
+    await page.locator(`[data-testid="rail-feature-${b.feature}"]`).click();
+    await page.waitForSelector(`[data-testid="tree-session-${b.id}"]`, { timeout: 8000 });
+    await page.locator(`[data-testid="tree-session-${b.id}"]`).click();
+    await page.locator('[data-testid="tab-artifacts"]').click();
+    await page.waitForSelector('[data-testid="artifacts-tab"]', { timeout: 8000 });
+    await expect(page.getByTestId('pill-borrowed')).toContainText('↗ from');
+  } finally { await srv.stop(); }
+});
