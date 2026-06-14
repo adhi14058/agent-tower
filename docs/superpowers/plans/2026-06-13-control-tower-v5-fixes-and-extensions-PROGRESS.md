@@ -28,7 +28,7 @@ the real tree before executing it. Commit after each task as the plans specify.
 | 6 | 2 · Vault/menu/cmds | `v5-theme2b-vault-three-pane` | DONE | Wave-3 gate green (202 passed / 1 known-flake) | `e2f1bac..69c55f4` (worktree, merged) |
 | 7 | 2 · Vault/menu/cmds | `v5-theme2c-command-system` | DONE | Wave-2 gate green (191 passed / 1 known-flake) | `58aa00a..3575482` (worktree, merged) |
 | 8 | 3 · Feat/Proj/Sess | `v5-theme3a-adddir-propagation` | DONE | Wave-3 gate green (202 passed / 1 known-flake) | `cedf426..21d06ce` (worktree, merged) |
-| 9 | 3 · Feat/Proj/Sess | `v5-theme3b-ai-rename` | TODO | — | — |
+| 9 | 3 · Feat/Proj/Sess | `v5-theme3b-ai-rename` | DONE | Wave-4 gate green (205 passed / 1 known-flake) | `8e97d51..cb35f1f` (sequential) |
 | 10 | 3 · Feat/Proj/Sess | `v5-theme3c-projects-page` | DONE | Wave-3 gate green (202 passed / 1 known-flake) | `0115ed5..c68e3d4` (worktree, merged) |
 | 11 | 4 · Settings/Dash | `v5-theme4a-settings` | TODO | — | — |
 | 12 | 4 · Settings/Dash | `v5-theme4b-needs-you-drawer` | TODO | — | — |

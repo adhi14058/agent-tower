@@ -138,10 +138,13 @@ plans:
     wave: 4
     isolation: shared
     branch: null
-    status: pending
+    status: done
+    branch: null
     depends_on: [P5, P7, P8]
     progress_file: control-tower-v5-P9-progress.md
-    attempts: { spec_review: 0, e2e: 0 }
+    commits: ["8e97d51", "51904fa", "cb35f1f"]
+    attempts: { spec_review: 1, e2e: 1 }
+    note: "sequential (shared dir); used ASCII quotes in fleet-mcp.js (avoided the P7 smart-quote pitfall); orchestrator updated out-of-lane mcp-facade tool-list assertion (now 6 tools)"
   - id: P11
     title: "Theme 4a — settings page"
     plan_file: docs/superpowers/plans/2026-06-13-v5-theme4a-settings.md
@@ -194,8 +197,8 @@ waves:
   - n: 4
     purpose: "Wave C — AI rename (needs sessions.ts after P8 + fleet-mcp/skills after P7)"
     plans: [P9]
-    status: pending
-    integration_e2e: pending
+    status: done
+    integration_e2e: green        # 205 passed / 1 known-flake
   - n: 5
     purpose: "Wave D — settings page"
     plans: [P11]
@@ -213,8 +216,8 @@ waves:
     integration_e2e: pending
 quarantined: []
 resume_pointer:
-  next_wave: 4
-  next_action: "run Wave C (P9 ai-rename, sequential/shared-dir) — depends on P5 SessionTree menu + P7 fleet-mcp/skills + P8 sessions.ts. NOTE: P9 adds a 'rename' MCP tool → orchestrator must update the out-of-lane mcp-facade.spec.js tool-list assertion (now 6 tools) at the gate."
+  next_wave: 5
+  next_action: "run Wave D (P11 settings, sequential/shared-dir). Then Wave E (P12 needs-you), Wave F (P13 rail-hover). P13 reads settings.railHoverExpand — if P11 doesn't expose `settings` in App scope, P13 adds its own /api/settings fetch or defaults true."
 ```
 
 ## Lane reconciliation (advisor Gate 1 — lane sufficiency, not just disjointness)
