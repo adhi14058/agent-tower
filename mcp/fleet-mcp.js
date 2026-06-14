@@ -46,14 +46,14 @@ const TOOLS = [
     },
   },
   {
-    name: ‘list_siblings’,
-    description: ‘List sessions sharing this session’s feature (then project).’,
-    inputSchema: { type: ‘object’, properties: {} },
+    name: 'list_siblings',
+    description: 'List sessions sharing this session’s feature (then project).',
+    inputSchema: { type: 'object', properties: {} },
   },
   {
-    name: ‘open_picker’,
-    description: ‘Ask the Fleet tower UI to open an overlay for the human: kind "artifact" (link-artifact picker for this session), "gallery", or "vault". A pure UI callback — returns immediately.’,
-    inputSchema: { type: ‘object’, properties: { kind: { type: ‘string’, enum: [‘artifact’, ‘gallery’, ‘vault’] } }, required: [‘kind’] },
+    name: 'open_picker',
+    description: 'Ask the Fleet tower UI to open an overlay for the human: kind "artifact" (link-artifact picker for this session), "gallery", or "vault". A pure UI callback — returns immediately.',
+    inputSchema: { type: 'object', properties: { kind: { type: 'string', enum: ['artifact', 'gallery', 'vault'] } }, required: ['kind'] },
   },
 ];
 
