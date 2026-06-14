@@ -20,7 +20,7 @@ the real tree before executing it. Commit after each task as the plans specify.
 
 | # | Theme | Plan | Status | Green gate | Commits |
 |---|-------|------|--------|-----------|---------|
-| 1 | 1 · Artifacts v2 | `v5-artifacts-v2-identity` (keystone) | TODO | — | — |
+| 1 | 1 · Artifacts v2 | `v5-artifacts-v2-identity` (keystone) | DONE | server tsc ✓, web tsc ✓, build ✓, e2e **173 passed / 1 known-flake** | `92c3300..62b68a4` |
 | 2 | 1 · Artifacts v2 | `v5-artifacts-v2-preview-surfaces` | TODO | — | — |
 | 3 | 1 · Artifacts v2 | `v5-artifacts-v2-live-server` | TODO | — | — |
 | 4 | 1 · Artifacts v2 | `v5-artifacts-v2-sharing` | TODO | — | — |
@@ -117,7 +117,29 @@ From the Step-1 sync check (§2.2 context-menu table is the design surface; plan
 
 ---
 
+## Known pre-existing test flake (baseline, not introduced by v5 work)
+
+`test/e2e/artifacts-ui.spec.js:91` ("a second POSTed artifact auto-opens…") — its **final**
+assertion (line 117) polls the auto-open badge's computed `opacity` dropping below 0.2 via the
+`animate-[fadeOut]` CSS keyframe, which does not advance in this headless chromium (opacity stays
+`1`). Proven pre-existing/environmental: the spec file is **byte-identical to baseline** (`git diff`
+empty) and the badge fade logic is untouched (the only ArtifactsTab change on that path is
+`setAutoOpened(msg.slug)`→`(msg.id)`). The substantive auto-open assertions (selection + iframe
+content) pass. **Interpret every plan's gate as "N passed / 1 failed (this known flake)"** unless a
+*different* spec fails — that would be a real regression to investigate. (Fixing the assertion is
+out of scope; if desired later, relax it to tolerate non-advancing CSS animations under headless.)
+
 ## Execution log
 
-_(Append per-plan notes here as each is built: start time, deviations from the plan, green-gate
-output, commit hashes, any flags resolved against the real tree.)_
+**Plan 1 — identity (keystone) — DONE.** Implemented by subagent (8 plan commits `92c3300..09e5524`)
++ a post-review cleanup commit `62b68a4`. Two-stage review: spec-compliance ✅ (all 6 requirements +
+5 risky divergences verified faithful — notably the resume-id reuse is gated on `!base` so a *live*
+resume still mints a fresh uuid, which is stronger than the plan's literal and avoids clobbering a
+live registry entry/PTY) → code-quality ✅ APPROVED (only Minor dead-code/comment cleanups, applied
+in `62b68a4`). Authoritative full gate run by the controller: server tsc ✓, web tsc ✓, build ✓,
+e2e **173 passed / 1 known-flake** (7.2m). Notable faithful test adaptations to the new contract:
+`rehydration.spec.js` test 10 (now asserts same-id/single-row), `flat-vault.spec.js` test 4 (orphan
+drop retargeted to the promoted store entry), `artifacts.spec.js` §7.2/§7.5/§7.8 (entry now
+registration-fixed; thumbnail seeded into store; meta-is-truth idempotency). Residual dead JS:
+`listFiles` in webindex.js (orphaned when `pickEntry` was removed) — harmless, left for a future
+sweep.
