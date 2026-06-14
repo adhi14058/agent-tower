@@ -90,7 +90,8 @@ function spawnSession(project: SpawnInput): Session {
   let fid: string; let pseg: string; let meta: any;
   if (reusing) {
     // reuse the persisted meta (name/scope/transcript preserved) but bind it to THIS id
-    // (restart keeps the same id; resume mints a new id + archives the dormant source).
+    // (restart keeps the same id; a DORMANT resume reuses the same id — no archive — so
+    // id-keyed refs survive, while a LIVE resume mints a fresh id to spawn in parallel).
     meta = { ...project.meta, status: 'active', id };
     fid = meta.feature;
     pseg = meta.project;
