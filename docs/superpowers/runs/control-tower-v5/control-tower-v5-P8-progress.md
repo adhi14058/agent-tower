@@ -47,6 +47,9 @@ The plan's `/repos` snippet called `trackProject(abs)` unwrapped; the propagatio
 ### DialogProvider / ContextMenuProvider (out-of-lane verification only — no edit needed)
 `web/src/main.tsx:12` already wraps `<App/>` in `<DialogProvider><ContextMenuProvider>…`, so `useDialog()` (which THROWS without a provider) is safe in `Rail` (a descendant). Confirmed by grep; no out-of-lane change required.
 
+### Browser-test page-load de-risk (the one piece authored but not locally run)
+The browser right-click test does `goto(?session=ID)` then clicks `rail-feature-<fid>`. Confirmed this renders by precedent: `move-session.spec.js` (in the 183-green suite) does `goto(srv.baseURL)` (bare, not even `?session=`), creates a session in a feature, then directly `.click()` `rail-feature-${fid}` — proving the rail lists EVERY feature avatar unconditionally (NOT project-gated). My `?session=ID` URL is a superset (also used by `artifacts-ui.spec.js`). So the avatar renders and the right-click target exists. (Orchestrator runs this test at the wave gate.)
+
 ### Ellipsis byte-check
 `Add repo…` uses U+2026 (bytes `e2 80 a6`) byte-identically in both `Rail.tsx` and the `ctx-item-Add repo…` testid in `feature-menu.spec.js`, so the (orchestrator-run) browser test will match.
 
