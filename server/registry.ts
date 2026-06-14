@@ -116,6 +116,15 @@ function spawnSession(project: SpawnInput): Session {
   if (isInternalPath(project.path)) meta.reserved = true;
   writeSessionMeta(id, meta);
 
+  // A feature's repos + a session's per-session added dirs reach Claude as --add-dir
+  // (gated on the `claude` binary). Excludes the session cwd (already the spawn cwd).
+  // This is the fix for the underlying bug that --add-dir never reached the PTY today.
+  if (path.basename(file) === 'claude' && Array.isArray(meta.added_dirs)) {
+    for (const d of [...new Set(meta.added_dirs)] as string[]) {
+      if (d && d !== project.path) args.push('--add-dir', d);
+    }
+  }
+
   const aDir = artifactsDir(id);
   const env: Record<string, string> = {
     ...process.env,
