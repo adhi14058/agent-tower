@@ -139,15 +139,36 @@ export function makeSessionsRouter(deps: Deps): express.Router {
   // POST /api/sessions/:id/rename
   r.post('/api/sessions/:id/rename', (req: express.Request, res: express.Response) => {
     const session = deps.sessions.get(req.params.id);
-    if (!session) return res.status(404).json({ error: 'no such session' });
-    const { name } = (req.body || {}) as any;
-    if (!name || typeof name !== 'string') return res.status(400).json({ error: 'name is required' });
-    session.meta.name = name;
-    session.meta.name_source = 'manual';
-    session.label = name;
-    writeSessionMeta(session.id, session.meta);
-    deps.broadcast(session, { type: 'renamed', sessionId: session.id, name, name_source: 'manual' });
+    const persisted = session ? session.meta : readSessionMeta(req.params.id);
+    if (!persisted) return res.status(404).json({ error: 'no such session' });
+    const source = (req.body || {}).source === 'agent' ? 'agent' : 'manual';
+    let name = String((req.body || {}).name || '').trim();
+    if (!name) return res.status(400).json({ error: 'name is required' });
+    const words = name.split(/\s+/);
+    if (words.length > 5) name = words.slice(0, 5).join(' ');  // ≤5 words (#16)
+    // Agent renames never clobber a manual name.
+    if (source === 'agent' && persisted.name_source === 'manual') return res.json({ ok: true, name: persisted.name, skipped: true });
+    persisted.name = name;
+    persisted.name_source = source === 'agent' ? 'auto' : 'manual';
+    writeSessionMeta(req.params.id, persisted);
+    if (session) {
+      session.label = name;
+      deps.broadcast(session, { type: 'renamed', sessionId: session.id, name, name_source: persisted.name_source } as any);
+    } else {
+      deps.broadcastAll({ type: 'renamed', sessionId: req.params.id, name, name_source: persisted.name_source } as any);
+    }
     res.json({ ok: true, name });
+  });
+
+  // POST /api/sessions/:id/rename-with-ai — unlock name_source to 'auto' and inject /rename
+  r.post('/api/sessions/:id/rename-with-ai', (req: express.Request, res: express.Response) => {
+    const session = deps.sessions.get(req.params.id);
+    const persisted = session ? session.meta : readSessionMeta(req.params.id);
+    if (!persisted) return res.status(404).json({ error: 'no such session' });
+    persisted.name_source = 'auto';                     // unlock so the agent rename applies
+    writeSessionMeta(req.params.id, persisted);
+    if (session) { try { session.pty.write('/rename\r'); } catch { /* ignore */ } }
+    res.json({ ok: true });
   });
 
   // POST /api/sessions/:id/move — FIELD REWRITE (flat id-keyed folders; no folder move).
