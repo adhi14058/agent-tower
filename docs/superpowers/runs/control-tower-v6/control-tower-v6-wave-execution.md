@@ -1,0 +1,308 @@
+# Control Tower v6 — wave-execution manifest
+
+Single source of truth for the v6 overhaul run. **Orchestrator is the only writer.**
+Spec: `docs/superpowers/specs/2026-06-14-control-tower-v6-overhaul-design.md` (9 workstreams §1–§9).
+
+Prose notes (outside the yaml block):
+- **review_pref = no** — user said "go full autonomous". Phase 0 not re-asked.
+- **Baseline (2026-06-15): green except ONE known pre-existing failure** —
+  `test/e2e/artifacts-ui.spec.js:99` ("a second POSTed artifact auto-opens … {type:artifact} WS
+  frame"): the `artifacts-autoopened` badge stays at opacity 1 instead of fading (env-timing flake,
+  likely a thumbnail re-broadcast restarting the CSS animation). Build + the other 209 e2e tests
+  pass. **Wave-boundary gate = "full suite passes EXCEPT this one known failure (no NEW regressions)."**
+  The real fix is owned by **P5** (artifacts surface; `ArtifactsTab.tsx` added to its lane).
+- **Isolation = shared-dir, no worktrees.** Parallel plan-leads verify their own logic narrowly,
+  do NOT run whole-project typecheck / full e2e (the harness boots the whole server, so a sibling's
+  mid-edit would spuriously fail a slice), and do NOT `git commit`. The orchestrator runs the full
+  green gate (`npm run typecheck && (cd web && npx tsc -p tsconfig.json --noEmit) && npm run build &&
+  npm test`) at each wave boundary and makes per-plan commits serially. Solo-wave plan-leads MAY run
+  the full gate themselves.
+- **Contract frozen in Wave 2 (P2) before any parallel wave.** No wave-3+ plan edits `web/src/types.ts`
+  or `server/types.ts`; they only read the frozen contract.
+- Hub files (`App.tsx`, `Rail.tsx`, `SessionTree.tsx`, `VaultPage.tsx`, `Terminal.tsx`,
+  `SettingsPage.tsx`, `server/index.ts`) are sequenced so exactly one plan edits each per wave.
+- **Dependency installs are an orchestrator step, never a parallel plan-lead `npm install`** (it
+  rewrites the shared `node_modules`/`package.json`/lock). Before Wave 4 the orchestrator installs the
+  §8d viewer packages (`highlight.js`, `papaparse`, `@types/papaparse`); P9 imports them lazily and
+  does NOT touch `package.json`. §8f icons use inline SVG (no dep). Before Wave 7 the orchestrator
+  installs `@xterm/addon-web-links` (§4e clickable terminal URLs); P12 imports it, no `package.json` edit.
+- **All v6 setting-key defaults are registered up front in P4** (`lib/vault/settings.js#defaults()`):
+  `selfAwareness`, `railHoverDelayMs`, `railExpandPinned`, `minTerminalCols`, `panelOverlayPastMin`,
+  `reduceTransparency` — so P11/P15 are UI-only (`SettingsPage.tsx`) and never edit `settings.js`
+  out-of-lane. (settings.js is free-form — `getSetting(key, fallback)` — so this is hygiene, not a hard gate.)
+
+```yaml
+feature: control-tower-v6
+spec: docs/superpowers/specs/2026-06-14-control-tower-v6-overhaul-design.md
+created: 2026-06-15
+status: executing
+review_pref: "no"
+git: true
+advisor_gate:
+  loops_used: 1
+  outcome: passed   # Gate-1 verdict: decomposition sound, coverage complete; 4 infra-lane fixes applied
+                    # (P3 solo, P4 registers all setting defaults, HomePage→P11 lane, no new test seam).
+plans:
+  - id: P1
+    title: "§1 Rebrand fleet→tower + fresh vault"
+    plan_file: docs/superpowers/plans/2026-06-15-v6-P1-rebrand.md
+    files: ["ENUMERATED-RENAME (git ls-files, non-historical): server/**, lib/**, mcp/, skills/, hooks/, commands/, web/src/**, test/e2e/**, .mcp.json, README.md, CLAUDE.md"]
+    wave: 1
+    isolation: shared
+    branch: null
+    status: pending
+    depends_on: []
+    progress_file: control-tower-v6-P1-progress.md
+    status_file: P1-status.json
+    commits: []
+    attempts: { spec_review: 0, code_review: 0, e2e: 0 }
+    steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
+    note: "Solo. Touches everything. Emits §1 manual external-steps checklist into REVIEW-ME."
+  - id: P2
+    title: "Contract freeze — types + status helper + viewer/card interfaces"
+    plan_file: docs/superpowers/plans/2026-06-15-v6-P2-contract.md
+    files: ["server/types.ts", "web/src/types.ts"]
+    wave: 2
+    isolation: shared
+    branch: null
+    status: pending
+    depends_on: [P1]
+    progress_file: control-tower-v6-P2-progress.md
+    status_file: P2-status.json
+    commits: []
+    attempts: { spec_review: 0, code_review: 0, e2e: 0 }
+    steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
+    note: "Solo, tiny, PURELY ADDITIVE (build stays green). Adds OpRecord.reason? (for P6), optional SessionSummary.starred?/statusOverride?/livePorts?, Feature.archived?/archivedAt?, and the VaultFileViewer + ArtifactCard prop interfaces. Does NOT change SessionStatus (P3 owns the enum + all consumers) and does NOT create status.ts (circular — P3 creates it with the new enum)."
+  - id: P3
+    title: "§2 Session lifecycle & status model (+§4e live-port backend)"
+    plan_file: docs/superpowers/plans/2026-06-15-v6-P3-lifecycle-status.md
+    files: ["server/types.ts", "web/src/types.ts", "web/src/lib/status.ts", "server/registry.ts", "server/config.ts", "server/persisted.ts", "server/routes/sessions.ts", "server/routes/features.ts", "server/routes/live.ts", "hooks/stop.sh", "hooks/notification.sh", "web/src/components/Rail.tsx", "web/src/components/SessionTree.tsx", "web/src/pages/HomePage.tsx"]
+    wave: 3
+    isolation: shared
+    branch: null
+    status: pending
+    depends_on: [P2]
+    progress_file: control-tower-v6-P3-progress.md
+    status_file: P3-status.json
+    commits: []
+    attempts: { spec_review: 0, code_review: 0, e2e: 0 }
+    steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
+    note: "Owns the SessionStatus enum change (6-state) + web/src/lib/status.ts + ALL status consumers (sole wave-3 editor of types.ts/registry/Rail/Tree/Home — no parallel collision). Status derivation refactor, resume-flag parity, manual override (state-gated, server-enforced lock), feature add-dir propagation, durable live-port persistence in summarize()."
+  - id: P4
+    title: "§7a/§7b Memory routing prompts + session self-awareness primer"
+    plan_file: docs/superpowers/plans/2026-06-15-v6-P4-memory-routing.md
+    files: ["lib/vault/context.js", "commands/remember.md", "lib/vault/settings.js", "web/src/pages/SettingsPage.tsx"]
+    wave: 4
+    isolation: shared
+    branch: null
+    status: pending
+    depends_on: [P2]
+    progress_file: control-tower-v6-P4-progress.md
+    status_file: P4-status.json
+    commits: []
+    attempts: { spec_review: 0, code_review: 0, e2e: 0 }
+    steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
+    note: "Rewrite PREAMBLE + remember.md (drop dead session scope); self-awareness SessionStart block gated by setting."
+  - id: P5
+    title: "§4a/§4b Artifacts backend rehydration + HTML preview + shared ArtifactCard"
+    plan_file: docs/superpowers/plans/2026-06-15-v6-P5-artifacts-backend.md
+    files: ["lib/artifacts/index.js", "lib/artifacts/serve.js", "lib/artifacts/meta.js", "lib/vault/webindex.js", "server/routes/artifacts.ts", "hooks/post-tool-use-artifact.sh", "skills/tower-user/skills/tower-artifact/SKILL.md", "web/src/components/ArtifactViewer.tsx", "web/src/components/ArtifactCard.tsx", "web/src/components/tabs/ArtifactsTab.tsx", "web/src/pages/GalleryPage.tsx"]
+    wave: 4
+    isolation: shared
+    branch: null
+    status: pending
+    depends_on: [P2]
+    progress_file: control-tower-v6-P5-progress.md
+    status_file: P5-status.json
+    commits: []
+    attempts: { spec_review: 0, code_review: 0, e2e: 0 }
+    steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
+    note: "Repro-first: durable promotion + deterministic rehydration; co-locate+base-href for HTML assets; extract reusable <ArtifactCard> from GalleryPage."
+  - id: P6
+    title: "§7c/§7d Ops observability + reliable submit + view-only terminals"
+    plan_file: docs/superpowers/plans/2026-06-15-v6-P6-ops.md
+    files: ["web/src/pages/OpsPage.tsx", "web/src/pages/OpsWatchTerminals.tsx", "web/src/pages/useOps.ts", "web/src/components/Terminal.tsx", "lib/ops/handlers/semantic.js", "server/ops/register.ts", "lib/rebuildGraph.js"]
+    wave: 4
+    isolation: shared
+    branch: null
+    status: pending
+    depends_on: [P2]
+    progress_file: control-tower-v6-P6-progress.md
+    status_file: P6-status.json
+    commits: []
+    attempts: { spec_review: 0, code_review: 0, e2e: 0 }
+    steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
+    note: "Trigger legend + 'fired because' note; remove dead rehome-memory op+skill; decouple prompt text from \\r submit w/ readiness wait; Terminal readOnly prop."
+  - id: P7
+    title: "§3d Cost removal (view layer; backend left dormant)"
+    plan_file: docs/superpowers/plans/2026-06-15-v6-P7-cost-removal.md
+    files: ["web/src/components/tabs/CostTab.tsx", "web/src/panels/TabbedPanel.tsx", "web/src/pages/HomePage.tsx", "web/src/pages/ProjectsPage.tsx", "web/src/pages/FeatureBoard.tsx"]
+    wave: 5
+    isolation: shared
+    branch: null
+    status: pending
+    depends_on: [P2, P3]
+    progress_file: control-tower-v6-P7-progress.md
+    status_file: P7-status.json
+    commits: []
+    attempts: { spec_review: 0, code_review: 0, e2e: 0 }
+    steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
+    note: "Depends P3 (P3 also edits HomePage status); sequential wave. Pure deletion; keep /api/sessions/:id/cost + lib/cost.js + priceTable.js dormant."
+  - id: P8
+    title: "§8 Vault page shell — scope rail + adaptive tree + plumbing hide + icons + UUID/folder bugs"
+    plan_file: docs/superpowers/plans/2026-06-15-v6-P8-vault-shell.md
+    files: ["web/src/pages/VaultPage.tsx", "web/src/components/VaultScopeRail.tsx", "web/src/components/VaultTree.tsx", "web/src/components/FileIcon.tsx", "lib/vault/files-router.js"]
+    wave: 5
+    isolation: shared
+    branch: null
+    status: pending
+    depends_on: [P2]
+    progress_file: control-tower-v6-P8-progress.md
+    status_file: P8-status.json
+    commits: []
+    attempts: { spec_review: 0, code_review: 0, e2e: 0 }
+    steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
+    note: "Three-pane (§8e): scope rail → adaptive tree → <VaultFileViewer> (built by P9 against frozen P2 prop contract). §8a plumbing hide, §8f VS Code icons, §3b folder-clears-editor, §3c UUID→name."
+  - id: P9
+    title: "§8 Vault universal viewer + JSON editor + wikilink bug"
+    plan_file: docs/superpowers/plans/2026-06-15-v6-P9-vault-viewer.md
+    files: ["web/src/components/VaultFileViewer.tsx", "web/src/components/JsonEditor.tsx", "web/src/lib/markdown.ts", "web/src/styles/vault-editor.css"]
+    wave: 5
+    isolation: shared
+    branch: null
+    status: pending
+    depends_on: [P2]
+    progress_file: control-tower-v6-P9-progress.md
+    status_file: P9-status.json
+    commits: []
+    attempts: { spec_review: 0, code_review: 0, e2e: 0 }
+    steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
+    note: "§8d type-aware renderer registry (md/json/image/svg/html/pdf/csv/code/binary, lazy-loaded, degrade-to-download); §8b JSON editor (highlight/validate/format/tree⇄raw); §3a wikilink null-deref fix. Implements the frozen VaultFileViewer prop contract."
+  - id: P10
+    title: "§8c Clear-vault / delete-all danger zone"
+    plan_file: docs/superpowers/plans/2026-06-15-v6-P10-danger-zone.md
+    files: ["web/src/pages/SettingsPage.tsx", "server/routes/vault.ts", "server/routes/sessions.ts", "server/index.ts", "lib/vault/webindex.js"]
+    wave: 5
+    isolation: shared
+    branch: null
+    status: pending
+    depends_on: [P2, P3]
+    progress_file: control-tower-v6-P10-progress.md
+    status_file: P10-status.json
+    commits: []
+    attempts: { spec_review: 0, code_review: 0, e2e: 0 }
+    steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
+    note: "NOTE wave-4 file lane: P10 owns SettingsPage.tsx + routes/sessions.ts + server/index.ts this wave (others sequenced). DELETE /api/sessions (collection), POST /api/vault/clear, type-to-confirm modal. inv-9 exception."
+  - id: P11
+    title: "§5 IA-1 — top bar + avatar rail + session column + star + context menus + selection/panel-scope"
+    plan_file: docs/superpowers/plans/2026-06-15-v6-P11-ia-core.md
+    files: ["web/src/App.tsx", "web/src/components/TopBar.tsx", "web/src/components/Rail.tsx", "web/src/components/SessionTree.tsx", "web/src/components/SessionColumn.tsx", "web/src/components/ContextMenu.tsx", "web/src/pages/SettingsPage.tsx", "web/src/components/NeedsYouDrawer.tsx", "web/src/pages/HomePage.tsx"]
+    wave: 6
+    isolation: shared
+    branch: null
+    status: pending
+    depends_on: [P3, P5]
+    progress_file: control-tower-v6-P11-progress.md
+    status_file: P11-status.json
+    commits: []
+    attempts: { spec_review: 0, code_review: 0, e2e: 0 }
+    steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
+    note: "Solo wave. §5a IA restructure (top bar, rail avatars-only, project-grouped session column, +session per group, board=feature-selected), §5b hover-expand animation+settings, §5c star sessions, §5e standardized context menus, §2e manual-status menu surface. Pre-wires App view-slot for 'Archived' (P14) and the feature-scoped-vs-session panel-scope state (consumed by P13). Owns SettingsPage this wave (adds rail-delay + min-terminal-width knobs)."
+  - id: P12
+    title: "§5d fuzzy search + §5f panel⇄terminal layout + §4e live-server frontend"
+    plan_file: docs/superpowers/plans/2026-06-15-v6-P12-search-layout-live.md
+    files: ["web/src/App.tsx", "web/src/components/Terminal.tsx", "web/src/components/Terminals.tsx", "web/src/components/CommandPalette.tsx", "server/routes/search.ts", "server/index.ts", "lib/search.js", "lib/vault/memory-router.js", "server/routes/artifacts.ts"]
+    wave: 7
+    isolation: shared
+    branch: null
+    status: pending
+    depends_on: [P11, P3, P5]
+    progress_file: control-tower-v6-P12-progress.md
+    status_file: P12-status.json
+    commits: []
+    attempts: { spec_review: 0, code_review: 0, e2e: 0 }
+    steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
+    note: "§5d GET /api/search fuzzy over entities+note/artifact text (boot-built lib/search.js index, refreshed on writes); §5f ResizeObserver fit + push-then-overlay + corner lock; §4e durable live chip + Live pane + xterm web-links addon."
+  - id: P13
+    title: "§4c Feature board panel + feature-scoped aggregation"
+    plan_file: docs/superpowers/plans/2026-06-15-v6-P13-board-panel.md
+    files: ["web/src/pages/FeatureBoard.tsx", "web/src/panels/TabbedPanel.tsx"]
+    wave: 7
+    isolation: shared
+    branch: null
+    status: pending
+    depends_on: [P11, P5]
+    progress_file: control-tower-v6-P13-progress.md
+    status_file: P13-status.json
+    commits: []
+    attempts: { spec_review: 0, code_review: 0, e2e: 0 }
+    steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
+    note: "Feature-scoped artifacts via m.artifacts[*].features.includes(fid); all-notes tile; board open → global panel shows feature-scoped view (panel-scope state pre-wired by P11)."
+  - id: P14
+    title: "§9 Projects & features mgmt — add-repo + archive-feature + §4d consistent tiles"
+    plan_file: docs/superpowers/plans/2026-06-15-v6-P14-projects-features.md
+    files: ["web/src/pages/ProjectsPage.tsx", "web/src/components/Rail.tsx", "web/src/components/TopBar.tsx", "web/src/components/ArchivedView.tsx", "web/src/pages/GalleryPage.tsx", "server/routes/projects.ts", "server/routes/features.ts", "lib/projects.js", "lib/vault/archive.js", "lib/vault/webindex.js"]
+    wave: 7
+    isolation: shared
+    branch: null
+    status: pending
+    depends_on: [P11, P5]
+    progress_file: control-tower-v6-P14-progress.md
+    status_file: P14-status.json
+    commits: []
+    attempts: { spec_review: 0, code_review: 0, e2e: 0 }
+    steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
+    note: "§9a add-repo (local-path trackProject, Projects page + top bar), §9b archive feature (flat archived/<fid>/, sessions stay attached, artifacts not moved, un-archive), §4d unify on ArtifactCard tiles. Owns Rail+TopBar this wave (P11 sequenced earlier). webindex.js archived derivation (NOT shared with P12 this wave)."
+  - id: P15
+    title: "§6 Theming — token system + Aurora Solid + data-theme switcher"
+    plan_file: docs/superpowers/plans/2026-06-15-v6-P15-theming.md
+    files: ["web/src/styles/tokens.css", "web/src/styles/index.css", "web/tailwind.config.js", "web/src/pages/SettingsPage.tsx", "web/src/lib/status.ts"]
+    wave: 8
+    isolation: shared
+    branch: null
+    status: pending
+    depends_on: [P11, P12, P13, P14, P3]
+    progress_file: control-tower-v6-P15-progress.md
+    status_file: P15-status.json
+    commits: []
+    attempts: { spec_review: 0, code_review: 0, e2e: 0 }
+    steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
+    note: "Solo, last. data-theme token sets (aurora-solid default + slate-pro), Tailwind semantic→var mapping, settings switcher, §6d status glow palette (refines status.ts token values), §6c glass/elevation/motion, §6e guardrails. testids unchanged; must not break attach-once/hidden-visibility."
+waves:
+  - n: 1
+    plans: [P1]
+    status: pending
+    integration_e2e: pending
+  - n: 2
+    plans: [P2]
+    status: pending
+    integration_e2e: pending
+  - n: 3
+    plans: [P3]            # P3 SOLO (advisor Gate-1 insurance): the status enum + dependency-root
+    status: pending        # lands and self-verifies before P4/P5/P6 build on it.
+    integration_e2e: pending
+  - n: 4
+    plans: [P4, P5, P6]
+    status: pending
+    integration_e2e: pending
+  - n: 5
+    plans: [P7, P8, P9, P10]
+    status: pending
+    integration_e2e: pending
+  - n: 6
+    plans: [P11]
+    status: pending
+    integration_e2e: pending
+  - n: 7
+    plans: [P12, P13, P14]
+    status: pending
+    integration_e2e: pending
+  - n: 8
+    plans: [P15]
+    status: pending
+    integration_e2e: pending
+quarantined: []
+resume_pointer:
+  next_wave: 1
+  next_action: "Baseline green (209/210, P5 owns the 1). Gate 1 passed. Dispatch P1 (Wave 1, solo)."
+```

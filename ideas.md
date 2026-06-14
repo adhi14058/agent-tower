@@ -24,6 +24,47 @@
 
 - Memory provenance + jump-back — each note links to the session/moment that produced it.
 
-- remove cost related tabs for now
+-- when brainstorming inside agent tower, the plans and specs and run must happen in the vault and not the project
 
+---
+
+- rename from fleet to agent-tower, move away from .fleet to .agent-tower, where ever there is fleet, rename it to agent-tower
+- add a folder to a feature, dont ask everytime i open a new sesion in a feature
+- the rail strip expansion should animate to expand, not show another strip that too immediately after i hover, maybe on hover for atleast 3 seconds, you recommend. the name should be parallel to the icon
+- preview html is not loading the css and assets
+- why is every session in the vault has a pending.md
+- also some sessions pending.md is showing an error on the md editor optins called - Cannot read properties of null (reading '1')
+- delete all the sessions in the vault
+- settings for rail strip expansion not working
+- there is nothing calld add repo, we can only add a project to a feature, we can add a repo as a project
+- everytime on server restart, when i reopen a session, the artifacts not not linekd on the right panel
+- how can i delete a feature, whats the flow
+- i absolutely hate the left panel showing sessions, those two button session and board, this needa better ux
+- i should be able to star a session so it syas on the top
+- on features board page, when this opens, we dont show the right artifacts/notes panel
+- on the board we should have one more tile called where i should be able to see al notes for this feature accross session.. also i am not able to see artifacts created in this feature, neithre am i able to see the memory created, i guess thats a bug
+- the whole UX needs a depth factor whena modal opens
+- in the projects page, in artifacts tile, we show the gallery view, not a list of tiles
+- remove cost from all pages, we dont have that information now, we will come to this later
+- write appropriate prompt to make sure the right memory goes into the feature memory and right one goes into project memory
+- ai rename session must be called as soon as the first message is called, after some time rename must be called again once it understands more about what this session is about
+- clear the vault and lets starts fresh
+- when i click on a new folder in vault, the right content should b empty,
+- we need to work on status part of a session, when ever claude comes back with a session or a follow up question to finish a task, then status is needs you, when claudeis working, then it is working status, when session is reopened, or a new session is opened then status is new, else it is idle. when the existing session is not even reopened, then it inactive - lets discuss. the home dasboard must show correctly
+- can you list all places where we have context menu, i think we need it in many more places
+- the whole ux i feel needs some depth. itss too bland
+- i think we can a top menu bar which shows eveything except features, the left app rail can have the session only, those icons can move to the top, search can be on the center
+- search feature needs fuzzy search accross all notes and session anmes, features, projects, artifact anmes
+- in the vault, dont show the session id, its unreadable, show the session name
+- when is ops agent fired
 - have a bettter way to show and edit json in the vault page
+- every session must know about agent-fleet, i should be able to ask in any session about the vault and what are the features this agent fleet gives, how do we achieve this
+- reopened sessions is not starting with bypass permission on
+
+---
+
+spec review and code quality must be done by the subasgent handling the plan, not the main agent. note the subagent created hsa the access to create new agents and access all the skills when needed
+
+after meging the code, we run e2e again from the main agent, can we start with the next wave in parallel when this 2e2 is running
+
+build a html which reads the wave-execution.md and generate a diagram which connects different plans. like it shows what plan the ai is working on, which is in sequence and which is in parallel. basiclly this html show a visual cue on whats happening with thiss spec plan
