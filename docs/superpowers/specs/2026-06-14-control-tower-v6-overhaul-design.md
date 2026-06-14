@@ -402,7 +402,7 @@ fuzzy search (#28), context menus (#25).
 ### 5a. The IA restructure — top bar + avatar rail + session column `[L]` (chosen layout)
 
 ```
-TOP BAR:  ◆ Agent Tower   ⌂ ▤ ▫ ◔ ▥ ⚒ ⚑      ⌕ search everything…        ⚙
+TOP BAR: ◆Tower  [Home][Projects][Gallery][Memory][Vault][Ops] ···· ⌕ search ⌘K  📥Inbox(3)  ⚙
 ┌────┬──────────────┬───────────────────────┬─────────┐
 │⦿Au │ ▸ auth-login ●│                       │Artifacts│
 │⦿Pa │   auth-oauth ◍│      TERMINAL         │  Notes  │
@@ -411,9 +411,15 @@ TOP BAR:  ◆ Agent Tower   ⌂ ▤ ▫ ◔ ▥ ⚒ ⚑      ⌕ search everythi
 └────┴──────────────┴───────────────────────┴─────────┘
 ```
 
-- **Top bar** (new) holds **all global views** — Home, Projects, Gallery, Memory, Vault, Ops,
-  Inbox (keeps its needs-you badge) — as icon tabs, a **centered fuzzy search** (5d), brand on the
-  left, settings ⚙ on the right. These icons **move out of the rail**.
+- **Top bar** (new, design-locked): **left** = brand + the **6 global views as labeled pills**
+  (Home · Projects · Gallery · Memory · Vault · Ops) using a **real line-icon set**
+  (lucide/phosphor — replaces today's cryptic unicode glyphs), with a **filled-pill active state**
+  (accent gradient + glow). **Right** = utilities: a **visible search pill** (with a `⌘K` hint,
+  opens the fuzzy palette §5d) · **Inbox** · **settings ⚙**. These move out of the rail.
+- **Inbox is pulled OUT of the main nav to the right** as a notifications surface — a **red-tinted
+  pill with a needs-you count** that **auto-highlights when count > 0** and sits calm grey at zero.
+  **Search is right-aligned** (in the utilities cluster), *not* centered — this supersedes the
+  earlier "centered search" note. Order: search → Inbox → settings.
 - **Left rail** (~52px) = **feature avatars only** + `+` (new feature) at the bottom. Status dot
   per avatar (worst-of its sessions, new 6-state palette from §2a).
 - **Session column** (adjacent) — the chosen **project-grouped** layout (mock B refined): a
@@ -721,9 +727,9 @@ vault/archived/<fid>/
 ## Open design items
 - ✅ **§6 theme — LOCKED: Aurora Solid + mild glass**, token-driven multi-theme system (ships
   Aurora Solid; Slate Pro registered as the calm alternate). Refs in `design-refs/`.
-- **Top-bar nav icon treatment (§5a)** — *active next item.* The user dislikes how the global-view
-  nav icons render today; the top bar's icon set (glyphs vs labeled pills vs segmented control,
-  spacing, active state) needs its own design pass.
+- ✅ **Top-bar nav icon treatment (§5a) — LOCKED:** 6 labeled view-pills (real line-icons,
+  filled-pill active) on the left; search → Inbox (auto-highlight count pill) → settings on the
+  right; Inbox out of the main nav.
 
 ## Resolved: feature execution model
 - **add-dir, NOT symlink-folder (§2d locked).** Keep cwd = a real repo + `--add-dir` for the

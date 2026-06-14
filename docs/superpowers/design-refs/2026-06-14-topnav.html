@@ -1,0 +1,67 @@
+<h2>Top-nav — D + search on the right</h2>
+<p class="subtitle">Left = view pills (Home active). Right = utilities: search · Inbox (highlighted) · settings. Variations on the right cluster — pick one and we lock it.</p>
+
+<style>
+  .stage{background:linear-gradient(150deg,#120e30,#0c1736 55%,#0b2030);border-radius:11px;padding:14px;margin:5px 0 6px;}
+  .bar{display:flex;align-items:center;gap:8px;padding:7px 11px;border-radius:10px;
+    background:rgba(20,24,52,.82);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid #2a3056;
+    color:#e9ecff;font:11px/1 'IBM Plex Sans',system-ui,sans-serif;box-shadow:0 8px 24px rgba(8,4,30,.5);}
+  .brand{display:flex;align-items:center;gap:6px;font-weight:700;font-size:11px;}
+  .blogo{width:14px;height:14px;border-radius:5px;background:#8a9bff;box-shadow:0 0 12px rgba(138,155,255,.6);flex:none;}
+  .nav{display:flex;align-items:center;gap:2px;}
+  .ni{display:flex;align-items:center;gap:5px;padding:4px 8px;border-radius:7px;color:#aab0d8;font-size:10.5px;white-space:nowrap;}
+  .ni .ic{font-size:12px;line-height:1;}
+  .ni.on{background:linear-gradient(135deg,rgba(138,155,255,.28),rgba(90,214,255,.12));color:#eaf0ff;box-shadow:inset 0 0 0 1px rgba(138,155,255,.4),0 0 12px rgba(138,155,255,.25);}
+  .spacer{flex:1;}
+  .search{display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:7px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.10);color:#868cba;font-size:10px;white-space:nowrap;}
+  .searchico{padding:4px 7px;border-radius:7px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.10);color:#aab0d8;font-size:12px;}
+  .gear{color:#868cba;font-size:13px;padding:0 3px;}
+  .inbox{display:flex;align-items:center;gap:5px;padding:4px 8px;border-radius:7px;color:#ffd0de;font-size:10.5px;background:rgba(255,97,150,.14);box-shadow:inset 0 0 0 1px rgba(255,97,150,.35);}
+  .badge{background:#ff6196;color:#160a14;font-size:8px;font-weight:800;border-radius:9px;padding:1px 5px;box-shadow:0 0 8px rgba(255,97,150,.7);}
+  .kbd{font-size:8.5px;color:#6a719c;border:1px solid rgba(255,255,255,.12);border-radius:4px;padding:0 4px;}
+  .cap{font-size:10px;color:#7c83ad;margin:0 0 14px;}
+  .pick{border:1px solid transparent;border-radius:13px;cursor:pointer;transition:border-color .15s;}
+  .pick:hover{border-color:rgba(138,155,255,.4);}
+  h4{margin:16px 0 0;font-size:13px;color:#cdd2f5;}
+</style>
+
+<script>
+  window.NAV = '<span class="nav">'
+    + '<span class="ni on"><span class="ic">🏠</span>Home</span>'
+    + '<span class="ni"><span class="ic">🗂</span>Projects</span>'
+    + '<span class="ni"><span class="ic">🖼</span>Gallery</span>'
+    + '<span class="ni"><span class="ic">🧠</span>Memory</span>'
+    + '<span class="ni"><span class="ic">🗄</span>Vault</span>'
+    + '<span class="ni"><span class="ic">⚙</span>Ops</span></span>';
+</script>
+
+<div data-choice="search-pill" onclick="toggleSelect(this)" class="pick">
+  <h4>A · Search (pill) · Inbox · ⚙ ★ my pick</h4>
+  <div class="stage"><div class="bar"><span class="brand"><span class="blogo"></span>Tower</span><span data-nav></span>
+    <span class="spacer"></span>
+    <span class="search">⌕ <span>search everything…</span> <span class="kbd">⌘K</span></span>
+    <span class="inbox"><span class="ic">📥</span>Inbox <span class="badge">3</span></span><span class="gear">⚙</span></div></div>
+  <p class="cap">Visible search pill (with ⌘K hint), then highlighted Inbox, then settings. Clean reading order: find → triage → configure.</p>
+</div>
+
+<div data-choice="search-icon" onclick="toggleSelect(this)" class="pick">
+  <h4>B · Search (icon, expands) · Inbox · ⚙</h4>
+  <div class="stage"><div class="bar"><span class="brand"><span class="blogo"></span>Tower</span><span data-nav></span>
+    <span class="spacer"></span>
+    <span class="searchico">⌕</span>
+    <span class="inbox"><span class="ic">📥</span>Inbox <span class="badge">3</span></span><span class="gear">⚙</span></div></div>
+  <p class="cap">Search collapses to an icon (click or ⌘K to open the palette). Most minimal; gives the nav pills the most room.</p>
+</div>
+
+<div data-choice="inbox-first" onclick="toggleSelect(this)" class="pick">
+  <h4>C · Inbox · Search (pill) · ⚙</h4>
+  <div class="stage"><div class="bar"><span class="brand"><span class="blogo"></span>Tower</span><span data-nav></span>
+    <span class="spacer"></span>
+    <span class="inbox"><span class="ic">📥</span>Inbox <span class="badge">3</span></span>
+    <span class="search">⌕ <span>search…</span></span><span class="gear">⚙</span></div></div>
+  <p class="cap">Inbox first (closest to the nav), then search, then settings. Puts "your turn" right at the edge of the views.</p>
+</div>
+
+<p class="cap" style="margin-top:18px;font-size:11px;color:#9aa0cc">All: view pills left (Home active), utilities right. Inbox is the red-tinted pill (auto-highlights when count &gt; 0; calm grey when zero). Emoji = stand-ins for a real line-icon set.</p>
+
+<script>document.querySelectorAll('[data-nav]').forEach(function(e){ e.innerHTML = window.NAV; });</script>
