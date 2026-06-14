@@ -195,6 +195,42 @@ A feature's repos are its `pinnedProjects[]` (§9a). Two coupled behaviors:
   sessions via the existing add-dir flow, dormant ones on next open; new sessions get the current
   set at spawn.
 
+### 2e. Manual status override — state-gated `[M]` (new)
+
+Beyond the derived model (§2a), you can **manually set a session's status** from its context menu —
+but only the **soft, intent-based** transitions, and **never while `working`** (Claude is
+mid-response; status is locked). You triage *your* intent; you don't fake Claude's objective state.
+
+**Principle — objective vs intent states:**
+- **Objective (not manually settable):** `working` (Claude actually generating), `new`
+  (never-submitted), `inactive`/`error` (no live PTY). A manual value here would just desync and be
+  overwritten by the next signal. You reach these via real events / lifecycle actions, not a status
+  pick.
+- **Intent (manually settable):** `needs-you` ("flag this for me / remind me") and `idle`
+  ("I've handled this"). The only pair you freely toggle — and only when live & not working.
+
+**Semantics:**
+- A manual choice is a **sticky `statusOverride`** that wins over the soft derivation
+  (new/needs-you/idle) but **not** over the hard objective states. It's cleared by the next
+  `UserPromptSubmit` (→working) or PTY exit (→inactive/error).
+- **Server enforces the lock:** the manual status route **rejects any change while `working`**
+  (the UI also hides/disables the options).
+
+**State-gated menu (only valid options shown for the current status):**
+
+| Current | Status options offered | Lifecycle actions |
+|---|---|---|
+| **working** | *(none — locked while Claude responds)* | Interrupt (Esc) |
+| **needs-you** | Mark handled → **idle** | Close → inactive |
+| **idle** | Flag for me → **needs-you** | Close → inactive |
+| **new** | Mark seen → **idle** · Flag for me → **needs-you** | Close → inactive |
+| **inactive** | *(none — no live PTY)* | **Reopen** → new · Archive |
+| **error** | *(none)* | **Restart** → new · Dismiss → inactive |
+
+Surfaces: the session-row context menu (§5e) and the Inbox triage. Home-dashboard counts reflect an
+override immediately (it feeds the same derivation). Consistent with §2a's needs-you exit set —
+this generalizes it to a full state-gated menu with the reverse (idle/new → needs-you) added.
+
 ## §3 — Quick-win bug batch + cost removal `[S×N]`
 
 Independent, small, high-satisfaction. Each is a contained fix; can ship as one PR.
