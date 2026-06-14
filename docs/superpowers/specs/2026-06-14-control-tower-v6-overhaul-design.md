@@ -492,42 +492,61 @@ Today: feature avatar, session row, vault folder/file, project card. **Standardi
 - **Feature avatar** — rename · add repo · **archive feature** (§9) · star.
 Define the vocabulary once so every surface feels the same.
 
-## §6 — Visual depth & polish `[M]` — *depth + accent/texture refresh* (#17, #26)
+## §6 — Theming: Aurora Solid + token-driven theme system `[M]` (#17, #26)
 
-Executed later with the **`frontend-design` skill on the Slate theme**; this spec sets the
-direction + tokens, applied **during the §5 rebuild** (same files). Scope chosen: the fuller
-**depth + accent/texture refresh**, not just tokens.
+**Chosen theme: Aurora Solid + mild glass.** Visual source of truth:
+`docs/superpowers/design-refs/2026-06-14-aurora-solid-theme.html` (16-surface mockup); the
+calm alternate is `…-alt-themes-slate-pro.html`. Built **token-driven from day one** so themes
+swap from the Settings page — we ship **one** theme now but the system is multi-theme-ready.
 
-### 6a. Elevation language (the core fix for "bland")
-Define a layered elevation scale and apply it consistently:
-- `bg-0` deepest well → `bg-1` rail/tree → `bg-2` panel → `overlay` (drawer/board) → `modal` (top).
-- Each step: lighter surface + a border step + a shadow step, so the eye reads depth order.
-- **Cards lift:** notes / artifacts / session cards get a border + resting shadow and a **hover
-  lift** (subtle `translate-y` + shadow bump + accent-tinted border).
+### 6a. Theme architecture (multi-theme from the start)
+- **Every visual value is a CSS custom property** (design token) — colors, surfaces, text ramp,
+  accent, status palette, elevation/shadow steps, glass (overlay bg + blur), motion durations.
+- **A theme = one token set**, declared under `:root[data-theme="aurora-solid"]` (and
+  `[data-theme="slate-pro"]`, …). **Switching = set `data-theme` on `<html>`** → variables
+  re-point → **zero component edits**.
+- **Tailwind maps semantic names → vars** (`bg-0/1/2`, `surface`, `border`, `text-1/2/3`,
+  `accent`, `status-*`) backed by `var(--…)`, so existing utility classes resolve per-theme.
+- **Settings switcher:** a persisted `theme` setting on the main Settings page (settings.json +
+  localStorage), defaulting to `aurora-solid`. **Adding a theme = author a token set**, nothing
+  else. `slate-pro` is registered as the calm alternate (authored from its ref).
+- The **glass discipline is itself a token** (`--overlay-bg`, `--overlay-blur`) so a theme can opt
+  out of glass (e.g. `slate-pro` → opaque overlays, `--overlay-blur:0`).
 
-### 6b. Modal & overlay depth
-- Modal: scrim `bg-0/80` + `backdrop-blur-sm`, a **scale+fade-in** (95→100%, ~150ms), drop-shadow
-  + a faint accent ring. (Today: flat `/70` + `blur-[1px]`, no motion.)
-- One **motion grammar:** overlays slide, modals scale, panels fade — a single shared transition
-  set; **`prefers-reduced-motion` honored** (motion → instant).
+### 6b. Aurora Solid token set (concrete)
+- **Accent** `#8a9bff`, glow `0 0 13px rgba(138,155,255,.6)`. **Backdrop**
+  `linear-gradient(150deg,#120e30,#0c1736 55%,#0b2030)`.
+- **Surfaces (solid):** rail/column/panel `#141833`; card `#171b3a`; border `#2a3056`; hairline
+  `rgba(255,255,255,.10)`. **Terminal/dense well** `#070b16` (always solid).
+- **Text ramp:** `#e9ecff` / `#aab0d8` / `#868cba`.
+- **Active row:** `linear-gradient(90deg,rgba(138,155,255,.20),rgba(90,214,255,.05))` + inset 3px
+  accent bar. **Primary button:** `linear-gradient(135deg,#8a9bff,#5ad6ff)`, fg `#0c1030`, + glow.
 
-### 6c. Accent & texture refresh (the "fuller" part)
-- **Accent usage:** the Slate soft-blue accent used with intent — active nav, focus rings, the
-  needs-you/working status dots, selected rows, primary buttons; restrained gradient on the top
-  bar + feature-board headers.
-- **Texture:** an inner-shadow "well" under the terminal area; subtle surface gradients on raised
-  cards; hairline separators tuned per elevation; crisp, visible focus rings throughout.
-- **Status palette:** the new 6-state set (§2a) gets distinct, legible colors —
-  needs-you (accent/red, attention), working (animated pulse), new (soft highlight),
-  idle (muted), error (warm/red, distinct from needs-you), inactive (dim).
-- **Density & type:** keep IBM Plex Sans / JetBrains Mono; tune weights/contrast for hierarchy
-  (headers heavier, metadata dimmer) without changing the type system.
+### 6c. Surfaces, glass & motion rules
+- **Solid chrome + content** (rail, column, panels, cards, viewers, terminal) — crisp, fast.
+- **Mild glass ONLY on floating layers:** top bar (`rgba(20,24,52,.82)`, blur 6px — barely),
+  drawers/modals/⌘K-palette/context-menu/toast/rail-hover (`~rgba(20,24,54,.74–.82)`, blur
+  8–11px). Scrim `rgba(8,6,26,.46)` + blur 3px. **Never** glass behind text-dense content.
+- **Elevation steps:** card `0 8px 22px rgba(6,4,24,.45)` → overlay deeper → modal
+  `0 24px 60px`. Cards lift on hover (`translate-y` + shadow + accent-tinted border).
+- **Motion grammar:** modal scale+fade (95→100%, ~150ms), drawer slide (~160ms), panel fade — one
+  shared set.
 
-### 6d. Guardrails
-- It's a **restyle of existing components**, not new layouts (those are §5) — keep diffs in
-  styles/tokens + component className passes; no behavior change.
-- Re-run the visual against the existing e2e suite (testids unchanged); depth/motion must not
-  break attach-once or the hidden-visibility terminal trick.
+### 6d. Status palette (6-state, §2a) with glow
+needs-you `#ff6196` · working `#5ad6ff` (pulse) · new `#73ffc6` · idle `rgba(220,224,255,.40)` ·
+error `#ff9b5a` · inactive `rgba(150,160,200,.32)`. Dots carry an `0 0 8px <color>` glow
+(needs-you/working/new/error); idle/inactive are flat. Distinct + legible; needs-you ≠ error.
+
+### 6e. Guardrails
+- **`prefers-reduced-motion`** → disable scale/slide and the working-dot pulse (instant).
+- **Contrast:** text-on-surface tuned ≥ WCAG AA for body; verify text contrast **on the glass
+  overlays** specifically (translucency is where it slips).
+- **`backdrop-filter` perf:** glass only on the few floating layers (never the always-mounted
+  terminals or many simultaneous panels); solid fallback when unsupported + a "reduce
+  transparency" setting.
+- It's a **restyle of existing components** (no new layouts — those are §5): diffs in
+  tokens + className passes; **testids unchanged**; must not break attach-once or the
+  hidden-visibility terminal trick.
 
 ## §7 — Memory routing & self-awareness `[M]`
 
@@ -698,6 +717,13 @@ vault/archived/<fid>/
 - **§7c** remove the dead `rehome-memory` op — **confirmed**.
 - **§9b** — **corrected**: not "delete" but **archive** (sessions stay attached, flat
   `archived/<fid>/`, artifacts not moved, nothing destroyed).
+
+## Open design items
+- ✅ **§6 theme — LOCKED: Aurora Solid + mild glass**, token-driven multi-theme system (ships
+  Aurora Solid; Slate Pro registered as the calm alternate). Refs in `design-refs/`.
+- **Top-bar nav icon treatment (§5a)** — *active next item.* The user dislikes how the global-view
+  nav icons render today; the top bar's icon set (glyphs vs labeled pills vs segmented control,
+  spacing, active state) needs its own design pass.
 
 ## Resolved: feature execution model
 - **add-dir, NOT symlink-folder (§2d locked).** Keep cwd = a real repo + `--add-dir` for the

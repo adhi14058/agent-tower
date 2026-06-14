@@ -1,0 +1,209 @@
+<h2>Aurora Solid + mild glass — everywhere</h2>
+<p class="subtitle">Solid chrome &amp; content (crisp terminal/code), neon glow on status/active/focus, subtle backdrop gradient — with <strong>mild glassmorphism only on floating layers</strong> (top bar, drawers, modals, palette, menus, toasts). Pages → drawers → popups.</p>
+
+<style>
+  .gn{--accent:#8a9bff;--accentGlow:0 0 13px rgba(138,155,255,.6);--t1:#e9ecff;--t2:#aab0d8;--t3:#868cba;
+    --nu:#ff6196;--wk:#5ad6ff;--idl:rgba(220,224,255,.4);--nw:#73ffc6;--err:#ff9b5a;
+    --s1:#141833;--s2:#10142a;--card:#171b3a;--border:#2a3056;--gborder:rgba(255,255,255,.10);}
+  .page{position:relative;border-radius:12px;overflow:hidden;margin:6px 0 8px;height:262px;
+    background:linear-gradient(150deg,#120e30 0%,#0c1736 55%,#0b2030 100%);
+    font:11px/1.42 'IBM Plex Sans',system-ui,sans-serif;color:var(--t1);box-shadow:0 16px 44px rgba(8,4,30,.6);}
+  .page::before{content:'';position:absolute;width:280px;height:280px;left:16%;top:-110px;pointer-events:none;background:radial-gradient(circle,rgba(120,108,230,.20),transparent 68%);}
+  /* TOP BAR — very mild glass */
+  .gtop{position:relative;z-index:2;display:flex;align-items:center;gap:8px;padding:7px 11px;border-bottom:1px solid var(--border);background:rgba(20,24,52,.82);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);}
+  .brand{width:14px;height:14px;border-radius:5px;background:var(--accent);box-shadow:var(--accentGlow);flex:none;}
+  .gnav{display:flex;gap:8px;color:var(--t3);font-size:12px;}
+  .search{flex:1;max-width:210px;margin:0 auto;padding:3px 10px;border-radius:7px;background:rgba(255,255,255,.05);border:1px solid var(--gborder);color:var(--t3);font-size:10px;text-align:center;}
+  .gear{color:var(--t3);}
+  .row2{position:relative;display:flex;height:calc(100% - 31px);}
+  /* CHROME — solid */
+  .grail{position:relative;z-index:2;width:42px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:9px 0;border-right:1px solid var(--border);background:var(--s1);}
+  .av{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;font-size:9px;font-weight:700;}
+  .av.on{background:var(--accent);color:#10122e;box-shadow:var(--accentGlow);}
+  .av.off{background:rgba(255,255,255,.07);color:var(--t3);}
+  .col{position:relative;z-index:2;border-right:1px solid var(--border);background:var(--s1);padding:4px 0;}
+  .panel{position:relative;z-index:2;width:158px;border-left:1px solid var(--border);background:var(--s1);}
+  .hd{padding:6px 10px;font-weight:600;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;}
+  .hd .mut{color:var(--t3);font-weight:400;}
+  .it{display:flex;align-items:center;gap:7px;padding:3px 10px;}
+  .it.sel{background:linear-gradient(90deg,rgba(138,155,255,.20),rgba(90,214,255,.05));box-shadow:inset 3px 0 0 var(--accent);}
+  .it.ind{padding-left:20px;}
+  .dot{width:7px;height:7px;border-radius:50%;flex:none;}
+  .nu{background:var(--nu);box-shadow:0 0 8px var(--nu);}.wk{background:var(--wk);box-shadow:0 0 8px var(--wk);}
+  .id{background:var(--idl);}.nw{background:var(--nw);box-shadow:0 0 8px var(--nw);}.er{background:var(--err);box-shadow:0 0 8px var(--err);}
+  .grp{padding:6px 10px 1px;font-size:9px;color:var(--t2);}
+  .add{margin:3px 10px;padding:2px 7px;border:1px dashed rgba(255,255,255,.16);border-radius:5px;color:var(--t3);font-size:10px;}
+  .star{color:#ffd76a;}.mut{color:var(--t3);}
+  .term{position:relative;z-index:2;flex:1;background:#070b16;font-family:'JetBrains Mono',monospace;font-size:10px;color:#c9d4e6;padding:9px 11px;line-height:1.55;box-shadow:inset 0 10px 26px rgba(0,0,0,.5);}
+  .cy{color:#5ad6ff;}.gn2{color:#73ffc6;}.pk{color:#ff6196;}.dim{color:#5b6680;}
+  .body{position:relative;z-index:2;flex:1;padding:11px;display:flex;flex-direction:column;gap:9px;overflow:hidden;}
+  .grid{display:grid;gap:9px;}.g3{grid-template-columns:repeat(3,1fr);}.g4{grid-template-columns:repeat(4,1fr);}
+  /* CARDS — solid */
+  .card{background:var(--card);border:1px solid var(--border);border-radius:9px;padding:9px;box-shadow:0 8px 22px rgba(6,4,24,.45);}
+  .ch{font-weight:600;margin-bottom:5px;display:flex;justify-content:space-between;}
+  .big{font-size:20px;font-weight:700;}.nuc{color:var(--nu);text-shadow:0 0 13px var(--nu);}.wkc{color:var(--wk);text-shadow:0 0 13px var(--wk);}.idc{color:var(--t2);}
+  .btn{align-self:flex-start;padding:4px 12px;border-radius:7px;background:linear-gradient(135deg,#8a9bff,#5ad6ff);color:#0c1030;font-weight:700;font-size:10.5px;box-shadow:var(--accentGlow);}
+  .thumb{height:30px;border-radius:6px;background:linear-gradient(135deg,#3a2f8a,#1c5a8a);}
+  .pill{display:inline-block;font-size:9px;font-family:'JetBrains Mono',monospace;background:rgba(255,255,255,.07);border:1px solid var(--gborder);border-radius:5px;padding:1px 6px;color:#bcd0ff;}
+  .badge{font-size:8.5px;padding:1px 6px;border-radius:10px;background:rgba(115,255,198,.14);color:#73ffc6;border:1px solid rgba(115,255,198,.28);}
+  .fi{width:13px;display:inline-block;text-align:center;}
+  .code{font-family:'JetBrains Mono',monospace;font-size:10px;color:#a9c7ff;line-height:1.55;white-space:pre;}
+  .viewer{position:relative;z-index:2;flex:1;background:rgba(8,12,24,.92);padding:10px 12px;}
+  .graphwrap{position:relative;z-index:2;flex:1;overflow:hidden;}
+  .gnode{position:absolute;width:13px;height:13px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent);}
+  .gnode.b{background:#5ad6ff;box-shadow:0 0 10px #5ad6ff;}.gnode.p{background:#ff6196;box-shadow:0 0 10px #ff6196;}.gnode.big{width:20px;height:20px;}
+  .gedge{position:absolute;height:1px;background:linear-gradient(90deg,rgba(138,155,255,.5),rgba(138,155,255,.1));transform-origin:left;}
+  /* OVERLAYS — mild glass */
+  .scrim{position:absolute;inset:0;z-index:5;background:rgba(8,6,26,.46);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);}
+  .drawer{position:absolute;top:0;right:0;bottom:0;z-index:6;width:60%;background:rgba(20,24,54,.74);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-left:1px solid var(--gborder);box-shadow:-18px 0 50px rgba(0,0,0,.5);}
+  .modal{position:absolute;z-index:7;left:50%;top:50%;transform:translate(-50%,-50%);width:250px;border-radius:12px;padding:13px;background:rgba(26,28,60,.76);backdrop-filter:blur(11px);-webkit-backdrop-filter:blur(11px);border:1px solid rgba(255,255,255,.16);box-shadow:0 24px 60px rgba(0,0,0,.6),0 0 0 1px rgba(138,155,255,.14);}
+  .label{font-size:13px;color:#cdd2f5;margin:20px 0 3px;font-weight:700;}
+  .sub{font-size:11px;color:var(--t3);margin:0 0 4px;}
+  .two{display:flex;gap:14px;flex-wrap:wrap;}
+  .mini{position:relative;width:300px;height:190px;border-radius:11px;overflow:hidden;background:linear-gradient(150deg,#120e30,#0b2030);box-shadow:0 12px 32px rgba(8,4,30,.55);}
+  .palette{position:absolute;left:50%;top:26px;transform:translateX(-50%);width:240px;border-radius:11px;background:rgba(22,24,56,.8);backdrop-filter:blur(11px);-webkit-backdrop-filter:blur(11px);border:1px solid rgba(255,255,255,.15);box-shadow:0 22px 50px rgba(0,0,0,.6);overflow:hidden;}
+  .ctx{position:absolute;left:60px;top:54px;width:152px;border-radius:9px;background:rgba(24,26,58,.84);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.15);box-shadow:0 18px 40px rgba(0,0,0,.55);padding:4px 0;}
+  .ctx .it:hover{background:rgba(138,155,255,.16);}.danger{color:#ff6196;}
+  .toast{position:absolute;right:12px;bottom:12px;width:200px;border-radius:9px;background:rgba(20,30,42,.82);backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);border:1px solid rgba(115,255,198,.26);box-shadow:0 14px 34px rgba(0,0,0,.5);padding:9px 11px;}
+  .railx{position:absolute;left:0;top:0;bottom:0;z-index:6;width:150px;background:rgba(20,24,54,.82);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-right:1px solid var(--gborder);padding:9px 0;box-shadow:8px 0 28px rgba(0,0,0,.4);}
+  .railx .it{gap:9px;}
+</style>
+
+<div class="gn">
+
+  <p class="label">PAGES</p>
+
+  <p class="sub">① Session view — solid terminal well, solid chrome, mild-glass top bar</p>
+  <div class="page"><div data-top></div><div class="row2"><div data-rail></div>
+    <div class="col" style="width:140px"><div class="hd">Auth <span class="mut">+ ⌕</span></div>
+      <div class="it sel"><span class="star">★</span><span class="dot nu"></span>oauth-flow</div>
+      <div class="grp">▾ web-app</div><div class="it ind"><span class="dot wk"></span>login-form</div><div class="it ind"><span class="dot id"></span>signup-page</div><div class="add">＋ session</div>
+      <div class="grp">▾ api</div><div class="it ind"><span class="dot nw"></span>session-store</div></div>
+    <div class="term"><span class="dim">~/auth/api $</span> npm run dev<br><span class="gn2">➜ Local:</span> <span class="cy">http://localhost:5173/</span><br><br><span class="pk">●</span> Claude: PKCE flow wired — add tests?<br><span class="dim">› </span>_</div>
+    <div class="panel"><div class="hd">Artifacts<span class="mut">·Notes·Mem</span></div><div style="padding:10px"><div class="card"><div class="thumb"></div><div style="margin-top:5px;font-weight:600">login-mock</div><div class="mut" style="font-size:9.5px">html · 2 files</div></div></div></div>
+  </div></div>
+
+  <p class="sub">② Home dashboard</p>
+  <div class="page"><div data-top></div><div class="row2"><div data-rail></div>
+    <div class="body"><div class="grid g3">
+      <div class="card"><div class="ch">needs you</div><div class="big nuc">3</div></div>
+      <div class="card"><div class="ch">working</div><div class="big wkc">2</div></div>
+      <div class="card"><div class="ch">idle</div><div class="big idc">6</div></div></div>
+      <div class="card" style="flex:1"><div class="ch">your turn</div>
+        <div class="it" style="padding:2px 0"><span class="dot nu"></span>oauth-flow<span class="mut" style="margin-left:auto;font-size:9.5px">api · 2m</span></div>
+        <div class="it" style="padding:2px 0"><span class="dot nu"></span>token-service<span class="mut" style="margin-left:auto;font-size:9.5px">api · 5m</span></div></div>
+    </div></div></div>
+
+  <p class="sub">③ Projects</p>
+  <div class="page"><div data-top></div><div class="row2"><div data-rail></div>
+    <div class="body"><div class="hd" style="border:none;padding:0 2px"><b style="font-size:14px">Projects</b><span class="btn">＋ Add repo</span></div>
+      <div class="grid g3">
+        <div class="card"><div style="font-weight:700">web-app</div><div class="mut" style="font-size:9.5px">~/dev/web-app</div><div style="margin-top:6px"><span class="pill">Auth</span> <span class="pill">Billing</span></div></div>
+        <div class="card"><div style="font-weight:700">api</div><div class="mut" style="font-size:9.5px">~/dev/api</div><div style="margin-top:6px"><span class="pill">Auth</span></div></div>
+        <div class="card"><div style="font-weight:700">infra</div><div class="mut" style="font-size:9.5px">~/dev/infra</div><div style="margin-top:6px"><span class="pill">Deploy</span></div></div>
+      </div></div></div></div>
+
+  <p class="sub">④ Gallery</p>
+  <div class="page"><div data-top></div><div class="row2"><div data-rail></div>
+    <div class="col" style="width:110px"><div class="hd" style="font-size:10.5px">filter</div><div class="it sel">▣ all types</div><div class="it">🌐 html</div><div class="it">🖼 image</div><div class="it">◆ svg</div><div class="grp">feature</div><div class="it ind">Auth</div><div class="it ind">Billing</div></div>
+    <div class="body"><div class="grid g4">
+      <div class="card" style="padding:6px"><div class="thumb"></div><div style="font-size:9.5px;margin-top:4px">login-mock</div></div>
+      <div class="card" style="padding:6px"><div class="thumb" style="background:linear-gradient(135deg,#8a2f6a,#2c5a8a)"></div><div style="font-size:9.5px;margin-top:4px">flow.svg</div></div>
+      <div class="card" style="padding:6px"><div class="thumb" style="background:linear-gradient(135deg,#2f6a8a,#1c8a6a)"></div><div style="font-size:9.5px;margin-top:4px">report.html</div></div>
+      <div class="card" style="padding:6px"><div class="thumb" style="background:linear-gradient(135deg,#6a4f2f,#8a2c5a)"></div><div style="font-size:9.5px;margin-top:4px">chart.png</div></div>
+    </div></div></div></div>
+
+  <p class="sub">⑤ Memory / Graph</p>
+  <div class="page"><div data-top></div><div class="row2"><div data-rail></div>
+    <div class="graphwrap">
+      <div class="gedge" style="left:90px;top:70px;width:80px;transform:rotate(20deg)"></div>
+      <div class="gedge" style="left:90px;top:70px;width:70px;transform:rotate(-35deg)"></div>
+      <div class="gedge" style="left:170px;top:100px;width:90px;transform:rotate(15deg)"></div>
+      <div class="gnode big" style="left:84px;top:64px"></div><div class="gnode b" style="left:165px;top:95px"></div>
+      <div class="gnode p" style="left:150px;top:30px"></div><div class="gnode" style="left:255px;top:115px"></div><div class="gnode b" style="left:230px;top:55px"></div>
+      <span class="mut" style="position:absolute;left:84px;top:84px;font-size:9px">auth (god)</span>
+    </div>
+    <div class="panel" style="width:170px"><div class="hd">Conflicts <span class="mut">2</span></div>
+      <div style="padding:8px 10px"><div class="card" style="padding:7px;margin-bottom:7px"><div style="font-size:10px">token TTL: 15m vs 1h</div><div style="display:flex;gap:5px;margin-top:5px"><span class="pill">keep A</span><span class="pill">keep B</span></div></div>
+      <div class="hd" style="border:none;padding:0;font-size:10.5px">Proposed prefs</div><div class="card" style="padding:7px;margin-top:5px"><div style="font-size:10px">"always run typecheck"</div><div style="display:flex;gap:5px;margin-top:5px"><span class="pill" style="color:#73ffc6">approve</span><span class="pill">dismiss</span></div></div></div></div>
+  </div></div>
+
+  <p class="sub">⑥ Ops — read-only watch</p>
+  <div class="page"><div data-top></div><div class="row2"><div data-rail></div>
+    <div class="col" style="width:158px"><div class="hd" style="font-size:10.5px">ops</div>
+      <div class="it sel"><span class="dot wk"></span>rebuild-graph <span class="mut" style="margin-left:auto;font-size:9px">global</span></div>
+      <div class="it"><span class="dot nw"></span>consolidate <span class="mut" style="margin-left:auto;font-size:9px">feature</span></div>
+      <div class="it"><span class="dot id"></span>summarize <span class="mut" style="margin-left:auto;font-size:9px">queued</span></div></div>
+    <div class="term"><div style="position:absolute;top:8px;right:10px"><span class="badge" style="background:rgba(255,255,255,.07);color:#aab0d8;border-color:var(--gborder)">👁 view only</span></div><span class="dim">/graphify --update</span><br><span class="gn2">▸ extracting nodes…</span> 42/120<br><span class="cy">▸ communities: 6</span><br><span class="dim">›</span></div>
+  </div></div>
+
+  <p class="sub">⑦ Inbox</p>
+  <div class="page"><div data-top></div><div class="row2"><div data-rail></div>
+    <div class="body"><div class="hd" style="border:none;padding:0 2px"><b style="font-size:14px">Inbox <span class="mut" style="font-size:11px">· 3 need you</span></b></div>
+      <div class="card"><div class="it" style="padding:2px 0"><span class="dot nu"></span><b>oauth-flow</b><span class="mut" style="margin-left:auto;font-size:9.5px">api · 2m</span></div><div class="mut" style="font-size:10px;padding-left:14px">"Should I use PKCE for mobile?"</div><div style="display:flex;gap:6px;margin-top:6px;padding-left:14px"><span class="pill">open</span><span class="pill">mark handled</span></div></div>
+      <div class="card"><div class="it" style="padding:2px 0"><span class="dot nu"></span><b>token-service</b><span class="mut" style="margin-left:auto;font-size:9.5px">api · 5m</span></div><div class="mut" style="font-size:10px;padding-left:14px">"Tests pass — open a PR?"</div></div>
+    </div></div></div>
+
+  <p class="sub">⑧ Settings</p>
+  <div class="page"><div data-top></div><div class="row2"><div data-rail></div>
+    <div class="body"><b style="font-size:14px">Settings</b>
+      <div class="card"><div class="ch">General</div>
+        <div class="it" style="padding:3px 0;justify-content:space-between">Rail hover-expand <span class="pill" style="background:rgba(138,155,255,.25)">on</span></div>
+        <div class="it" style="padding:3px 0;justify-content:space-between">Hover delay <span class="pill">400ms</span></div>
+        <div class="it" style="padding:3px 0;justify-content:space-between">Theme <span class="pill" style="background:rgba(138,155,255,.25)">Aurora Solid</span></div></div>
+      <div class="card" style="border-color:rgba(255,97,150,.3)"><div class="ch danger">Danger zone</div><div style="display:flex;gap:6px"><span class="pill" style="color:#ff6196">Delete all sessions</span><span class="pill" style="color:#ff6196">Clear vault</span></div></div>
+    </div></div></div>
+
+  <p class="label">DRAWERS &amp; OVERLAYS (mild glass)</p>
+
+  <p class="sub">⑨ Artifact drawer · ⑩ Git-diff drawer</p>
+  <div class="two">
+    <div class="page" style="width:340px;height:230px;margin:0">
+      <div data-top></div><div class="row2"><div data-rail></div><div class="body" style="opacity:.5"><div class="grid" style="grid-template-columns:1fr 1fr"><div class="card" style="height:40px"></div><div class="card" style="height:40px"></div></div></div></div>
+      <div class="scrim"></div>
+      <div class="drawer"><div class="hd">login-mock <span class="pill">html</span></div><div style="margin:10px;border-radius:7px;background:#fff;height:120px;box-shadow:0 8px 24px rgba(0,0,0,.4)"><div style="padding:10px;color:#222;font-family:sans-serif"><b>Login</b><div style="height:8px;background:#8a9bff;border-radius:3px;margin:8px 0;width:70%"></div><div style="height:24px;background:#5ad6ff;border-radius:5px;width:50%"></div></div></div></div>
+    </div>
+    <div class="page" style="width:340px;height:230px;margin:0">
+      <div data-top></div><div class="row2"><div data-rail></div><div class="body" style="opacity:.5"></div></div>
+      <div class="scrim"></div>
+      <div class="drawer" style="width:64%"><div class="hd">git diff <span class="mut">AuthForm.tsx</span></div><div class="code" style="padding:10px"><span style="color:#73ffc6">+ const usePKCE = true;</span>
+<span style="color:#ff6196">- const usePKCE = false;</span>
+<span class="dim">  return challenge(</span>
+<span style="color:#73ffc6">+   sha256(verifier),</span>
+<span class="dim">  );</span></div></div>
+    </div>
+  </div>
+
+  <p class="sub">⑪ Live-server pane — solid white well + LIVE badge</p>
+  <div class="page" style="height:230px"><div data-top></div><div class="row2"><div data-rail></div>
+    <div class="col" style="width:130px"><div class="hd" style="font-size:10.5px">Auth</div><div class="it sel"><span class="dot wk"></span>login-form</div><div class="it"><span class="dot id"></span>signup</div></div>
+    <div style="position:relative;z-index:2;flex:1;background:#fff;margin:0"><div style="position:absolute;top:8px;right:10px"><span class="badge" style="background:rgba(255,59,107,.16);color:#ff6196;border-color:rgba(255,59,107,.4)">● LIVE :5173</span></div><div style="padding:16px;color:#1a1a2e;font-family:sans-serif"><b style="font-size:15px">Welcome back</b><div style="height:10px;background:#e6e8f5;border-radius:4px;margin:10px 0;width:80%"></div><div style="height:30px;background:linear-gradient(135deg,#8a9bff,#5ad6ff);border-radius:7px;width:120px;margin-top:14px"></div></div></div>
+  </div></div>
+
+  <p class="label">POPUPS (mild glass)</p>
+  <div class="two">
+    <div><p class="sub">⑫ Command palette (⌘K)</p>
+      <div class="mini"><div class="palette"><div style="padding:8px 11px;border-bottom:1px solid rgba(255,255,255,.12);color:#aab0d8;font-size:10.5px">⌕ oauth</div>
+        <div class="it" style="padding:5px 11px"><span class="dot nu"></span>oauth-flow <span class="mut" style="margin-left:auto;font-size:9px">session</span></div>
+        <div class="it sel" style="padding:5px 11px"><span class="mut">◆</span> Auth <span class="mut" style="margin-left:auto;font-size:9px">feature</span></div>
+        <div class="it" style="padding:5px 11px"><span class="mut">📄</span> "OAuth via PKCE" <span class="mut" style="margin-left:auto;font-size:9px">note</span></div></div></div></div>
+
+    <div><p class="sub">⑬ Context menu</p>
+      <div class="mini"><div class="ctx"><div class="it">Open</div><div class="it">★ Star</div><div class="it">Rename</div><div class="it">Rename with AI</div><div class="it">Move to feature</div><div class="it" style="border-top:1px solid rgba(255,255,255,.1);margin-top:3px;padding-top:6px">Mark handled → idle</div><div class="it danger">Close</div></div></div></div>
+
+    <div><p class="sub">⑭ Confirm modal</p>
+      <div class="mini"><div class="scrim" style="border-radius:11px"></div><div class="modal" style="width:220px"><div style="font-weight:700;margin-bottom:5px">Clear entire vault?</div><div class="mut" style="font-size:10px;line-height:1.5">Type <span class="pill">CLEAR</span> to confirm. Hard reset — not reversible.</div><div style="display:flex;gap:7px;margin-top:11px;justify-content:flex-end"><span class="pill" style="padding:4px 10px">Cancel</span><span class="pill" style="padding:4px 10px;color:#ff6196;border-color:rgba(255,97,150,.4)">Clear</span></div></div></div></div>
+
+    <div><p class="sub">⑮ Toast + ⑯ Rail hover-expand</p>
+      <div class="mini"><div class="railx"><div class="it"><span class="av on" style="width:22px;height:22px">Au</span> Auth</div><div class="it"><span class="av off" style="width:22px;height:22px">Pa</span> Payments</div><div class="it"><span class="av off" style="width:22px;height:22px">Da</span> Data</div></div>
+        <div class="toast"><div style="font-weight:600;color:#73ffc6;font-size:10.5px">✓ Live server :5173</div><div class="mut" style="font-size:9.5px;margin-top:2px">opened in a Live pane</div></div></div></div>
+  </div>
+
+</div>
+
+<script>
+  var TOP='<div class="gtop"><span class="brand"></span><b style="font-size:10.5px">Agent Tower</b><span class="gnav">⌂ ▤ ◫ ◔ ▥ ⚒ ⚑</span><span class="search">⌕ search everything…</span><span class="gear">⚙</span></div>';
+  var RAIL='<div class="grail"><div class="av on">Au</div><div class="av off">Pa</div><div class="av off">Da</div><div class="av off">+</div></div>';
+  document.querySelectorAll('[data-top]').forEach(function(e){e.outerHTML=TOP;});
+  document.querySelectorAll('[data-rail]').forEach(function(e){e.outerHTML=RAIL;});
+</script>
