@@ -37,6 +37,20 @@ export function makeArtifactsRouter(deps: Deps): express.Router {
     res.json({ ok: true, id, slug, scope: result.scope });
   });
 
+  // Meta-only `url` artifact (Artifacts v2 live-server): a session's localhost server is
+  // promoted to a first-class artifact rendered live via the /api/live reverse proxy.
+  r.post('/api/artifacts/url', (req: express.Request, res: express.Response) => {
+    const { registerUrlArtifact } = require('../../lib/artifacts/url');
+    const result = registerUrlArtifact(req.body || {});
+    if (!result.ok) return res.status(result.code || 400).json({ error: result.error });
+    const { id } = result;
+    const { session, slug, url, type, title, feature, project } = result.record;
+    const msg = { type: 'artifact', sessionId: session, id, project, feature, slug, title, entry: null, artifactType: type, url };
+    const live = deps.sessions.get(session);
+    if (live) deps.broadcast(live, msg as any); else deps.broadcastAll(msg as any);
+    res.json({ ok: true, id, slug });
+  });
+
   r.use(artifactsRouter());
 
   return r;

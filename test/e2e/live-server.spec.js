@@ -1,0 +1,40 @@
+// Live-server (url) artifacts + the /api/live proxy. Fixture upstream servers are stood
+// up IN-test (never the real brainstorm companion). Thumbnails disabled by harness default.
+//
+// NOTE on the sniffer tests: `port-detected` is a LIVE frame (broadcast from the PTY
+// onData path), not replayed on attach. So a URL echoed at spawn is gone by the time a
+// client attaches. The robust, deterministic pattern is: spawn plain `cat`, ATTACH first,
+// then FEED the localhost URL as input — `cat` echoes it → onData sniffs → the frame fires
+// with the client already subscribed.
+const { test, expect } = require('@playwright/test');
+const http = require('http');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const { startServer } = require('../helpers/server');
+const { connect, sleep } = require('../helpers/ws');
+
+const CWD = process.cwd();
+async function post(b, p, body) { const r = await fetch(`${b}${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) }); return { status: r.status, json: await r.json().catch(() => null) }; }
+async function get(b, p) { const r = await fetch(`${b}${p}`); return { status: r.status, json: await r.json().catch(() => null) }; }
+async function newSession(b, extra) { const r = await post(b, '/api/sessions', { path: CWD, cmd: 'cat', ...(extra || {}) }); expect(r.status).toBe(201); return r.json; }
+const aidFor = (createdBy, slug) => crypto.createHash('sha1').update(`${createdBy}:${slug}`).digest('hex').slice(0, 12);
+
+test('url artifact: POST /api/artifacts/url creates a meta-only url artifact (no entry file)', async () => {
+  const srv = await startServer();
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    const r = await post(srv.baseURL, '/api/artifacts/url', { session: s.id, port: 5173 });
+    expect(r.status).toBe(200);
+    const aid = aidFor(s.id, 'localhost-5173');
+    expect(r.json.id).toBe(aid);
+
+    const metaPath = path.join(srv.vaultDir, 'artifacts', aid, 'meta.json');
+    const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+    expect(meta).toMatchObject({ id: aid, type: 'url', url: 'http://localhost:5173', port: 5173, live: true, createdBy: s.id });
+    expect(fs.readdirSync(path.join(srv.vaultDir, 'artifacts', aid))).toEqual(['meta.json']); // meta only
+
+    const list = await get(srv.baseURL, '/api/artifacts');
+    expect(list.json.artifacts.find((a) => a.id === aid)).toMatchObject({ type: 'url', url: 'http://localhost:5173' });
+  } finally { await srv.stop(); }
+});
