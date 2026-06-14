@@ -1,6 +1,6 @@
 # P5 — Theme 2a Context-Menu Primitive: Progress
 
-**Branch:** feat/agent-control-tower  
+**Branch:** worktree-agent-a2b68221acb5e0ff3  
 **Worktree:** agent-a2b68221acb5e0ff3  
 **Status:** DONE_WITH_CONCERNS
 
