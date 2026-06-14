@@ -201,6 +201,8 @@ export function makeSessionsRouter(deps: Deps): express.Router {
     if (!session.meta.added_dirs.includes(dir)) session.meta.added_dirs.push(dir);
     writeSessionMeta(session.id, session.meta);
     try { trackProject(dir); } catch { /* ignore */ }
+    // Live-inject into the running PTY so the dir takes effect now (skip mid-turn 'working').
+    if (session.status !== 'working') { try { session.pty.write(`/add-dir ${dir}\r`); } catch { /* ignore */ } }
     deps.broadcast(session, { type: 'tree', sessionId: session.id });
     res.json({ ok: true, added_dirs: session.meta.added_dirs });
   });
