@@ -5,6 +5,8 @@
 // ⚙ settings. ⌘K is the at-scale switcher. Mono labels; 1px-bordered buttons, accent
 // border on hover/active (no filled buttons) — Slate (Appendix A).
 import type { AppView, Feature, GlobalViewKey } from '../types';
+import { useContextMenu } from './ContextMenu';
+import { useDialog } from '../hooks/useDialog';
 
 const GLOBAL_VIEWS: { key: GlobalViewKey; glyph: string; label: string }[] = [
   { key: 'home', glyph: '▦', label: 'Home' },
@@ -56,6 +58,25 @@ export default function Rail({
   features, activeFid, view, onView, onSelectFeature,
   onAddFeature, onSettings, onCommandPalette, needsYouCount = 0,
 }: RailProps) {
+  const openMenu = useContextMenu();
+  const dialog = useDialog();
+  // Right-click a feature avatar: Rename feature (#8) + Add repo… (#9, reuses POST …/repos).
+  const featureMenu = (f: Feature) => [
+    {
+      label: 'Rename feature',
+      onClick: async () => {
+        const name = await dialog.prompt('New feature name:', { title: 'Rename feature', default: f.name });
+        if (name) await fetch(`/api/features/${f.id}/rename`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
+      },
+    },
+    {
+      label: 'Add repo…',
+      onClick: async () => {
+        const repo = await dialog.prompt('Repo path to add to this feature:', { title: `Add repo to ${f.name}` });
+        if (repo) await fetch(`/api/features/${f.id}/repos`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: repo }) });
+      },
+    },
+  ];
   return (
     <nav
       aria-label="Global navigation"
@@ -122,6 +143,7 @@ export default function Rail({
               key={f.id}
               type="button"
               onClick={() => onSelectFeature(f.id)}
+              onContextMenu={(e) => openMenu(e, featureMenu(f))}
               title={f.name}
               aria-label={`Feature ${f.name}`}
               aria-current={isActive ? 'page' : undefined}
