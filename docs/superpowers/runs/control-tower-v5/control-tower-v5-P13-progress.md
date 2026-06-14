@@ -40,18 +40,34 @@ The `SettingsPage.tsx` does NOT have `wired: true` on `railHoverExpand` (out of 
 the Settings UI shows "soon" for the Rail expand toggle — but the actual setting IS persisted and
 read. A follow-on can mark it `wired: true` in SettingsPage.tsx to make the toggle interactive.
 
-### 3. z-index interaction (critical fix from advisor review)
-The plan stub specified `z-30` for the overlay. The `<nav>` is `relative z-50`. Since they are
-siblings (nav first in DOM), `z-30` would paint the overlay BEHIND the 52px nav, occluding icons
-and the start of every label.
+### 3. Overlay position: left-[52px], NOT left-0 (deviation from plan stub; critical)
 
-Fix applied: overlay uses `z-[55]` (> z-50), so it paints on top of the collapsed rail. The
-overlay's full 200px width is unoccluded. The `toBeVisible()` and `toContainText()` spec
-assertions would NOT catch occlusion (CSS/DOM checks only), so this fix was required beyond
-what the spec validates.
+**Plan stub specified `left-0`, `z-30`.** Both were incorrect and had to be changed.
 
-The z-[55] overlay does not conflict with z-40 right-side drawers (NeedsYouDrawer,
-ArtifactDrawer) — they are spatially disjoint (overlay is left ≤200px; drawers slide from right).
+**z-30 → z-[55]**: The `<nav>` is `relative z-50`. A sibling overlay at `z-30` would paint
+BEHIND the nav, occluding icons and label start. The overlay must be `z-[55]` (> z-50) to paint
+on top and be fully readable. The `toBeVisible()` and `toContainText()` Playwright assertions do
+NOT catch CSS occlusion, so this fix was required beyond what the spec validates.
+
+**left-0 → left-[52px]**: The plan assumed the overlay would paint over and replace the collapsed
+nav's interactive surface. In practice, this caused two test failures discovered during
+implementation:
+  - `needs-you.spec.js`: clicking `rail-global-inbox` failed — the overlay at `left-0` + `z-[55]`
+    intercepted pointer events to the nav buttons behind it.
+  - `dialogs.spec.js`: clicking vault folder targets failed — overlay expanded on top of content.
+
+Fix: overlay is positioned at `left-[52px]` (to the RIGHT of the collapsed 52px nav), so the
+collapsed nav buttons are fully accessible and never covered by the overlay. The visual result is
+equivalent — the expanded panel appears adjacent to the nav, totaling 252px wide — but the
+collapsed rail remains click-through.
+
+Auto-dismiss on nav click: `onClick={() => setHovered(false)}` on the `<nav>` element closes the
+overlay immediately when any rail button is clicked (event bubbles from child buttons to nav).
+This ensures that after navigating away via a rail button, subsequent clicks on content at the
+same x-range (52–252px) are not intercepted by the overlay.
+
+The z-[55] overlay does not conflict with z-40 right-side drawers (NeedsYouDrawer, ArtifactDrawer)
+— they are spatially disjoint (overlay is left ≤252px; drawers slide from right).
 
 ### 4. Outer wrapper approach
 The `<nav>` previously had `shrink-0` on itself. The wrapper `<div className="relative shrink-0"
@@ -72,6 +88,7 @@ the mouse enters the overlay's z-plane.
 - `(cd web && npx tsc -p tsconfig.json --noEmit)`: PASS (no output)
 - `npm run build`: PASS (built in 9.13s)
 - `npx playwright test test/e2e/rail-hover.spec.js`: 1 passed (3.1s)
-- `npm test` (full suite): running — pre-existing failures in gallery.spec.js #65/#66,
-  artifacts-ui.spec.js #8/#13, dialogs.spec.js #41 are known flakes/pre-existing (not
-  caused by this change; Rail.tsx / App.tsx changes are additive only).
+- `npm test` (full suite): 209 passed, 1 failed — `artifacts-ui.spec.js:99` (opacity-poll
+  timing for toast fade animation, 6s poll timeout). **Confirmed pre-existing**: ran the same
+  test in isolation against `9dd4c33` (pre-P13 baseline, `git checkout 9dd4c33 -- App.tsx
+  Rail.tsx` + rebuild) — same failure, same error. Not caused by P13.
