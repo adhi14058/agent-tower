@@ -35,20 +35,20 @@ test('vault mutations: mkdir + move freeform files; structural files are locked'
   } finally { await srv.stop(); }
 });
 
-test('vault mutations: digest.md + memory scope roots are locked; freeform notes mutate', async () => {
+test('vault mutations: memory scope roots locked; digest.md + freeform notes mutate', async () => {
   const srv = await startServer();
   try {
-    // A scope digest is structural (read-only) for every mutating verb.
-    fs.mkdirSync(path.join(srv.vaultDir, 'memory', 'project', 'demo'), { recursive: true });
-    fs.writeFileSync(path.join(srv.vaultDir, 'memory', 'project', 'demo', 'digest.md'), '# d');
-    expect((await req(srv.baseURL, 'PUT', '/api/vault/memory/project/demo/digest.md', { content: 'x' })).status).toBe(403);
-    expect((await req(srv.baseURL, 'DELETE', '/api/vault/memory/project/demo/digest.md')).status).toBe(403);
-
     // The memory/feature + memory/project scope roots are locked.
+    fs.mkdirSync(path.join(srv.vaultDir, 'memory', 'project', 'demo'), { recursive: true });
     expect((await req(srv.baseURL, 'POST', '/api/vault/memory/project')).status).toBe(403);
     expect((await req(srv.baseURL, 'PATCH', '/api/vault/memory/feature', { to: 'memory/feat2' })).status).toBe(403);
 
-    // But a freeform note INSIDE a memory scope mutates freely (only meta/digest/roots are locked).
+    // digest.md is DELIBERATELY NOT locked — the pinned/editable-digest feature writes
+    // it through this same route (memory-ui.spec.js). PUT/DELETE on a digest succeed.
+    expect((await req(srv.baseURL, 'PUT', '/api/vault/memory/project/demo/digest.md', { content: '# d' })).status).toBe(200);
+    expect((await req(srv.baseURL, 'DELETE', '/api/vault/memory/project/demo/digest.md')).status).toBe(200);
+
+    // A freeform note INSIDE a memory scope mutates freely (only meta/web/roots are locked).
     expect((await req(srv.baseURL, 'PUT', '/api/vault/memory/project/demo/note.md', { content: '# n' })).status).toBe(200);
     expect((await req(srv.baseURL, 'PATCH', '/api/vault/memory/project/demo/note.md', { to: 'memory/project/demo/note2.md' })).status).toBe(200);
     expect(fs.existsSync(path.join(srv.vaultDir, 'memory', 'project', 'demo', 'note2.md'))).toBe(true);

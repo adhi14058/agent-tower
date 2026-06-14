@@ -15,6 +15,17 @@ Worktree branch: `worktree-agent-a4c77f21dd0787319`
 
 ## REVIEW-ME
 
+### DEVIATION from the plan's literal isStructural — digest.md is NOT locked (reversible)
+The plan's `isStructural` snippet locks `digest.md`. I DELIBERATELY dropped `digest.md` from BOTH the server
+guard (`lib/vault/files-router.js#isStructural`) AND the client mirror (`VaultPage#isStructuralClient`).
+Reason: the pinned/editable-digest feature writes `digest.md` through this same `/api/vault/*` route — see
+`test/e2e/memory-ui.spec.js:114` ("a PINNED digest survives…") which `PUT`s `features/auth/digest.md` and asserts
+`put.ok === true`, plus the `<!-- pinned -->` editable-digest stance documented in CLAUDE.md. Keeping the plan's
+lock would 403 that PUT and break a shipped, tested feature. Locked set retained: `web.json`, any `meta.json`,
+the scope root dirs, and `memory/feature` + `memory/project` roots. **Reversible:** if P6 truly intends to revoke
+editable digests (nothing in the plan says so), re-add `base === 'digest.md'` to both `isStructural` functions
+and revert `vault-mutations.spec.js` test 2's digest assertions to expect 403.
+
 ### Real spec filename
 The plan names `test/e2e/vault.spec.js` for the UI three-pane/mutation tests, but that file does NOT exist.
 The REAL vault UI spec is **`test/e2e/vault-ui.spec.js`**. All UI (browser) test additions/edits go there.
@@ -71,18 +82,22 @@ Two distinct cases:
     and replace each `vault-node-p.html` / `vault-node-q.html` click with folder-select
     (`vault-folder-pages`) → file-click (`vault-file-pages/p.html` / `vault-file-pages/q.html`).
   - `test/e2e/vault-editor-css.spec.js` (`noteRel = 'note.md'`): change `noteRel` to `'notes/note.md'`
-    (the `fs.writeFileSync(path.join(srv.vaultDir, noteRel) ...)` will create `notes/note.md`; add a
-    `fs.mkdirSync(path.dirname(...), {recursive:true})` if needed). Replace the `vault-node-${noteRel}`
+    AND add `fs.mkdirSync(path.join(srv.vaultDir, 'notes'), { recursive: true })` BEFORE the
+    `fs.writeFileSync(path.join(srv.vaultDir, noteRel), ...)` — REQUIRED, the writeFileSync fails without the
+    parent dir (`fs` and `path` are already imported in that spec). Replace the `vault-node-${noteRel}`
     visible+click with: click `[data-testid="vault-folder-notes"]` then click `[data-testid="vault-file-${noteRel}"]`.
 
 (For reference, the in-lane `test/e2e/vault-ui.spec.js` already adopts the `openVaultFile(page, rel)` helper for
 exactly this two-step folder→file open; the same helper can be lifted into the three specs above.)
 
-### Files-pane right-click = whole-folder menu (footgun, but per-plan)
-The files pane's `onContextMenu` fires `folderMenu(selectedDir)` (the plan's literal Task-3 wiring). That menu
-includes Rename/Delete of the WHOLE selected folder. So right-clicking empty files-pane space exposes a
-"Delete <folder>" — a footgun. Kept as specified by the plan; flagging for review. (Per-file right-click
-correctly uses `fileMenu(rel)`.)
+### Footguns from the plan's literal menu wiring (kept per-plan)
+Two same-class footguns, both exactly per the plan's Task-3 spec, kept as specified and flagged for review:
+- The files pane's `onContextMenu` fires `folderMenu(selectedDir)` — that menu includes Rename/Delete of the
+  WHOLE selected folder, so right-clicking empty files-pane space exposes "Delete <folder>".
+- The folders-pane root `onContextMenu` fires `folderMenu('')` — `''` is non-structural, so it exposes
+  Rename/Delete of the vault ROOT itself.
+(Per-file right-click correctly uses `fileMenu(rel)`. A reviewer may want to suppress Rename/Delete when
+`rel === ''` and on the files-pane-empty menu, but the plan does not ask for it.)
 
 ### reloadTree must also loadRoots (bug caught by hand-trace)
 `reloadTree()` calls BOTH `loadRoots()` (so a NEW top-level folder created at root appears — the root folder

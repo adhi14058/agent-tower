@@ -177,13 +177,14 @@ function classify(rel: string): FileKind {
 }
 
 // Mirror of the server's isStructural (lib/vault/files-router.js): web.json, any
-// meta.json/digest.md, the scope root dirs, and memory/feature + memory/project are
-// locked (no rename/move/delete; locked rows expose only Copy path). Keep in sync.
+// meta.json, the scope root dirs, and memory/feature + memory/project are locked
+// (no rename/move/delete; locked rows expose only Copy path). digest.md is NOT
+// locked (the pinned/editable-digest feature writes it) — keep in sync with the server.
 const SCOPE_ROOTS = new Set(['features', 'sessions', 'artifacts', 'memory', 'preferences', 'assets']);
 function isStructuralClient(rel: string): boolean {
   const parts = String(rel || '').split('/').filter(Boolean);
   const base = parts[parts.length - 1] || '';
-  if (rel === 'web.json' || base === 'meta.json' || base === 'digest.md') return true;
+  if (rel === 'web.json' || base === 'meta.json') return true;
   if (parts.length === 1 && SCOPE_ROOTS.has(parts[0])) return true;
   if (parts.length === 2 && parts[0] === 'memory' && (parts[1] === 'feature' || parts[1] === 'project')) return true;
   return false;
