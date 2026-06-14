@@ -199,3 +199,40 @@ test('gallery: drawer ⤢ expands to full-window (w-screen)', async ({ page }) =
     }).toBeGreaterThan(page.viewportSize().width * 0.98); // ~full window
   } finally { await srv.stop(); }
 });
+
+// Sharing (#18): the ⌘K "link artifact" action references an artifact into the ACTIVE
+// session (it becomes borrowed there). The query param does not drive activeId, so the
+// borrower is activated explicitly (rail feature → tree row) before opening the palette.
+const crypto = require('crypto');
+const aidFor = (createdBy, slug) =>
+  crypto.createHash('sha1').update(`${createdBy}:${slug}`).digest('hex').slice(0, 12);
+
+test('palette: "link artifact" references the artifact into the active session', async ({ page }) => {
+  const srv = await startServer();
+  try {
+    const a = await newSession(srv.baseURL, { feature: 'Auth' });
+    const b = await newSession(srv.baseURL, { feature: 'Billing' });
+    seedFile(srv.vaultDir, a.id, 'chart', 'index.html', '<h1>chart</h1>');
+    await post(srv.baseURL, '/api/artifacts', { session: a.id, slug: 'chart' });
+    const aid = aidFor(a.id, 'chart');
+
+    await page.goto(srv.baseURL);
+    await page.waitForSelector('[data-testid="app-shell"]');
+    // Make session b the ACTIVE one (boot may activate a's feature).
+    await page.locator(`[data-testid="rail-feature-${b.feature}"]`).click();
+    await page.waitForSelector(`[data-testid="tree-session-${b.id}"]`, { timeout: 8000 });
+    await page.locator(`[data-testid="tree-session-${b.id}"]`).click();
+
+    await page.keyboard.press('Meta+k');
+    await page.waitForSelector('[data-testid="command-palette"]', { timeout: 5000 });
+    await page.getByTestId('command-palette-input').fill('chart');
+    await page.getByText(/🔗 chart/).click();
+
+    // Now it's borrowed in B.
+    await expect.poll(async () => {
+      const list = await (await fetch(`${srv.baseURL}/api/artifacts?session=${b.id}`)).json();
+      const hit = list.artifacts.find((x) => x.id === aid);
+      return hit ? hit.borrowed : null;
+    }).toBe(true);
+  } finally { await srv.stop(); }
+});

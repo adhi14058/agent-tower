@@ -3,9 +3,12 @@
 // with an ARIA combobox/listbox pattern. Selecting a feature shows it; a project
 // opens the Projects detail; a session activates it (and selects its feature).
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Feature, ProjectSummary, SessionSummary } from '../types';
+import type { Artifact, Feature, ProjectSummary, SessionSummary } from '../types';
 
-// Tiny subsequence fuzzy match + score (lower = better; -1 = no match).
+// Tiny subsequence fuzzy match + score (lower = better; Infinity = no match). A perfectly
+// adjacent match can legitimately score as low as -(needle.length-1), so -1 is a REAL score
+// (e.g. "chart" vs "🔗 chart") — using it as the no-match sentinel would wrongly drop that
+// item. Infinity is unreachable by a real score, so no-match sorts worst, never collides.
 function fuzzyScore(needle: string, hay: string): number {
   const n = needle.toLowerCase();
   const h = hay.toLowerCase();
@@ -14,7 +17,7 @@ function fuzzyScore(needle: string, hay: string): number {
   for (let ni = 0; ni < n.length; ni++) {
     const c = n[ni];
     const found = h.indexOf(c, hi);
-    if (found === -1) return -1;
+    if (found === -1) return Infinity;
     score += found - hi;                       // gaps cost
     if (lastHit !== -1 && found === lastHit + 1) score -= 1; // reward adjacency
     lastHit = found;
@@ -26,7 +29,8 @@ function fuzzyScore(needle: string, hay: string): number {
 type PaletteItem =
   | { kind: 'feature'; id: string; title: string; sub: string; payload: Feature }
   | { kind: 'session'; id: string; title: string; sub: string; payload: SessionSummary }
-  | { kind: 'project'; id: string; title: string; sub: string; payload: ProjectSummary };
+  | { kind: 'project'; id: string; title: string; sub: string; payload: ProjectSummary }
+  | { kind: 'artifact'; id: string; title: string; sub: string; payload: Artifact };
 
 interface CommandPaletteProps {
   open: boolean;
@@ -34,13 +38,16 @@ interface CommandPaletteProps {
   features: Feature[];
   sessions: SessionSummary[];
   projects: ProjectSummary[];
+  artifacts: Artifact[];
   onActivateSession: (id: string) => void;
   onOpenProject: (p: ProjectSummary) => void;
   onOpenFeature: (fid: string) => void;
+  // Sharing (#18): "link artifact" — reference an artifact into the active session.
+  onLinkArtifact: (a: Artifact) => void;
 }
 
 export default function CommandPalette({
-  open, onClose, features, sessions, projects, onActivateSession, onOpenProject, onOpenFeature,
+  open, onClose, features, sessions, projects, artifacts, onActivateSession, onOpenProject, onOpenFeature, onLinkArtifact,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
   const [cursor, setCursor] = useState(0);
@@ -53,17 +60,15 @@ export default function CommandPalette({
       ...features.map((f): PaletteItem => ({ kind: 'feature', id: `feat:${f.id}`, title: f.name, sub: `spans ${f.projects.length} repo${f.projects.length === 1 ? '' : 's'}`, payload: f })),
       ...sessions.map((s): PaletteItem => ({ kind: 'session', id: s.id, title: s.name || s.label, sub: `${featName.get(s.feature) ?? s.feature} ▸ ${s.projectName || s.project}`, payload: s })),
       ...projects.map((p): PaletteItem => ({ kind: 'project', id: `proj:${p.path}`, title: p.name, sub: p.path, payload: p })),
+      ...artifacts.map((a): PaletteItem => ({ kind: 'artifact', id: `art:${a.id}`, title: `🔗 ${a.title || a.slug}`, sub: 'link into the active session', payload: a })),
     ];
     if (!query) return base;
     return base
-      .map((it) => ({ it, score: Math.min(...[it.title, it.sub].map((t) => {
-        const s = fuzzyScore(query, t);
-        return s === -1 ? Infinity : s;
-      })) }))
+      .map((it) => ({ it, score: Math.min(...[it.title, it.sub].map((t) => fuzzyScore(query, t))) }))
       .filter((x) => x.score !== Infinity)
       .sort((a, b) => a.score - b.score)
       .map((x) => x.it);
-  }, [query, features, sessions, projects]);
+  }, [query, features, sessions, projects, artifacts]);
 
   useEffect(() => { if (open) { setQuery(''); setCursor(0); setTimeout(() => inputRef.current?.focus(), 0); } }, [open]);
   useEffect(() => { setCursor(0); }, [query]);
@@ -74,6 +79,7 @@ export default function CommandPalette({
     if (!it) return;
     if (it.kind === 'session') onActivateSession(it.payload.id);
     else if (it.kind === 'feature') onOpenFeature(it.payload.id);
+    else if (it.kind === 'artifact') onLinkArtifact(it.payload);
     else onOpenProject(it.payload);
     onClose();
   };

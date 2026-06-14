@@ -90,6 +90,8 @@ export default function App() {
 
   const [inboxCount, setInboxCount] = useState(0);
   const [insightsRefresh, setInsightsRefresh] = useState(0);
+  // Sharing (#18): the gallery feed, surfaced as ⌘K "link artifact" targets.
+  const [allArtifacts, setAllArtifacts] = useState<Artifact[]>([]);
 
   const activeSession = useMemo(() => sessions.find((s) => s.id === activeId) ?? null, [sessions, activeId]);
   const selectedFeature = useMemo(() => features.find((f) => f.id === selectedFid) ?? null, [features, selectedFid]);
@@ -161,6 +163,11 @@ export default function App() {
     fetch('/api/inbox').then((r) => (r.ok ? r.json() : null)).then((r) => setInboxCount(r?.count ?? 0)).catch(() => {});
   }, []);
   useEffect(() => { refreshInbox(); }, [refreshInbox]);
+
+  // --- artifacts feed (⌘K "link artifact" targets) -----------------------------
+  useEffect(() => {
+    fetch('/api/artifacts').then((r) => r.json()).then((d) => setAllArtifacts(d.artifacts ?? [])).catch(() => {});
+  }, [insightsRefresh]);
 
   // --- live socket updates -----------------------------------------------------
   useEffect(() => {
@@ -479,9 +486,15 @@ export default function App() {
         features={features}
         sessions={sessions}
         projects={projects}
+        artifacts={allArtifacts}
         onActivateSession={activate}
         onOpenProject={openProjectDetail}
         onOpenFeature={selectFeature}
+        onLinkArtifact={async (a) => {
+          if (!activeId) return;
+          await fetch(`/api/artifacts/${a.id}/ref`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ session: activeId }) });
+          setPaletteOpen(false);
+        }}
       />
 
       {/* the single shared artifact drawer — above the global/project overlay (z-40) */}
