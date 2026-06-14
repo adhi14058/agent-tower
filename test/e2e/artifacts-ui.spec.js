@@ -188,3 +188,23 @@ test('artifacts tab: md renders via markdown-it (a GFM table becomes a <table>)'
     await expect(page.locator('[data-testid="artifact-md"] td')).toContainText(['1', '2']);
   } finally { await srv.stop(); }
 });
+
+// Task 3: the ⧉ "open in main" toolbar control mounts the artifact in the main pane as an
+// overlay over the live terminal — which stays in the DOM (hidden, not disposed), so the
+// attach-once replay invariant is preserved.
+test('artifacts tab: ⧉ opens the artifact in the main pane over the (still-mounted) terminal', async ({ page }) => {
+  const srv = await startServer();
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    seedStaging(srv.vaultDir, s.id, 'rep', 'index.html', '<h1>main-pane</h1>');
+    await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'rep' });
+    await page.goto(`${srv.baseURL}/?session=${s.id}`);
+    await openArtifactsTab(page, srv, s);
+    await page.getByTestId('viewer-main').click();
+    await expect(page.getByTestId('main-artifact-overlay')).toBeVisible();
+    // the terminal node is still in the DOM (hidden, not disposed)
+    await expect(page.locator(`[data-testid="terminal-${s.id}"]`)).toHaveCount(1);
+    await page.getByTestId('main-close').click();
+    await expect(page.getByTestId('main-artifact-overlay')).toHaveCount(0);
+  } finally { await srv.stop(); }
+});

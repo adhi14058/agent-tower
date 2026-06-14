@@ -13,6 +13,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Artifact } from '../types';
 import { renderMarkdown } from '../lib/markdown';
+import { openInMain, requestExpandPanel } from '../lib/previewHome';
+import { openArtifactDrawer } from '../lib/artifactDrawer';
 
 type RenderMode = 'html' | 'md' | 'json' | 'image' | 'svg' | 'code';
 
@@ -59,7 +61,12 @@ function Markdown({ text }: { text: string }) {
   );
 }
 
-export default function ArtifactViewer({ artifact }: { artifact: Artifact }) {
+export default function ArtifactViewer({
+  artifact, controls,
+}: {
+  artifact: Artifact;
+  controls?: ('expand' | 'main' | 'fullscreen')[];
+}) {
   const entry = artifact.entry || 'index.html';
   const mode = modeFor(entry);
   const src = artifactFileSrc(artifact);
@@ -89,12 +96,41 @@ export default function ArtifactViewer({ artifact }: { artifact: Artifact }) {
 
   return (
     <div className="h-full flex flex-col min-w-0" data-testid="artifact-viewer" data-mode={mode} data-slug={artifact.slug}>
-      {/* viewer bar: filename + render mode */}
-      <div className="flex items-baseline gap-2 px-2 py-1 border-b border-border-1 shrink-0">
+      {/* viewer bar: filename + (optional toolbar) + render mode */}
+      <div className="flex items-center gap-2 px-2 py-1 border-b border-border-1 shrink-0">
         <span className="font-mono text-text-2 text-[11px] truncate" title={entry}>{fileName}</span>
-        <span data-testid="artifact-mode" className="ml-auto font-mono text-[10px] text-text-3 border border-border-2 rounded-pill px-1.5 py-0.5">
-          {MODE_LABEL[mode]}
-        </span>
+        <div className="ml-auto flex items-center gap-1.5 shrink-0">
+          {controls?.includes('expand') && (
+            <button
+              type="button"
+              data-testid="viewer-expand"
+              title="Expand panel"
+              onClick={requestExpandPanel}
+              className="font-mono text-[11px] text-text-2 border border-border-2 rounded-sm px-2 py-0.5 hover:border-accent hover:text-text-1 transition-colors"
+            >⤢</button>
+          )}
+          {controls?.includes('main') && (
+            <button
+              type="button"
+              data-testid="viewer-main"
+              title="Open in main"
+              onClick={() => openInMain(artifact)}
+              className="font-mono text-[11px] text-text-2 border border-border-2 rounded-sm px-2 py-0.5 hover:border-accent hover:text-text-1 transition-colors"
+            >⧉</button>
+          )}
+          {controls?.includes('fullscreen') && (
+            <button
+              type="button"
+              data-testid="viewer-fullscreen"
+              title="Fullscreen"
+              onClick={() => openArtifactDrawer(artifact)}
+              className="font-mono text-[11px] text-text-2 border border-border-2 rounded-sm px-2 py-0.5 hover:border-accent hover:text-text-1 transition-colors"
+            >⛶</button>
+          )}
+          <span data-testid="artifact-mode" className="font-mono text-[10px] text-text-3 border border-border-2 rounded-pill px-1.5 py-0.5">
+            {MODE_LABEL[mode]}
+          </span>
+        </div>
       </div>
 
       <div className="flex-1 min-h-0 p-2 flex">

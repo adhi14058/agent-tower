@@ -138,7 +138,7 @@ export default function ArtifactsTab({ session }: { session: SessionSummary }) {
       {/* viewer */}
       <div className="flex-1 min-h-0">
         {current ? (
-          <ArtifactViewer artifact={current} />
+          <ArtifactViewer artifact={current} controls={['expand', 'main', 'fullscreen']} />
         ) : (
           <div
             data-testid="artifacts-stage-empty"

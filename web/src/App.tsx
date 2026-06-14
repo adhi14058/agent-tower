@@ -28,9 +28,11 @@ import ProjectsPage from './pages/ProjectsPage';
 import FeatureBoard from './pages/FeatureBoard';
 import GalleryPage from './pages/GalleryPage';
 import ArtifactDrawer from './components/ArtifactDrawer';
+import MainArtifactOverlay from './components/MainArtifactOverlay';
 import { useOps } from './pages/useOps';
 import { onOpenInVault } from './lib/vaultNav';
 import { onOpenArtifactDrawer } from './lib/artifactDrawer';
+import { onMainArtifact, onExpandPanel } from './lib/previewHome';
 import { useFleetSocket } from './hooks/useFleetSocket';
 import {
   getFeatures, getProjects, getSessions, createFeature, spawnSession as apiSpawn,
@@ -74,6 +76,9 @@ export default function App() {
   // feature/project Artifacts tabs via the artifactDrawer bus. One instance in the DOM.
   const [drawerArtifact, setDrawerArtifact] = useState<Artifact | null>(null);
   const [drawerExpanded, setDrawerExpanded] = useState(false);
+  // The "open in main" artifact home (v5 preview-surfaces): one artifact shown over the
+  // live (still-mounted) terminals via the previewHome bus.
+  const [mainArtifact, setMainArtifact] = useState<Artifact | null>(null);
 
   const ops = useOps();
   const [selectedOpId, setSelectedOpId] = useState<string | null>(null);
@@ -197,6 +202,14 @@ export default function App() {
   useEffect(() => onOpenArtifactDrawer((a) => {
     setDrawerArtifact(a);
     setDrawerExpanded(false);
+  }), []);
+
+  // --- preview-home buses (open-in-main + expand-panel) ------------------------
+  useEffect(() => onMainArtifact(setMainArtifact), []);
+  useEffect(() => onExpandPanel(() => {
+    setPanelCollapsed(false);
+    setPanelW((w) => Math.max(w, 560));
+    persist(PANEL_KEY, 560);
   }), []);
 
   // --- ⌘K ----------------------------------------------------------------------
@@ -420,6 +433,9 @@ export default function App() {
             />
             <div className="flex-1 min-h-0 relative">
               <Terminals sessions={sessions} activeId={activeId} onNewSession={() => spawnInFeature()} />
+
+              {/* open-in-main artifact overlay (over the terminals; terminals stay mounted) */}
+              {mainArtifact && <MainArtifactOverlay artifact={mainArtifact} />}
 
               {/* feature board overlay (over the terminals; terminals stay mounted) */}
               {boardOpen && selectedFeature && (
