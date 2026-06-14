@@ -10,6 +10,7 @@ const { test, expect } = require('@playwright/test');
 const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { startServer } = require('../helpers/server');
 const { connect, sleep } = require('../helpers/ws');
@@ -144,4 +145,32 @@ test('ui: detection chip promotes a url artifact that renders a proxied live ifr
     await page.waitForSelector('[data-testid="artifacts-tab"]', { timeout: 8000 });
     await expect(page.getByTestId('artifact-live-iframe')).toHaveAttribute('src', `/api/live/${upPort}/`, { timeout: 8000 });
   } finally { await srv.stop(); upstream.close(); }
+});
+
+test('reboot: a url artifact survives a full server restart (rebuildWebIndex from disk → still allowlisted)', async () => {
+  // The defining invariant: a meta-only url artifact (entry:null) must survive a cold
+  // rebuildWebIndex (exercises indexArtifactStore's relaxed entry-skip + the orphan-reconcile
+  // skip). If it didn't, livePorts() would empty on every reboot and the proxy would 403 a
+  // registered port. Persistent vaultDir → not deleted between boots; upstream stays up.
+  const upstream = http.createServer((req, res) => { res.setHeader('content-type', 'text/html'); res.end('<html><head></head><body>SURVIVED</body></html>'); });
+  const upPort = await new Promise((r) => upstream.listen(0, '127.0.0.1', () => r(upstream.address().port)));
+  const vaultDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-vault-reboot-'));
+  let srv = await startServer({ vaultDir });
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    await post(srv.baseURL, '/api/artifacts/url', { session: s.id, port: upPort });
+    expect((await fetch(`${srv.baseURL}/api/live/${upPort}/`)).status).toBe(200);
+    await srv.stop();
+
+    // Fresh process → web.json rebuilt by scanning the flat vault on boot.
+    srv = await startServer({ vaultDir });
+    const after = await fetch(`${srv.baseURL}/api/live/${upPort}/`);
+    expect(after.status).toBe(200);                    // still allowlisted post-reboot
+    expect(await after.text()).toContain('SURVIVED');
+    const list = await get(srv.baseURL, '/api/artifacts');
+    expect(list.json.artifacts.find((a) => a.port === upPort)).toMatchObject({ type: 'url' });
+  } finally {
+    await srv.stop(); upstream.close();
+    try { fs.rmSync(vaultDir, { recursive: true, force: true }); } catch { /* ignore */ }
+  }
 });
