@@ -65,3 +65,55 @@ test('register promotes a staged bundle to vault/artifacts/<id>/ with meta + is 
     expect(fs.readFileSync(path.join(storeDir(srv.vaultDir, aid), 'index.html'), 'utf8')).toContain('brief v2');
   } finally { await srv.stop(); }
 });
+
+test('cold rebuild keys artifacts by id from the store; legacy session bundles are NOT migrated', async () => {
+  const os = require('os');
+  const vaultDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-v2-'));
+  let srv = await startServer({ vaultDir });
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    seedStaging(srv.vaultDir, s.id, 'brief', 'index.html', '<h1>brief</h1>');
+    await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'brief' });
+    const aid = aidFor(s.id, 'brief');
+
+    // A LEGACY pre-v2 bundle left under the session dir must be ignored (fresh-start).
+    const legacy = path.join(vaultDir, 'sessions', s.id, 'artifacts', 'legacy');
+    fs.mkdirSync(legacy, { recursive: true });
+    fs.writeFileSync(path.join(legacy, 'index.html'), '<h1>legacy</h1>');
+
+    await srv.stop();                 // restart → cold rebuildWebIndex()
+    srv = await startServer({ vaultDir });
+
+    const list = await get(srv.baseURL, '/api/artifacts');
+    const ids = list.json.artifacts.map((a) => a.id);
+    expect(ids).toContain(aid);
+    expect(list.json.artifacts.find((a) => a.id === aid)).toMatchObject({ createdBy: s.id, refs: [s.id] });
+    expect(list.json.artifacts.some((a) => a.slug === 'legacy')).toBe(false); // not migrated
+  } finally { await srv.stop(); fs.rmSync(vaultDir, { recursive: true, force: true }); }
+});
+
+test('file + thumb routes are id-keyed; the old session/slug file route is 404', async () => {
+  const srv = await startServer();
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    seedStaging(srv.vaultDir, s.id, 'brief', 'index.html', '<h1>flat-by-id</h1>');
+    await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'brief' });
+    const aid = aidFor(s.id, 'brief');
+
+    const ok = await fetch(`${srv.baseURL}/api/artifacts/file/${aid}/index.html`);
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('content-type')).toMatch(/text\/html/);
+    expect(await ok.text()).toContain('flat-by-id');
+
+    // Old session/slug 3-segment route no longer resolves.
+    const old = await fetch(`${srv.baseURL}/api/artifacts/file/${s.id}/brief/index.html`);
+    expect(old.status).toBe(404);
+
+    // Seed a thumb in the store + assert the id-keyed thumb route serves it.
+    const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    fs.writeFileSync(path.join(storeDir(srv.vaultDir, aid), 'thumb.png'), PNG);
+    const thumb = await fetch(`${srv.baseURL}/api/artifacts/thumb/${aid}`);
+    expect(thumb.status).toBe(200);
+    expect(thumb.headers.get('content-type')).toMatch(/image\/png/);
+  } finally { await srv.stop(); }
+});
