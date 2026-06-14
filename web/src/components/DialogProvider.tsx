@@ -103,7 +103,7 @@ export default function DialogProvider({ children }: { children: React.ReactNode
               <label className="block text-text-2 mb-1">{req.label}</label>
               <input
                 autoFocus value={field} placeholder={req.placeholder}
-                onChange={(e) => setField(e.target.value)} data-testid="dialog-input"
+                onChange={(e) => setField(e.target.value)} data-testid="dialog-prompt-input"
                 className="w-full bg-bg-0 text-text-1 px-2 py-1 rounded-sm border border-border-2 focus:border-accent outline-none"
               />
               <div className="mt-4 flex justify-end gap-2">
