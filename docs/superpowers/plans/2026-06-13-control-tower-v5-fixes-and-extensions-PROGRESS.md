@@ -23,7 +23,7 @@ the real tree before executing it. Commit after each task as the plans specify.
 | 1 | 1 · Artifacts v2 | `v5-artifacts-v2-identity` (keystone) | DONE | server tsc ✓, web tsc ✓, build ✓, e2e **173 passed / 1 known-flake** | `92c3300..62b68a4` |
 | 2 | 1 · Artifacts v2 | `v5-artifacts-v2-preview-surfaces` | DONE | gate green (177 passed / 1 known-flake) | `9659ef7..a1d7012` |
 | 3 | 1 · Artifacts v2 | `v5-artifacts-v2-live-server` | DONE | gate green (183 passed / 1 known-flake) | `02c867e..3e8bc5d` |
-| 4 | 1 · Artifacts v2 | `v5-artifacts-v2-sharing` | TODO | — | — |
+| 4 | 1 · Artifacts v2 | `v5-artifacts-v2-sharing` | DONE | gate green (187 passed / 1 known-flake) — **Theme 1 complete** | `9660b43..9d218c4` |
 | 5 | 2 · Vault/menu/cmds | `v5-theme2a-context-menu` | TODO | — | — |
 | 6 | 2 · Vault/menu/cmds | `v5-theme2b-vault-three-pane` | TODO | — | — |
 | 7 | 2 · Vault/menu/cmds | `v5-theme2c-command-system` | TODO | — | — |
@@ -203,3 +203,15 @@ companion through `/api/live/<port>/` is a pending LEAD manual step** (tests use
 **Non-blocking type tidies for later (fold into hot-file integration):** `server/types.ts`
 `ArtifactMessage.entry` should be `string|null` (+ missing `id`/`url` fields; broadcasts use
 `as any` so no build/runtime impact); `/api/live/:port/*` trailing-slash route works but is fragile.
+
+**Plan 4 — sharing — DONE → Theme 1 COMPLETE.** Opus subagent, sequential, 4 commits
+`9660b43..9d218c4`. `POST /api/artifacts/:id/ref` (idempotent refs/features append, createdBy
+immutable); per-session list returns owned+borrowed; drawer "＋ Use in" + dashed `↗ from` borrowed
+pills; ⌘K "link artifact". Found+fixed a real `fuzzyScore` `-1` sentinel-collision (exact-name
+palette items vanished) — verified correct (empirical score trace). Combined review: spec ✅,
+additive ✅ (no prior-plan clobber), quality APPROVED. Full gate (all 4 merged Theme-1 plans):
+**187 passed / 1 known-flake**. Theme 1 (Artifacts v2) shipped.
+
+**→ Remaining work (Themes 2–5) now driven by the wave-execution skill.** Durable manifest:
+`docs/superpowers/runs/control-tower-v5/control-tower-v5-wave-execution.md`. This PROGRESS.md stays
+the human-readable narrative; the manifest is the machine-parseable source of truth + resume pointer.

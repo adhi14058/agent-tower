@@ -1,0 +1,226 @@
+# Control Tower v5 — Wave Execution Manifest
+
+Single source of truth for the wave-driven build of the v5 spec. Orchestrator-written.
+Human-readable narrative companion: `docs/superpowers/plans/2026-06-13-control-tower-v5-fixes-and-extensions-PROGRESS.md`.
+Rolled-up REVIEW-ME view: `control-tower-v5-progress.md` (this dir).
+
+This run is a **resume**: the 13 plans were pre-written and sync-checked; Theme 1 (P1–P4) was
+already implemented, reviewed, and green (187 passed / 1 known flake) before the skill was adopted.
+Per-plan progress files live in this dir as `control-tower-v5-P<n>-progress.md`.
+
+```yaml
+feature: control-tower-v5
+spec: docs/superpowers/specs/2026-06-13-control-tower-v5-fixes-and-extensions-design.md
+created: 2026-06-14
+status: executing
+review_pref: "no"                 # user: "go full autonomous"
+git: true
+baseline_commit: 9d218c4          # Theme 1 complete; gate green 187/1-known-flake
+known_flake: "test/e2e/artifacts-ui.spec.js — auto-open badge CSS fade opacity stays 1 under headless; pre-existing, baseline-reproduced. 'N passed / 1 failed (this)' == GREEN."
+advisor_gate:
+  loops_used: 0                   # run on the remaining (Themes 2-5) wave structure before Wave A
+  outcome: pending
+plans:
+  - id: P1
+    title: "Artifacts v2 — identity (keystone)"
+    plan_file: docs/superpowers/plans/2026-06-13-v5-artifacts-v2-identity.md
+    files: [lib/artifacts/id.js, lib/artifacts/meta.js, lib/vault/layout.js, lib/artifacts/index.js, lib/artifacts/serve.js, lib/artifacts/thumbnail.js, lib/vault/webindex.js, server/routes/sessions.ts, server/routes/artifacts.ts, web/src/types.ts, web/src/components/ArtifactViewer.tsx, web/src/components/tabs/ArtifactsTab.tsx, web/src/pages/GalleryPage.tsx]
+    wave: 1
+    isolation: shared
+    branch: null
+    status: done
+    depends_on: []
+    commits: ["92c3300", "62b68a4"]
+    attempts: { spec_review: 1, e2e: 1 }
+  - id: P2
+    title: "Artifacts v2 — preview-surfaces"
+    plan_file: docs/superpowers/plans/2026-06-13-v5-artifacts-v2-preview-surfaces.md
+    files: [web/src/lib/markdown.ts, web/src/lib/previewHome.ts, web/src/components/MainArtifactOverlay.tsx, web/src/components/ArtifactViewer.tsx, web/src/pages/VaultPage.tsx, web/src/App.tsx, web/src/components/ArtifactDrawer.tsx, web/src/components/tabs/ArtifactsTab.tsx]
+    wave: 1
+    isolation: shared
+    status: done
+    depends_on: [P1]
+    commits: ["9659ef7", "a1d7012"]
+    attempts: { spec_review: 1, e2e: 1 }
+  - id: P3
+    title: "Artifacts v2 — live-server"
+    plan_file: docs/superpowers/plans/2026-06-13-v5-artifacts-v2-live-server.md
+    files: [lib/artifacts/url.js, server/routes/live.ts, lib/artifacts/index.js, server/registry.ts, server/types.ts, server/index.ts, server/routes/artifacts.ts, web/src/types.ts, web/src/components/ArtifactViewer.tsx, web/src/components/Terminals.tsx, lib/vault/webindex.js]
+    wave: 1
+    isolation: shared
+    status: done
+    depends_on: [P1]
+    commits: ["02c867e", "3e8bc5d"]
+    attempts: { spec_review: 1, e2e: 1 }
+  - id: P4
+    title: "Artifacts v2 — sharing"
+    plan_file: docs/superpowers/plans/2026-06-13-v5-artifacts-v2-sharing.md
+    files: [lib/artifacts/meta.js, server/routes/artifacts.ts, lib/artifacts/serve.js, web/src/types.ts, web/src/components/ArtifactDrawer.tsx, web/src/App.tsx, web/src/components/tabs/ArtifactsTab.tsx, web/src/components/CommandPalette.tsx]
+    wave: 1
+    isolation: shared
+    status: done
+    depends_on: [P1]
+    commits: ["9660b43", "9d218c4"]
+    attempts: { spec_review: 1, e2e: 1 }
+  - id: P5
+    title: "Theme 2a — context-menu primitive"
+    plan_file: docs/superpowers/plans/2026-06-13-v5-theme2a-context-menu.md
+    files: [web/src/components/ContextMenu.tsx, web/src/main.tsx, web/src/components/SessionTree.tsx, web/src/components/DialogProvider.tsx, test/e2e/context-menu.spec.js]
+    wave: 2
+    isolation: worktree
+    branch: null
+    status: pending
+    depends_on: []
+    progress_file: control-tower-v5-P5-progress.md
+    attempts: { spec_review: 0, e2e: 0 }
+  - id: P7
+    title: "Theme 2c — command system"
+    plan_file: docs/superpowers/plans/2026-06-13-v5-theme2c-command-system.md
+    files: [server/config.ts, mcp/fleet-mcp.js, server/routes/ui.ts, server/index.ts, server/types.ts, web/src/types.ts, web/src/App.tsx, "skills/fleet-user/**", test/e2e/command-system.spec.js]
+    wave: 2
+    isolation: worktree
+    branch: null
+    status: pending
+    depends_on: []
+    progress_file: control-tower-v5-P7-progress.md
+    attempts: { spec_review: 0, e2e: 0 }
+  - id: P6
+    title: "Theme 2b — vault three-pane"
+    plan_file: docs/superpowers/plans/2026-06-13-v5-theme2b-vault-three-pane.md
+    files: [lib/vault/files-router.js, web/src/pages/VaultPage.tsx, test/e2e/vault-mutations.spec.js, test/e2e/vault-ui.spec.js]
+    wave: 3
+    isolation: worktree
+    branch: null
+    status: pending
+    depends_on: [P5]
+    progress_file: control-tower-v5-P6-progress.md
+    attempts: { spec_review: 0, e2e: 0 }
+  - id: P8
+    title: "Theme 3a — adddir propagation (+ feature menu Task 4)"
+    plan_file: docs/superpowers/plans/2026-06-13-v5-theme3a-adddir-propagation.md
+    files: [server/registry.ts, server/routes/features.ts, server/routes/sessions.ts, web/src/components/Rail.tsx, test/e2e/add-dir.spec.js, test/e2e/feature-menu.spec.js]
+    wave: 3
+    isolation: worktree
+    branch: null
+    status: pending
+    depends_on: [P5]
+    progress_file: control-tower-v5-P8-progress.md
+    attempts: { spec_review: 0, e2e: 0 }
+  - id: P10
+    title: "Theme 3c — projects page"
+    plan_file: docs/superpowers/plans/2026-06-13-v5-theme3c-projects-page.md
+    files: [web/src/pages/ProjectsPage.tsx, test/e2e/projects.spec.js]
+    wave: 3
+    isolation: worktree
+    branch: null
+    status: pending
+    depends_on: [P5]
+    progress_file: control-tower-v5-P10-progress.md
+    attempts: { spec_review: 0, e2e: 0 }
+  - id: P9
+    title: "Theme 3b — AI rename MCP"
+    plan_file: docs/superpowers/plans/2026-06-13-v5-theme3b-ai-rename.md
+    files: [server/routes/sessions.ts, mcp/fleet-mcp.js, lib/vault/context.js, web/src/components/SessionTree.tsx, "skills/fleet-user/skills/fleet-rename/**", test/e2e/ai-rename.spec.js]
+    wave: 4
+    isolation: shared
+    branch: null
+    status: pending
+    depends_on: [P5, P7, P8]
+    progress_file: control-tower-v5-P9-progress.md
+    attempts: { spec_review: 0, e2e: 0 }
+  - id: P11
+    title: "Theme 4a — settings page"
+    plan_file: docs/superpowers/plans/2026-06-13-v5-theme4a-settings.md
+    files: [lib/vault/settings.js, server/routes/settings.ts, server/index.ts, lib/vault/context.js, web/src/pages/SettingsPage.tsx, web/src/App.tsx, web/src/types.ts, web/src/components/Rail.tsx, test/e2e/settings.spec.js]
+    wave: 5
+    isolation: shared
+    branch: null
+    status: pending
+    depends_on: []
+    progress_file: control-tower-v5-P11-progress.md
+    attempts: { spec_review: 0, e2e: 0 }
+  - id: P12
+    title: "Theme 4b — needs-you drawer"
+    plan_file: docs/superpowers/plans/2026-06-13-v5-theme4b-needs-you-drawer.md
+    files: [web/src/components/NeedsYouDrawer.tsx, web/src/pages/InboxPage.tsx, web/src/App.tsx, web/src/components/Rail.tsx, test/e2e/needs-you.spec.js]
+    wave: 6
+    isolation: shared
+    branch: null
+    status: pending
+    depends_on: [P11]
+    progress_file: control-tower-v5-P12-progress.md
+    attempts: { spec_review: 0, e2e: 0 }
+  - id: P13
+    title: "Theme 5 — rail hover-expand (memory: no code)"
+    plan_file: docs/superpowers/plans/2026-06-13-v5-theme5-rail-hover.md
+    files: [web/src/components/Rail.tsx, web/src/App.tsx, test/e2e/rail-hover.spec.js]
+    wave: 7
+    isolation: shared
+    branch: null
+    status: pending
+    depends_on: [P11]
+    progress_file: control-tower-v5-P13-progress.md
+    attempts: { spec_review: 0, e2e: 0 }
+waves:
+  - n: 1
+    purpose: "Theme 1 — Artifacts v2 (already shipped before skill adoption)"
+    plans: [P1, P2, P3, P4]
+    status: done
+    integration_e2e: green
+  - n: 2
+    purpose: "Wave A — context-menu primitive + command system (disjoint, parallel)"
+    plans: [P5, P7]
+    status: pending
+    integration_e2e: pending
+  - n: 3
+    purpose: "Wave B — vault three-pane + projects page + adddir/feature-menu (disjoint, parallel)"
+    plans: [P6, P10, P8]
+    status: pending
+    integration_e2e: pending
+  - n: 4
+    purpose: "Wave C — AI rename (needs sessions.ts after P8 + fleet-mcp/skills after P7)"
+    plans: [P9]
+    status: pending
+    integration_e2e: pending
+  - n: 5
+    purpose: "Wave D — settings page"
+    plans: [P11]
+    status: pending
+    integration_e2e: pending
+  - n: 6
+    purpose: "Wave E — needs-you drawer"
+    plans: [P12]
+    status: pending
+    integration_e2e: pending
+  - n: 7
+    purpose: "Wave F — rail hover-expand"
+    plans: [P13]
+    status: pending
+    integration_e2e: pending
+quarantined: []
+resume_pointer:
+  next_wave: 2
+  next_action: "advisor gate on Themes 2-5 wave structure, then run Wave A (P5 ∥ P7) in worktrees"
+```
+
+## Notes (prose, outside the yaml)
+
+- **Decomposition rationale:** parallel plans within each wave have **disjoint declared file sets**
+  (verified). All cross-wave shared/hot files (`web/src/App.tsx`, `web/src/types.ts`,
+  `server/index.ts`, `web/src/components/Rail.tsx`, `server/routes/sessions.ts`, `mcp/fleet-mcp.js`,
+  `lib/vault/context.js`, `web/src/components/SessionTree.tsx`, `skills/fleet-user`) are touched in
+  **different waves** (sequential) → no concurrent conflict. There is no separate final integration
+  wave because the v5 plans self-contain their own wiring; sequential wave ordering serializes the
+  hot-file edits instead.
+- **Isolation:** parallel waves (2, 3) use **git worktree per plan** (separate index → safe
+  concurrent commits) even though files are disjoint; the orchestrator merges branches sequentially
+  (disjoint → clean) and runs the full green gate as the per-wave integration e2e. Single-plan waves
+  (4–7) run in the shared dir.
+- **Worker contract (worktree plans):** symlink deps
+  (`ln -s /home/adhi/Projects/Personal/claude-over-web/node_modules node_modules`; web/ needs none),
+  implement + commit on the worktree branch, verify with typecheck + non-browser targeted specs, do
+  NOT run `npm run build`/browser specs (shared `.vite` contention) — the orchestrator runs the full
+  gate post-merge. Stay strictly within the declared file set; flag BLOCKED if an out-of-lane file is
+  needed.
+- **Cadence:** implement (fresh agent) → separate spec-review → orchestrator merge + full green gate
+  per wave. Retry cap 5 per loop; quarantine-and-continue on exhaustion; REVIEW-ME logged per plan.
