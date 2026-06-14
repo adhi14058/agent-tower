@@ -20,8 +20,9 @@ export function makeArtifactsRouter(deps: Deps): express.Router {
       return res.status(result.code || 400).json({ error: result.error });
     }
 
+    const { id } = result;
     const { project, feature, session, slug, title, entry, type } = result.record;
-    const msg = { type: 'artifact', sessionId: session, project, feature, slug, title, entry, artifactType: type };
+    const msg = { type: 'artifact', sessionId: session, id, project, feature, slug, title, entry, artifactType: type };
     // Address the live session's clients if present; otherwise (tab open without an
     // attached PTY) fall back to every connected socket.
     const live = deps.sessions.get(session);
@@ -31,9 +32,9 @@ export function makeArtifactsRouter(deps: Deps): express.Router {
     // Render the type-aware thumbnail (Plan 4 §3) — fire-and-forget so it NEVER blocks
     // the 201. Gated + degrade-safe inside renderThumbnail (FLEET_DISABLE_THUMBNAILS /
     // Playwright availability); a failure leaves thumb:null and the UI shows a type card.
-    renderThumbnail(session, slug).catch(() => { /* degrade — never throw into the request */ });
+    renderThumbnail(id).catch(() => { /* degrade — never throw into the request */ });
 
-    res.json({ ok: true, slug, scope: result.scope });
+    res.json({ ok: true, id, slug, scope: result.scope });
   });
 
   r.use(artifactsRouter());
