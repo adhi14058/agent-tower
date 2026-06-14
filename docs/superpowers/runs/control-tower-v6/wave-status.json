@@ -4,7 +4,7 @@
   "status": "executing",
   "git": true,
   "plans": [
-    { "id": "P1", "title": "§1 Rebrand fleet→tower", "wave": 1, "isolation": "shared", "status": "pending", "depends_on": [], "status_file": "P1-status.json", "progress_file": "control-tower-v6-P1-progress.md" },
+    { "id": "P1", "title": "§1 Rebrand fleet→tower", "wave": 1, "isolation": "shared", "status": "done", "depends_on": [], "status_file": "P1-status.json", "progress_file": "control-tower-v6-P1-progress.md" },
     { "id": "P2", "title": "Contract freeze", "wave": 2, "isolation": "shared", "status": "pending", "depends_on": ["P1"], "status_file": "P2-status.json", "progress_file": "control-tower-v6-P2-progress.md" },
     { "id": "P3", "title": "§2 Lifecycle & status (+§4e backend)", "wave": 3, "isolation": "shared", "status": "pending", "depends_on": ["P2"], "status_file": "P3-status.json", "progress_file": "control-tower-v6-P3-progress.md" },
     { "id": "P4", "title": "§7a/b Memory routing + self-awareness", "wave": 4, "isolation": "shared", "status": "pending", "depends_on": ["P2"], "status_file": "P4-status.json", "progress_file": "control-tower-v6-P4-progress.md" },
@@ -21,7 +21,7 @@
     { "id": "P15", "title": "§6 Theming (tokens + Aurora Solid + switcher)", "wave": 8, "isolation": "shared", "status": "pending", "depends_on": ["P11", "P12", "P13", "P14", "P3"], "status_file": "P15-status.json", "progress_file": "control-tower-v6-P15-progress.md" }
   ],
   "waves": [
-    { "n": 1, "plans": ["P1"], "status": "pending", "integration_e2e": "pending" },
+    { "n": 1, "plans": ["P1"], "status": "done", "integration_e2e": "green" },
     { "n": 2, "plans": ["P2"], "status": "pending", "integration_e2e": "pending" },
     { "n": 3, "plans": ["P3"], "status": "pending", "integration_e2e": "pending" },
     { "n": 4, "plans": ["P4", "P5", "P6"], "status": "pending", "integration_e2e": "pending" },

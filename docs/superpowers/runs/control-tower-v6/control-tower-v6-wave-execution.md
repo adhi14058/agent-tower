@@ -50,11 +50,11 @@ plans:
     wave: 1
     isolation: shared
     branch: null
-    status: pending
+    status: done
     depends_on: []
     progress_file: control-tower-v6-P1-progress.md
     status_file: P1-status.json
-    commits: []
+    commits: [9a95890]
     attempts: { spec_review: 0, code_review: 0, e2e: 0 }
     steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
     note: "Solo. Touches everything. Emits §1 manual external-steps checklist into REVIEW-ME."
@@ -271,8 +271,8 @@ plans:
 waves:
   - n: 1
     plans: [P1]
-    status: pending
-    integration_e2e: pending
+    status: done
+    integration_e2e: green
   - n: 2
     plans: [P2]
     status: pending
@@ -303,6 +303,6 @@ waves:
     integration_e2e: pending
 quarantined: []
 resume_pointer:
-  next_wave: 1
-  next_action: "Baseline green (209/210, P5 owns the 1). Gate 1 passed. Dispatch P1 (Wave 1, solo)."
+  next_wave: 2
+  next_action: "P1 done (9a95890), wave-1 gate green. Dispatch P2 (Wave 2, solo, contract freeze)."
 ```
