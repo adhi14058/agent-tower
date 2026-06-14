@@ -30,7 +30,7 @@ the real tree before executing it. Commit after each task as the plans specify.
 | 8 | 3 · Feat/Proj/Sess | `v5-theme3a-adddir-propagation` | DONE | Wave-3 gate green (202 passed / 1 known-flake) | `cedf426..21d06ce` (worktree, merged) |
 | 9 | 3 · Feat/Proj/Sess | `v5-theme3b-ai-rename` | DONE | Wave-4 gate green (205 passed / 1 known-flake) | `8e97d51..cb35f1f` (sequential) |
 | 10 | 3 · Feat/Proj/Sess | `v5-theme3c-projects-page` | DONE | Wave-3 gate green (202 passed / 1 known-flake) | `0115ed5..c68e3d4` (worktree, merged) |
-| 11 | 4 · Settings/Dash | `v5-theme4a-settings` | TODO | — | — |
+| 11 | 4 · Settings/Dash | `v5-theme4a-settings` | DONE | Wave-5 gate green (207 passed / 1 known-flake) | `8f81713..06e3ab1` (sequential) |
 | 12 | 4 · Settings/Dash | `v5-theme4b-needs-you-drawer` | TODO | — | — |
 | 13 | 5 · Loose threads | `v5-theme5-rail-hover` (memory: no code) | TODO | — | — |
 

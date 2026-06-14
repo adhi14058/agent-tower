@@ -152,10 +152,13 @@ plans:
     wave: 5
     isolation: shared
     branch: null
-    status: pending
+    status: done
+    branch: null
     depends_on: []
     progress_file: control-tower-v5-P11-progress.md
-    attempts: { spec_review: 0, e2e: 0 }
+    commits: ["8f81713", "06e3ab1"]
+    attempts: { spec_review: 1, e2e: 1 }
+    note: "perTurnCapture live (gates preamble, ON-path unregressed); aiAutoRename interactive-but-inert (consumer out-of-lane); 16 knobs render 'soon' (honest deferral #13). Follow-on: wire soon knobs to consumers."
   - id: P12
     title: "Theme 4b — needs-you drawer"
     plan_file: docs/superpowers/plans/2026-06-13-v5-theme4b-needs-you-drawer.md
@@ -202,8 +205,8 @@ waves:
   - n: 5
     purpose: "Wave D — settings page"
     plans: [P11]
-    status: pending
-    integration_e2e: pending
+    status: done
+    integration_e2e: green        # 207 passed / 1 known-flake
   - n: 6
     purpose: "Wave E — needs-you drawer"
     plans: [P12]
@@ -216,8 +219,8 @@ waves:
     integration_e2e: pending
 quarantined: []
 resume_pointer:
-  next_wave: 5
-  next_action: "run Wave D (P11 settings, sequential/shared-dir). Then Wave E (P12 needs-you), Wave F (P13 rail-hover). P13 reads settings.railHoverExpand — if P11 doesn't expose `settings` in App scope, P13 adds its own /api/settings fetch or defaults true."
+  next_wave: 6
+  next_action: "run Wave E (P12 needs-you drawer, sequential/shared-dir). Then Wave F (P13 rail-hover) — P13 reads settings.railHoverExpand; P11 did NOT add an App-level settings fetch, so P13 adds its own /api/settings fetch or defaults true."
 ```
 
 ## Lane reconciliation (advisor Gate 1 — lane sufficiency, not just disjointness)
