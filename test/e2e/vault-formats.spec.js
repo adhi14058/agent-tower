@@ -18,8 +18,11 @@ test('a .json file opens in an editable code view and round-trips on save', asyn
     await page.goto(srv.baseURL);
     await page.locator('[data-testid="rail-global-vault"]').click();
     await page.waitForSelector('[data-testid="vault-tree"]');
-    // Root dirs auto-expand (depth=0 starts open); click the file directly.
-    await page.locator('[data-testid="vault-node-data/config.json"]').click();
+    // Three-pane: select the parent folder (folders pane) → click the file (files pane).
+    await page.locator('[data-testid="vault-folder-data"]').click();
+    const fileNode = page.locator('[data-testid="vault-file-data/config.json"]');
+    await expect(fileNode).toBeVisible({ timeout: 8000 });
+    await fileNode.click();
     const code = page.locator('[data-testid="vault-code"]');
     await expect(code).toHaveValue('{"a":1}');
     await code.fill('{"a":2}');
@@ -33,11 +36,15 @@ test('a .json file opens in an editable code view and round-trips on save', asyn
 test('an .html file renders in the preview iframe (not JSON)', async ({ page }) => {
   const srv = await startServer();
   try {
-    await putVault(srv.baseURL, 'p.html', '<h1 id="x">Hi</h1>');
+    await putVault(srv.baseURL, 'pages/p.html', '<h1 id="x">Hi</h1>');
     await page.goto(srv.baseURL);
     await page.locator('[data-testid="rail-global-vault"]').click();
     await page.waitForSelector('[data-testid="vault-tree"]');
-    await page.locator('[data-testid="vault-node-p.html"]').click();
+    // Three-pane: select the parent folder → click the file.
+    await page.locator('[data-testid="vault-folder-pages"]').click();
+    const fileNode = page.locator('[data-testid="vault-file-pages/p.html"]');
+    await expect(fileNode).toBeVisible({ timeout: 8000 });
+    await fileNode.click();
     await page.locator('[data-testid="vault-mode-preview"]').click();
     const frame = page.frameLocator('[data-testid="vault-html-iframe"]');
     await expect(frame.locator('#x')).toHaveText('Hi');
@@ -49,11 +56,15 @@ test('an .html file renders in the preview iframe (not JSON)', async ({ page }) 
 test('html preview shows stale notice when there are unsaved edits', async ({ page }) => {
   const srv = await startServer();
   try {
-    await putVault(srv.baseURL, 'q.html', '<p>original</p>');
+    await putVault(srv.baseURL, 'pages/q.html', '<p>original</p>');
     await page.goto(srv.baseURL);
     await page.locator('[data-testid="rail-global-vault"]').click();
     await page.waitForSelector('[data-testid="vault-tree"]');
-    await page.locator('[data-testid="vault-node-q.html"]').click();
+    // Three-pane: select the parent folder → click the file.
+    await page.locator('[data-testid="vault-folder-pages"]').click();
+    const fileNode = page.locator('[data-testid="vault-file-pages/q.html"]');
+    await expect(fileNode).toBeVisible({ timeout: 8000 });
+    await fileNode.click();
     // Edit the source to make it dirty.
     const code = page.locator('[data-testid="vault-code"]');
     await expect(code).toHaveValue('<p>original</p>');

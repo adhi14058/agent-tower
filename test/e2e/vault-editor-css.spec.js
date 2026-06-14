@@ -19,8 +19,11 @@ test.beforeAll(() => {
 test('vault editor: Toast toolbar icons have visible background-image sprite (not stripped by CSS reset)', async ({ page }) => {
   const srv = await startServer();
   try {
-    // Seed an .md note so the Toast editor mounts.
-    const noteRel = 'note.md';
+    // Seed an .md note so the Toast editor mounts. Root-level files have no render
+    // home in the three-pane layout, so seed under a folder (mkdir required because
+    // this spec seeds via fs.writeFileSync directly, not the parent-creating PUT route).
+    const noteRel = 'notes/note.md';
+    fs.mkdirSync(path.join(srv.vaultDir, 'notes'), { recursive: true });
     fs.writeFileSync(
       path.join(srv.vaultDir, noteRel),
       '# Hello\n\nSome markdown content here.\n',
@@ -33,7 +36,9 @@ test('vault editor: Toast toolbar icons have visible background-image sprite (no
     await page.locator('[data-testid="rail-global-vault"]').click();
     await page.waitForSelector('[data-testid="vault-page"]');
 
-    const fileNode = page.locator(`[data-testid="vault-node-${noteRel}"]`);
+    // Three-pane: select the parent folder (folders pane) → click the file (files pane).
+    await page.locator('[data-testid="vault-folder-notes"]').click();
+    const fileNode = page.locator(`[data-testid="vault-file-${noteRel}"]`);
     await expect(fileNode).toBeVisible({ timeout: 8000 });
     await fileNode.click();
 
