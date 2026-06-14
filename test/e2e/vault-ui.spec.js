@@ -111,6 +111,42 @@ test('vault page: tree → open → Edit/Preview toggle → Save round-trip → 
   } finally { await srv.stop(); }
 });
 
+// Task 2 (v5 artifacts-v2): the Vault md preview uses the shared sanitized renderer
+// (markdown-it → DOMPurify), so a GFM pipe table renders a real <table> and `[[links]]`
+// stay clickable buttons over the rendered HTML.
+test('vault preview: md renders via the shared renderer (table) and [[links]] stay clickable', async ({ page }) => {
+  const srv = await startServer();
+  try {
+    // Seed a note one level under a depth-0 root (which auto-expands), so its node is
+    // visible without a manual expand — mirrors the working spec above.
+    const prefDir = path.join(srv.vaultDir, 'preferences');
+    fs.mkdirSync(prefDir, { recursive: true });
+    const noteRel = 'preferences/tbl-note.md';
+    fs.writeFileSync(
+      path.join(srv.vaultDir, noteRel),
+      '| a | b |\n|---|---|\n| 1 | 2 |\n\nSee [[webhooks]].\n',
+    );
+
+    await page.goto(srv.baseURL);
+    await page.waitForSelector('[data-testid="app-shell"]');
+    await page.locator('[data-testid="rail-global-vault"]').click();
+    await page.waitForSelector('[data-testid="vault-page"]');
+
+    const fileNode = page.locator(`[data-testid="vault-node-${noteRel}"]`);
+    await expect(fileNode).toBeVisible({ timeout: 8000 });
+    await fileNode.click();
+    await expect(page.locator('[data-testid="vault-file-title"]')).toContainText('tbl-note', { timeout: 8000 });
+
+    await page.locator('[data-testid="vault-mode-preview"]').click();
+    await expect(page.locator('[data-testid="vault-preview"]')).toBeVisible({ timeout: 8000 });
+    // The pipe table renders a real <table> (the old splitter could not).
+    await expect(page.locator('[data-testid="vault-preview"] table')).toBeVisible();
+    await expect(page.locator('[data-testid="vault-preview"] td')).toContainText(['1', '2']);
+    // The wikilink survives as a clickable button over the rendered HTML.
+    await expect(page.getByTestId('vault-preview-link')).toContainText('[[webhooks]]');
+  } finally { await srv.stop(); }
+});
+
 test('vault page: empty vault shows an empty state (no crash)', async ({ page }) => {
   const srv = await startServer();
   try {

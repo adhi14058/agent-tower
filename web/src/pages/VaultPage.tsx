@@ -22,6 +22,7 @@ import '../styles/vault-editor.css';
 import type { VaultEntry } from '../types';
 import Empty from '../components/states/Empty';
 import { useDialog } from '../hooks/useDialog';
+import { renderMarkdown } from '../lib/markdown';
 
 // --- vault REST ---------------------------------------------------------------
 async function listDir(relPath: string): Promise<VaultEntry[]> {
@@ -479,7 +480,7 @@ export default function VaultPage({ openPath }: { openPath?: string | null }) {
                 <div
                   ref={previewHostRef}
                   data-testid="vault-preview"
-                  className="h-full overflow-auto px-6 py-5 text-text-1 vault-preview"
+                  className="h-full overflow-auto px-6 py-5 text-text-1 vault-preview markdown"
                 />
               )}
 
@@ -563,38 +564,35 @@ function reassemble(fm: Record<string, string>, body: string): string {
   return `---\n${lines.join('\n')}\n---\n${body}`;
 }
 
-// Minimal markdown → HTML preview that keeps `[[link]]` clickable. We let Toast
-// UI's WYSIWYG own editing; the preview is a clean read render with live backlinks.
+// Markdown → HTML preview via the single shared sanitized renderer (markdown-it →
+// DOMPurify), then re-tokenise `[[link]]` in the rendered text nodes into clickable
+// buttons so backlinks stay live. We let Toast UI's WYSIWYG own editing.
 function renderPreview(host: HTMLElement, md: string, onLink: (target: string) => void): void {
   const { body } = parseFrontmatter(md);
-  host.innerHTML = '';
-  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  for (const block of body.split(/\n{2,}/)) {
-    const trimmed = block.trim();
-    if (!trimmed) continue;
-    const el = document.createElement(/^#{1,6}\s/.test(trimmed) ? 'h3' : 'p');
-    const text = trimmed.replace(/^#{1,6}\s/, '');
-    // tokenise [[links]] so each becomes a clickable span.
-    const re = /\[\[([^\]]+)\]\]/g;
-    let last = 0;
-    let m: RegExpExecArray | null;
+  host.innerHTML = renderMarkdown(body);          // sanitized
+  // Re-tokenise [[links]] in the rendered text nodes into clickable buttons.
+  const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+  const targets: Text[] = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (/\[\[[^\]]+\]\]/.test(n.nodeValue || '')) targets.push(n as Text);
+  }
+  for (const node of targets) {
+    const text = node.nodeValue || '';
+    const frag = document.createDocumentFragment();
+    const re = /\[\[([^\]]+)\]\]/g; let last = 0; let m: RegExpExecArray | null;
     while ((m = re.exec(text)) !== null) {
-      if (m.index > last) el.appendChild(document.createTextNode(unescapeMd(text.slice(last, m.index))));
+      if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
       const a = document.createElement('button');
       a.textContent = `[[${m[1]}]]`;
       a.className = 'vault-preview-link';
       a.setAttribute('data-testid', 'vault-preview-link');
       a.onclick = () => onLink(m![1].trim());
-      el.appendChild(a);
+      frag.appendChild(a);
       last = m.index + m[0].length;
     }
-    if (last < text.length) el.appendChild(document.createTextNode(unescapeMd(text.slice(last))));
-    void esc; // (esc retained for future raw-HTML hardening)
-    host.appendChild(el);
+    if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+    node.parentNode?.replaceChild(frag, node);
   }
-}
-function unescapeMd(s: string): string {
-  return s.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1');
 }
 
 // Resolve a preview `[[target]]` to a vault-rel path by scanning the sibling dir of
