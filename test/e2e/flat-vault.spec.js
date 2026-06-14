@@ -2,6 +2,7 @@
 // monotonic naming, move=field-rewrite, path-traversal guard. Pure REST + on-disk
 // assertions (cat CMD); no live claude. (Plan 2026-06-13-1 §4.)
 const { test, expect } = require('@playwright/test');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { startServer } = require('../helpers/server');
@@ -87,24 +88,26 @@ test('4: web.json is derived/crash-safe — stray .tmp discarded, orphan artifac
   const srv = await startServer();
   try {
     const s = await newSession(srv.baseURL);
-    // a registered artifact, then delete its backing file
+    // Register an artifact (Artifacts v2 promotes it into the id-keyed store), then delete
+    // its backing entry file in the STORE so the cold rebuild drops the orphan.
     const slug = 'rep';
     const adir = path.join(srv.vaultDir, 'sessions', s.id, 'artifacts', slug);
     fs.mkdirSync(adir, { recursive: true });
     fs.writeFileSync(path.join(adir, 'index.html'), '<html>x</html>');
     await post(srv.baseURL, '/api/artifacts', { session: s.id, slug, entry: 'index.html', source: 'test' });
-    // stray .tmp + remove the artifact backing
+    const aid = crypto.createHash('sha1').update(`${s.id}:${slug}`).digest('hex').slice(0, 12);
+    // stray .tmp + remove the promoted artifact's entry file (it now lives in the store).
     fs.writeFileSync(path.join(srv.vaultDir, 'sessions', s.id, 'meta.json.tmp'), 'garbage');
-    fs.rmSync(path.join(adir, 'index.html'));
+    fs.rmSync(path.join(srv.vaultDir, 'artifacts', aid, 'index.html'));
 
-    // restart → rebuildWebIndex discards .tmp and drops the orphan artifact
+    // restart → rebuildWebIndex discards .tmp and drops the orphan artifact (entry gone)
     const v = srv.vaultDir; await srv.stop();
     const srv2 = await startServer({ vaultDir: v });
     try {
       expect(exists(path.join(v, 'sessions', s.id, 'meta.json.tmp'))).toBe(false);
       const web = readJSON(path.join(v, 'web.json'));
       expect(web.schemaVersion).toBe(2);
-      expect(web.artifacts[`${s.id}/${slug}`]).toBeUndefined();
+      expect(web.artifacts[aid]).toBeUndefined(); // orphan (missing entry) dropped from the index
     } finally { await srv2.stop(); }
   } finally { /* srv already stopped */ }
 });
