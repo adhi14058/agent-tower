@@ -22,7 +22,7 @@ async function newSession(baseURL, extra) {
 
 test('facade arg->REST mapping is correct for all tools (flat scopes)', () => {
   const env = { FLEET_SESSION: 'sid', FLEET_NOTIFY_URL: 'http://127.0.0.1:1' };
-  expect(mcp.TOOLS.map((t) => t.name).sort()).toEqual(['list_siblings', 'open_picker', 'propose_preference', 'recall', 'remember']);
+  expect(mcp.TOOLS.map((t) => t.name).sort()).toEqual(['list_siblings', 'open_picker', 'propose_preference', 'recall', 'remember', 'rename']);
   // remember's write enum is feature/project (no session) — verify the mapping shape.
   expect(mcp.toRequest('remember', { scope: 'feature', text: 'x' }, env))
     .toEqual({ method: 'POST', url: 'http://127.0.0.1:1/api/memory', body: { sessionId: 'sid', scope: 'feature', text: 'x', createdBy: 'agent' } });
