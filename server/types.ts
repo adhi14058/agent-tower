@@ -30,6 +30,13 @@ export interface SessionSummary {
   // a one-line plain-text snippet of the last buffer line ('' when dormant).
   lastActive?: number | null;
   snippet?: string;
+  // v6 §2e: a sticky manual status override that wins over the soft derivation
+  // (new/needs-you/idle) but not the hard objective states; cleared by UserPromptSubmit/PTY exit.
+  statusOverride?: SessionStatus | null;
+  // v6 §5c: starred sessions float to a ★ cluster atop the session column.
+  starred?: boolean;
+  // v6 §4e: localhost ports detected in this session's output (durable; re-offered on reload).
+  livePorts?: number[];
 }
 
 // --- Ops (Plan 4) ------------------------------------------------------------
@@ -45,6 +52,8 @@ export interface OpRecord {
   name: string;
   args: Record<string, unknown>;
   triggeredBy: string;
+  // v6 §7c: human-readable trigger explanation (e.g. "scope `<key>` exceeded N live notes").
+  reason?: string | null;
   scopeKeys: string[];
   state: OpState;
   retries: number;

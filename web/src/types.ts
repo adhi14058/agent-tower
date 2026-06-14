@@ -38,6 +38,13 @@ export interface SessionSummary {
   // ('' for dormant rows — no live buffer).
   lastActive?: number | null;
   snippet?: string;
+  // v6 §2e: a sticky manual status override that wins over the soft derivation
+  // (new/needs-you/idle) but not the hard objective states; cleared by UserPromptSubmit/PTY exit.
+  statusOverride?: SessionStatus | null;
+  // v6 §5c: starred sessions float to a ★ cluster atop the session column.
+  starred?: boolean;
+  // v6 §4e: localhost ports detected in this session's output (durable; re-offered on reload).
+  livePorts?: number[];
 }
 
 // A feature as returned by GET /api/features (flat-vault §0.2 + the feature builder).
@@ -52,6 +59,9 @@ export interface Feature {
   created: number;
   sessionIds: string[];
   status: SessionStatus;  // rollup of its sessions
+  // v6 §9b: an archived feature leaves the active rail; sessions stay attached.
+  archived?: boolean;
+  archivedAt?: number | null;
 }
 
 // A project as returned by GET /api/projects (lib/projects.js listProjects()).
@@ -126,6 +136,8 @@ export interface OpRecord {
   name: string;
   args: Record<string, unknown>;
   triggeredBy: string;
+  // v6 §7c: human-readable trigger explanation (e.g. "scope `<key>` exceeded N live notes").
+  reason?: string | null;
   scopeKeys: string[];
   state: OpState;
   retries: number;
@@ -412,6 +424,25 @@ export type AppView =
   | { kind: 'global'; key: GlobalViewKey }
   | { kind: 'feature'; fid: string }
   | { kind: 'project'; pseg: string };
+
+// v6 §8d/§8e — the universal vault file viewer's props (frozen contract between the
+// vault shell P8 and the viewer implementation P9). `relPath` is vault-root-relative.
+export interface VaultFileViewerProps {
+  relPath: string | null;           // selected file (null → empty state)
+  /** Resolve a [[wikilink]] target to a vault-rel path and open it. */
+  onLink?: (target: string) => void;
+  /** Notify the shell that the file was saved (so it can refresh listings). */
+  onSaved?: (relPath: string) => void;
+}
+
+// v6 §4d — the shared artifact card (thumbnail tile, degrades to a type-badge card),
+// reused on the projects page, feature board, gallery, and session panel.
+export interface ArtifactCardProps {
+  artifact: Artifact;
+  onOpen?: (artifact: Artifact) => void;        // open inline / in the drawer
+  onOpenInMain?: (artifact: Artifact) => void;  // open-in-main overlay
+  selected?: boolean;
+}
 
 // --- Test seams (the browser e2e reads these off window) ---------------------
 declare global {
