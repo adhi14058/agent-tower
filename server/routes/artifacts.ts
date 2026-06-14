@@ -51,6 +51,18 @@ export function makeArtifactsRouter(deps: Deps): express.Router {
     res.json({ ok: true, id, slug });
   });
 
+  // POST /api/artifacts/:id/ref — sharing (#18): append a session (+ its feature) or a
+  // bare feature to an existing artifact's refs/features (human-curated; createdBy is kept
+  // forever). 4-segment path — coexists with the 3-segment POST /api/artifacts/url and the
+  // base POST /api/artifacts.
+  r.post('/api/artifacts/:id/ref', (req: express.Request, res: express.Response) => {
+    const { addRef } = require('../../lib/artifacts/meta');
+    const out = addRef(req.params.id, req.body || {});
+    if (!out.ok) return res.status(out.code || 400).json({ error: out.error });
+    deps.broadcastAll({ type: 'artifact', sessionId: out.meta.createdBy, id: out.meta.id, slug: out.meta.slug, title: out.meta.title, entry: out.meta.entry, artifactType: out.meta.type } as any);
+    res.json({ ok: true, id: out.meta.id, refs: out.meta.refs });
+  });
+
   r.use(artifactsRouter());
 
   return r;

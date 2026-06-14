@@ -143,3 +143,45 @@ test('resume reuses the dormant session id; its artifact survives', async () => 
     expect(await file.text()).toContain('survive');
   } finally { await srv.stop(); fs.rmSync(vaultDir, { recursive: true, force: true }); }
 });
+
+test('sharing: POST /api/artifacts/:id/ref appends a session + its feature (idempotent)', async () => {
+  const srv = await startServer();
+  try {
+    const a = await newSession(srv.baseURL, { feature: 'Auth' });
+    const b = await newSession(srv.baseURL, { feature: 'Billing' });
+    seedStaging(srv.vaultDir, a.id, 'chart', 'index.html', '<h1>chart</h1>');
+    await post(srv.baseURL, '/api/artifacts', { session: a.id, slug: 'chart' });
+    const aid = aidFor(a.id, 'chart');
+
+    const r = await post(srv.baseURL, `/api/artifacts/${aid}/ref`, { session: b.id });
+    expect(r.status).toBe(200);
+    const meta = JSON.parse(fs.readFileSync(path.join(srv.vaultDir, 'artifacts', aid, 'meta.json'), 'utf8'));
+    expect(meta.refs).toEqual([a.id, b.id]);
+    expect(meta.features).toEqual(expect.arrayContaining([a.feature, b.feature]));
+
+    // Idempotent: same ref again → no duplicate.
+    await post(srv.baseURL, `/api/artifacts/${aid}/ref`, { session: b.id });
+    const meta2 = JSON.parse(fs.readFileSync(path.join(srv.vaultDir, 'artifacts', aid, 'meta.json'), 'utf8'));
+    expect(meta2.refs).toEqual([a.id, b.id]);
+  } finally { await srv.stop(); }
+});
+
+test('sharing: a referenced artifact appears in the borrower\'s list tagged borrowed + creator', async () => {
+  const srv = await startServer();
+  try {
+    const a = await newSession(srv.baseURL, { feature: 'Auth' });
+    const b = await newSession(srv.baseURL, { feature: 'Billing' });
+    seedStaging(srv.vaultDir, a.id, 'chart', 'index.html', '<h1>chart</h1>');
+    await post(srv.baseURL, '/api/artifacts', { session: a.id, slug: 'chart' });
+    const aid = aidFor(a.id, 'chart');
+    await post(srv.baseURL, `/api/artifacts/${aid}/ref`, { session: b.id });
+
+    const ownList = await get(srv.baseURL, '/api/artifacts?session=' + a.id);
+    expect(ownList.json.artifacts.find((x) => x.id === aid)).toMatchObject({ borrowed: false });
+
+    const borrowList = await get(srv.baseURL, '/api/artifacts?session=' + b.id);
+    const borrowed = borrowList.json.artifacts.find((x) => x.id === aid);
+    expect(borrowed).toMatchObject({ borrowed: true, createdBy: a.id });
+    expect(typeof borrowed.createdByName).toBe('string');
+  } finally { await srv.stop(); }
+});
