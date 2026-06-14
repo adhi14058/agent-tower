@@ -20,6 +20,10 @@ const { trackProject } = require('../lib/projects');
 const sessions = new Map<string, Session>();
 const transcripts = new Map<string, string>();
 
+// Sniff localhost servers a session starts (vite/next/etc print `http://localhost:PORT`).
+// Module-scoped but stateless across calls — `lastIndex` is reset before every exec scan.
+const LOCALHOST_RE = /https?:\/\/(?:localhost|127\.0\.0\.1):(\d{2,5})/g;
+
 // Scope as DATA now: feature(fid) + project(pseg) are fields, not path ancestors.
 const scopeOfSession = (s: Session) => ({ project: s.project, feature: s.feature, session: s.id });
 
@@ -156,11 +160,23 @@ function spawnSession(project: SpawnInput): Session {
   try { reindexSession(id); } catch { /* derived — non-fatal */ }
   autoTrackFromSettings(project.path, session);
 
+  session._seenPorts = new Set<number>();
+  const tower = Number(PORT);
   term.onData((data) => {
     session.buffer += data;
     if (session.buffer.length > BUFFER_LIMIT) session.buffer = session.buffer.slice(-BUFFER_LIMIT);
     session.lastActivity = Date.now();
     broadcast(session, { type: 'output', sessionId: id, data });
+    // Sniff localhost servers (one detect per port per session) → a live port-detected
+    // frame the client turns into an "open as artifact?" chip. NOT replayed on attach.
+    LOCALHOST_RE.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = LOCALHOST_RE.exec(data)) !== null) {
+      const port = Number(m[1]);
+      if (port < 1 || port > 65535 || port === tower || session._seenPorts!.has(port)) continue;
+      session._seenPorts!.add(port);
+      broadcast(session, { type: 'port-detected', sessionId: id, port, url: `http://localhost:${port}` } as any);
+    }
   });
 
   term.onExit(() => {

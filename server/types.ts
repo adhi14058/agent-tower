@@ -94,6 +94,14 @@ export interface OpMessage {
   type: 'op';
   op: OpRecord;
 }
+// Live-server (Artifacts v2): the PTY sniffer detected a localhost server. One frame per
+// port per session; NOT replayed on attach (live-only). The client turns it into a chip.
+export interface PortDetectedMessage {
+  type: 'port-detected';
+  sessionId: string;
+  port: number;
+  url: string;
+}
 
 export type ServerMessage =
   | OutputMessage
@@ -103,7 +111,8 @@ export type ServerMessage =
   | TreeMessage
   | MemoryMessage
   | ArtifactMessage
-  | OpMessage;
+  | OpMessage
+  | PortDetectedMessage;
 
 // --- Server registry: the Session object -------------------------------------
 // Mirrors the object literal built inside spawnSession (server.js ~lines 238-259)
@@ -132,6 +141,8 @@ export interface Session {
   _replaced?: boolean;
   // Watcher on .claude/settings.json for auto-tracking added dirs.
   _settingsWatcher?: { close(): void };
+  // Live-server sniffer: localhost ports already detected (one chip per port per session).
+  _seenPorts?: Set<number>;
 }
 
 // --- spawnSession argument shape ---------------------------------------------

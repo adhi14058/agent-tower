@@ -38,3 +38,24 @@ test('url artifact: POST /api/artifacts/url creates a meta-only url artifact (no
     expect(list.json.artifacts.find((a) => a.id === aid)).toMatchObject({ type: 'url', url: 'http://localhost:5173' });
   } finally { await srv.stop(); }
 });
+
+test('sniffer: a localhost URL in PTY output emits one port-detected frame', async () => {
+  // port-detected is a LIVE frame, not replayed on attach: attach FIRST, then feed the
+  // URL as input to `cat` (which echoes it → onData sniffs). Send it TWICE → exactly one
+  // frame (de-duped per port per session).
+  const srv = await startServer();
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    const c = connect(srv.wsURL);
+    await c.open();
+    c.send({ type: 'attach', sessionId: s.id });
+    c.send({ type: 'input', sessionId: s.id, data: 'Local: http://localhost:5173/\n' });
+    await c.waitFor((m) => m.type === 'port-detected' && m.sessionId === s.id && m.port === 5173);
+    c.send({ type: 'input', sessionId: s.id, data: 'again http://127.0.0.1:5173/\n' });
+    await sleep(500);
+    const frames = c.messages.filter((m) => m.type === 'port-detected');
+    expect(frames.length).toBe(1);                       // de-duped (one per port)
+    expect(frames[0]).toMatchObject({ sessionId: s.id, port: 5173, url: 'http://localhost:5173' });
+    await c.close();
+  } finally { await srv.stop(); }
+});
