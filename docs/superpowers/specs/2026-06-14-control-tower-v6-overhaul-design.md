@@ -1,0 +1,486 @@
+# Agent Control Tower — v6 Overhaul (Design / Spec)
+
+**Date:** 2026-06-14
+**Status:** Draft — all 9 sections specced; pending user review (see *Open / unresolved*)
+**Supersedes/extends:** `2026-06-13-control-tower-v5-fixes-and-extensions-design.md`
+
+## Overview
+
+A user-collected backlog of ~33 bugs and ideas (see `ideas.md`) is grouped here into **9
+workstreams**. This is a *program of work*, not a single change: each workstream is designed as
+its own section below and will hand off to its **own implementation plan**. They share one spec so
+the cross-cutting decisions (naming, IA, depth language, status model) stay coherent.
+
+Tags used per item: **🐛 confirmed bug · 💡 idea/feature · ❓ needs input · [S/M/L] size**.
+
+## Workstreams & build order
+
+1. **§1 Rebrand → Agent Tower + fresh vault** `[L mechanical]` — *land first; everything edits these files.*
+2. **§2 Session lifecycle & status** `[M–L]` — resume-bypass bug, two-phase AI naming, the status model, feature default folder.
+3. **§3 Quick-win bug batch** `[S×N]` — vault MD null-deref, folder-clears-editor, UUID→name, plus cost removal (§3d).
+4. **§4 Artifacts** `[M]` — restart rehydration bug, HTML-preview assets, board panel + feature aggregation, projects list-vs-gallery.
+5. **§5 Navigation & shell IA** `[L]` — top-bar/rail split, hover-expand animation, star sessions, fuzzy search, context menus.
+6. **§6 Visual depth & polish** `[M]` — elevation language, modal depth, motion. Pairs with §5.
+7. **§7 Memory routing & self-awareness** `[M]` — scope-routing prompts, session self-awareness primer, ops observability.
+8. **§8 Vault page UX & hygiene** `[M]` — hide plumbing files, JSON editor, clear-the-vault danger zone.
+9. **§9 Projects & features management** `[M]` — "add repo as project", delete-a-feature flow.
+
+> Build order note: §1 first (foundation), then the cheap independent wins (§2 bug + §3 + §9-cost),
+> then §4 (unblocks board/feature views), then the design-heavy §5+§6 as one coherent effort, then
+> §7/§8/§9 to round out.
+
+---
+
+## §1 — Rebrand: Fleet → Agent Tower + fresh vault `[L mechanical]`
+
+**Items:** rename `fleet`→`agent-tower` everywhere; move `~/.fleet` → `~/.agent-tower`.
+
+### Decisions (locked)
+- **Namespace = `tower`** for env (`TOWER_*`), code identifiers, MCP server, plugins, localStorage.
+- **On-disk product dir = `~/.agent-tower/vault`** (full name in `$HOME` for clarity). The
+  asymmetry (`tower` namespace vs `agent-tower` dir) is intentional, not a miss.
+- **Clean break** — no `FLEET_*` fallback. Saved browser layout/pin state is lost (localStorage
+  keys change); acceptable.
+- **Fresh vault for free** — new path → empty `~/.agent-tower/vault` auto-created on boot; old
+  `~/.fleet/vault` is orphaned for manual `rm`. (General-purpose "clear vault" UI is §8, separate.)
+- **Historical docs left as-is** — `docs/superpowers/{specs,plans,runs}/*` are a dated record;
+  only the authoritative live docs (`README.md`, `CLAUDE.md`) are updated. The exception: this
+  very spec.
+
+### Rename map
+
+| Surface | From → To |
+|---|---|
+| Vault root | `~/.fleet/vault` → `~/.agent-tower/vault` (`lib/vault/paths.js`) |
+| Env vars (24) | `FLEET_*` → `TOWER_*`: `VAULT_DIR, RESUME_CMD, OPS_CAP, OPS_CMD, PROJECT, FEATURE, SESSION, ARTIFACTS_DIR, NOTIFY_URL, PROJECTS_JSON, SETTINGS, MCP, USER_PLUGIN, DISABLE_THUMBNAILS, CONSOLIDATE_N, IDLE_MS, IDLE_TICK_MS, GRAPH_IDLE_MS, GRAPH_IDLE_RETRY_MS, GRAPHIFY_FANOUT, FIXTURE_DIR, OP_ID, OP_ARGS, OP_*` |
+| MCP server | `.mcp.json` key `fleet`→`tower`; `mcp/fleet-mcp.js`→`mcp/tower-mcp.js` (+ abs path); tools become `mcp__tower__*` |
+| Ops plugin | `skills/fleet-ops/`→`skills/tower-ops/`; skills `fleet-{consolidate,reconcile,rehome-memory,summarize}`→`tower-*`; `/fleet-*` invocations in `lib/ops/*` & `server/ops/register.ts`→`/tower-*` |
+| User plugin | `skills/fleet-user/`→`skills/tower-user/` |
+| localStorage | `fleet.{layout.panel, layout.tree, rail.pinned, tree.order}`→`tower.*` |
+| Code identifiers | `useFleetSocket`(+file)→`useTowerSocket`; `FleetSocket`→`TowerSocket`; `withFleetConfig`→`withTowerConfig`; `alreadyFleet`→`alreadyTower` |
+| Tests | `test/e2e/*.spec.js` — env names, skill names, MCP server name → tower |
+| Docs | `README.md`, `CLAUDE.md` updated; historical specs/plans/runs left as-is |
+| Left alone | reserved project `internal`; `package.json` name `claude-web-terminal` (optional cosmetic) |
+
+**Critical lockstep:** `FLEET_*` names are *set* by the server at spawn and *read* by hooks, the
+MCP server, and ops skills. Both sides flip together or the contract silently breaks; the e2e
+tests guarantee it.
+
+### Mechanics
+- Directory/file moves via `git mv` (preserve history): `mcp/fleet-mcp.js`, `skills/fleet-ops/`,
+  `skills/fleet-user/`, the four skill subdirs, `web/src/hooks/useFleetSocket.ts`.
+- Token replacement is **enumerated, never blanket `s/fleet/tower/g`** — replace the specific
+  tokens above over tracked files only (`git ls-files`), excluding `node_modules/`, `public/`,
+  `test-results/`, and the historical docs dirs.
+- Manual touch-point: the absolute path inside `.mcp.json`.
+
+### Manual external steps (clean break has no fallback — these break *silently*)
+
+The rename is repo-scoped (`git ls-files`), but `FLEET_*` can be set **outside** the repo. With no
+`FLEET_*` fallback, any of these silently revert behavior on next boot — the e2e tests can't catch
+them. The spec must hand the user a checklist:
+- Global `~/.claude/settings.json` `env` block — rename any `FLEET_*` keys to `TOWER_*`.
+- Gitignored `settings.local.json` (repo + global) — same.
+- Shell rc / the `clauded` alias environment — any exported `FLEET_*`.
+- Anything pointing at the **old vault** `~/.fleet/vault` (scripts, backups). New default is
+  `~/.agent-tower/vault`; the old dir is orphaned (manual `rm` once satisfied).
+*(Verified: this repo's tracked `.claude/settings.json` sets no `FLEET_*` — so the in-repo lockstep
+is clean; only out-of-repo locations need the manual pass.)*
+
+### Verification gate
+1. Green gate: `npm run typecheck && (cd web && npx tsc -p tsconfig.json --noEmit) && npm run build && npm test`.
+2. Zero-residual grep over tracked non-historical files for
+   `FLEET_|fleet-mcp|fleet-ops|fleet-user|/fleet-|fleet\.(layout|rail|tree)|useFleetSocket|withFleetConfig|\.fleet/`
+   → returns nothing.
+3. Manual smoke: boot fresh → `~/.agent-tower/vault` created; `mcp__tower__*` tools resolve in a
+   session; an ops skill (`/tower-*`) loads; resume spawns.
+
+---
+
+## §2 — Session lifecycle & status `[M–L]`
+
+**Items:** resume-bypass bug (#33), two-phase AI naming (#21), the status model (#24), feature
+default folder (#2).
+
+### 2a. Status model (redesign) `[L]`
+
+Replaces today's `working|active|idle|needs-you|exited|stopped` enum. Status is **derived from
+signals** (hook events + PTY liveness) in this precedence:
+
+| State | Entered when | Decay |
+|---|---|---|
+| **error** | live PTY exited **non-cleanly** (crash) | sticky until reopened |
+| **inactive** | no live PTY; clean dormant / boot-rehydrated | — |
+| **new** | live PTY, **never received user input** since open/reopen | **persists until first input** (no time decay) |
+| **working** | live PTY, last hook = `UserPromptSubmit` (turn in flight) | → needs-you on `Stop` |
+| **needs-you** | live PTY, last hook = `Stop` **or** `Notification` (your turn) | **never auto-decays** — sticky until next `UserPromptSubmit` |
+| **idle** | live PTY, quiet past `TOWER_IDLE_MS`, none of the above (e.g. non-Claude CLI, or a turn gone quiet without a clean Stop) | → working/needs-you on activity |
+
+Resolution order for a session: `error` / `inactive` (no PTY) → else if never-submitted → `new`
+→ else if turn-in-flight → `working` → else if awaiting-you → `needs-you` → else `idle`.
+
+**Exits from `needs-you` (the full set — not just "next prompt").** Because it never auto-decays,
+it needs explicit disposal or every finished agent becomes permanent red and the dashboard count
+stops meaning "your turn":
+- **Reply** → `working` (next `UserPromptSubmit`).
+- **Mark handled / dismiss** → `idle`. needs-you sessions are an **inbox you triage** — this
+  reuses the existing Inbox / `NeedsYouDrawer`: a dismiss action there (and a per-session "handled"
+  affordance) clears it to idle without a reply.
+- **Close / archive** → `inactive` (or `error` on crash).
+- **Focusing/opening a session does NOT clear it** — you may open it just to read; clearing
+  requires reply or an explicit dismiss, so nothing actionable is lost by glancing at it.
+
+**Key consequences (from the decisions):**
+- `needs-you` is the actionable state and is **honest** — it never silently drops to idle, so the
+  Home dashboard's "your turn" count never hides work.
+- `error` is distinct from `inactive` — a crash is visible at a glance (distinct dot color/icon),
+  not indistinguishable from a clean dormant row.
+- `new` accumulates for reopened-but-untouched sessions — useful ("these are freshly reopened").
+
+**Wiring:** the `Stop`/`Notification`/`UserPromptSubmit` hooks already POST to
+`/api/sessions/:id/status` and `/prompt`; this is a **state-derivation refactor in
+`server/registry.ts`**, not new transport. `exited`→`error` (non-zero/​signal) vs `inactive`
+(clean) is read from the PTY `onExit` code. Home dashboard (`HomePage.tsx`) and the rail/tree dots
+re-bucket to the new six states. Persisted dormant rows rehydrate as `inactive`.
+
+### 2b. Resume bypass-permissions `[S]` 🐛 *(confirmed)*
+
+`TOWER_RESUME_CMD` default becomes `claude --resume --dangerously-skip-permissions --ide` (today
+it's `claude --resume`, dropping the flag — `server/config.ts:16`). Resumed sessions then behave
+like fresh spawns.
+
+### 2c. Two-phase AI naming `[M]`
+
+- **First name (immediate):** server heuristic (`nameFromTranscript`) fires on the **first
+  `UserPromptSubmit`** instead of the first `Stop` — so a useful label appears right away
+  (`name_source:'auto'`).
+- **Refined name (~3 turns):** a **standing instruction** tells the running agent, once it has
+  done ~3 turns, to call the existing **`rename` MCP tool** with a concise descriptive title **iff
+  the current name is still `auto`**. This is **agent-driven, no API key** — it mirrors how
+  `remember` works, and matches "rename again once it understands more about what this session is
+  about". Never overwrites a `manual` name. (A small `_renameTurns` counter gates the one-shot.)
+
+### 2d. Feature default folder `[M]`
+
+A feature remembers its folder(s) via the existing `pinnedProjects[]`. New sessions spawn into the
+feature's **most-recently-used** pinned project **silently**; the picker only appears when the
+feature has **0** pinned projects (or you hold a modifier to force-pick). Spawn flow records
+"last used project" per feature. Removes the "asked every time" friction (#2).
+
+## §3 — Quick-win bug batch + cost removal `[S×N]`
+
+Independent, small, high-satisfaction. Each is a contained fix; can ship as one PR.
+
+### 3a. Vault MD preview link crash `[S]` 🐛 *(confirmed, root-caused)*
+
+"Cannot read properties of null (reading '1')" when clicking a `[[wikilink]]` in a rendered note
+(pending.md notes are link-heavy, hence the report). **Root cause:** `VaultPage.tsx:772`
+`a.onclick = () => onLink(m![1].trim())` — the click closure captures the **loop variable `m`**,
+which is `null` after the `while ((m = re.exec(text)) !== null)` loop exits. **Fix:** capture the
+group in a block-scoped const inside the loop (`const target = m[1]; a.onclick = () =>
+onLink(target.trim())`). (Note: `parseFrontmatter` nearby is *already* null-safe — not the bug.)
+
+### 3b. Vault folder click doesn't clear the content pane `[S]` 🐛
+
+`VaultPage.tsx:299` `onOpen` early-returns for non-file nodes, so selecting a **folder** leaves the
+previously-opened **file** still rendered on the right. **Fix:** on folder/dir select, clear the
+selected-file + content state so the content pane empties (#23).
+
+### 3c. Vault shows raw session UUIDs `[S]` 🐛/💡
+
+`sessions/<uuid>/` folders render the raw UUID; no name resolution (#29). **Fix:** resolve
+UUID→session-name via `web.json` (the tree already does this for project psegs in
+`SessionTree.tsx:114`). Show the friendly name, keep the UUID as a subtitle/tooltip for
+disambiguation.
+
+### 3d. Cost removal `[S]` 💡 (#19)
+
+Strip all cost UI; **keep the backend plumbing dormant** ("come back to it later"). Remove/​hide:
+- `web/src/components/tabs/CostTab.tsx` (and its panel tab)
+- `HomePage.tsx` "cost / project" tile (`home-tile-cost`, the bar chart + `costByProject` fetch)
+- `ProjectsPage.tsx` per-session + aggregate cost (`costUsd()`, the `# cost` section)
+- `FeatureBoard.tsx` per-session cost on cards
+Leave `/api/sessions/:id/cost`, `lib/cost.js`, `priceTable.js`, and the `cost` field on
+`SessionSummary` in place (unused). Pure deletion in the view layer; low risk.
+
+## §4 — Artifacts `[M]`
+
+**Items:** restart rehydration (#11), HTML-preview assets (#4), board panel + feature
+aggregation (#15/#16), projects list-vs-gallery (#18).
+
+### 4a. Artifacts not linked after server restart `[M]` 🐛 *(invariant + repro-first)*
+
+**What the code says:** the right panel fetches `GET /api/artifacts?session=<id>`, which filters
+`web.json.artifacts{}` by `refs.includes(session)` (`serve.js`). Boot's `rebuildWebIndex()` *does*
+walk the promoted store via `indexArtifactStore` (`webindex.js:59`), copying `refs`, `createdBy`,
+and `features` from each `vault/artifacts/<id>/meta.json`. So **promoted artifacts with intact
+meta.json should rehydrate and show after restart** — the on-paper path is sound.
+
+**Therefore the bug is a runtime linkage break**, and the plan must **repro first**
+(systematic-debugging) to confirm which of:
+1. **Staging-not-promoted:** content created/shown but the `POST /api/artifacts` promotion never
+   ran (or failed), so only a staging bundle exists under `sessions/<id>/artifacts/` — which boot
+   does **not** scan. *(Most likely.)*
+2. **Session-id instability on reopen:** if reopening a dormant session yields a different
+   registry id than `createdBy`, the `refs` filter misses. (CLAUDE.md says id is preserved via
+   `web.json`; verify it actually is.)
+3. **Client fetch:** the tab doesn't re-fetch for the reopened session. (Code shows it keys on
+   `sessionId` — verify.)
+
+**Invariant to enforce + acceptance test:** *create an artifact → restart the server → reopen the
+session → the artifact appears in the right panel.* Whichever link is broken, the fix makes
+promotion durable and the rehydration deterministic. Add an e2e covering this exact round-trip.
+
+### 4b. HTML preview not loading CSS/assets `[M]` 🐛 *(repro-first)*
+
+**Diagnosis:** the viewer renders HTML in an `<iframe src="/api/artifacts/file/<id>/<entry>">`
+with **no `sandbox`** (`ArtifactViewer.tsx:155`), and the file route serves nested entries
+(`serve.js`). So **co-located relative assets** (`href="style.css"`, `src="assets/x.png"`)
+**already resolve correctly**. CSS/asset failures come from the **bundle/authoring side**:
+- **(a) Assets not co-located** — the agent wrote `index.html` referencing files that were never
+  staged into the bundle, so `promoteBundle` never moved them → 404. *(Most likely.)*
+- **(b) Root-relative refs** — `<link href="/style.css">` resolves to the server root, not the
+  artifact dir → 404.
+- **(c) External/CDN refs** — fine online, blank offline (out of scope).
+
+**Fix design:** (1) the artifact-authoring skill/hook must stage the **whole referenced asset
+set** alongside the entry (co-locate); (2) inject a `<base href="/api/artifacts/file/<id>/">` into
+served HTML **and** rewrite leading-slash local refs (`/x` → `x`) as a safety net for case (b);
+(3) prove it with a **multi-file repro artifact** (index.html + style.css + an image) through
+register → restart → preview. Needs the repro to confirm (a) vs (b) dominates.
+
+### 4c. Feature board panel + feature aggregation `[M]` 🐛/💡 (#15 + #16)
+
+**Reality:** the right `TabbedPanel` is *always* mounted (the board is an overlay that doesn't
+cover it); the board has its **own** internal Artifacts/Memory tiles. So "board doesn't show the
+panel" means those **internal tiles read empty** — downstream of 4a (artifact rehydration) and the
+memory fetch. **Design:**
+- Make the board's tiles the authoritative **feature-scoped aggregation**: artifacts via
+  `m.artifacts[*].features.includes(fid)` (the `features[]` field already exists — more correct
+  than the current per-session union, and catches borrowed/feature-tagged artifacts); notes/memory
+  via the existing `/api/memory/feature/log?key=<fid>`.
+- Add the missing **"all notes across sessions for this feature"** tile (feature-scope notes are
+  already at `memory/feature/<fid>/`).
+- When the board is open, the **global right panel switches to the same feature-scoped view** (not
+  a stale session panel), so the panel is never contextless on the board.
+- Most of this lights up once **4a** is fixed.
+
+### 4d. Consistent artifact tiles on the projects page `[S]` 💡 (#18)
+
+Today the projects artifacts tile is a flat **pill list** (`ProjectsPage.tsx:275`), inconsistent
+with the Gallery's thumbnail cards (the #18 wording conflates the two). **Resolution
+(assumption — flag if wrong):** unify on **thumbnail card tiles** (the Gallery card, degrading to
+a type-badge card when no thumb) **everywhere artifacts are listed** — projects page, feature
+board, and optionally the session panel — so artifacts look the same wherever they appear.
+
+## §5 — Navigation & shell IA `[L]`
+
+**Items:** top-bar/rail split (#27 + #13), hover-expand animation (#3 + #8), star sessions (#14),
+fuzzy search (#28), context menus (#25).
+
+### 5a. The IA restructure — top bar + avatar rail + session column `[L]` (chosen layout)
+
+```
+TOP BAR:  ◆ Agent Tower   ⌂ ▤ ▫ ◔ ▥ ⚒ ⚑      ⌕ search everything…        ⚙
+┌────┬──────────────┬───────────────────────┬─────────┐
+│⦿Au │ ▸ auth-login ●│                       │Artifacts│
+│⦿Pa │   auth-oauth ◍│      TERMINAL         │  Notes  │
+│⦿Da │   ★ pinned-3  │      or BOARD         │  Memory │
+│ +  │   new-sess ◌  │                       │         │
+└────┴──────────────┴───────────────────────┴─────────┘
+```
+
+- **Top bar** (new) holds **all global views** — Home, Projects, Gallery, Memory, Vault, Ops,
+  Inbox (keeps its needs-you badge) — as icon tabs, a **centered fuzzy search** (5d), brand on the
+  left, settings ⚙ on the right. These icons **move out of the rail**.
+- **Left rail** (~52px) = **feature avatars only** + `+` (new feature) at the bottom. Status dot
+  per avatar (worst-of its sessions, new 6-state palette from §2a).
+- **Session column** (adjacent) lists the **selected feature's** sessions, grouped by project as
+  today, with status dots, star pins (5c), and drag-reorder. The hated **"session / board"
+  buttons are removed**.
+- **Selection model replaces the toggle:** App state is `selection = {kind:'feature'|'session',
+  id}`. Selecting a **feature avatar → opens its board** in the main area; selecting a **session
+  row → opens that terminal**. The board is simply "a feature is selected, no specific session" —
+  not a mode button.
+- **Invariants preserved:** global views + the board still render as **overlays** over the
+  always-mounted Terminals + right panel, so terminals are never disposed (attach-once replay
+  intact). When a feature/board is selected, the right panel shows the **feature-scoped**
+  Artifacts/Notes/Memory (ties to §4c).
+
+### 5b. Rail hover-expand: animate, don't pop a second strip `[M]` (#3 + #8)
+
+Today hover instantly renders a **second 200px overlay strip** (`left-[52px]`), no delay, no
+motion — and the `railHoverExpand` setting only toggles its existence (hence "settings not
+working": there was no *experience* to control). **Redesign:**
+- On **hover-intent** (default **~400ms**, *not* 3s — 3s reads as broken; intent-delay is the
+  standard), the rail **animates its width open** so each avatar's **label slides in parallel to
+  the icon** (one row: `⦿ Auth`), via a CSS width+opacity transition (~160ms ease). Leaving
+  collapses it back.
+- **Settings actually govern it:** `railHoverExpand` (enable), new `railHoverDelayMs` (default
+  400), `railExpandPinned` (persist open — the existing pin). Wire all three to the behavior.
+
+### 5c. Star / pin sessions `[M]` (#14)
+
+- New `starred: boolean` on session meta (persisted to `meta.json` + surfaced in `web.json` +
+  `summarize()`).
+- Toggle via a **star icon on the session row** and the row **context menu** (5e).
+- Starred sessions **float to a `★ Starred` cluster at the top** of the session column, above the
+  project groups, so they're always one glance away.
+
+### 5d. Fuzzy search across everything `[M]` (#28)
+
+The centered top-bar input (and ⌘K, same backend) becomes a **fuzzy search over all entities and
+text**:
+- **Coverage:** feature names, session names, project names, **artifact titles/slugs**, and
+  **note/memory bodies** (today ⌘K covers only entity titles).
+- **Backend:** a new `GET /api/search?q=` that fuzzy-matches (reuse `fuzzyScore`) across the
+  `web.json` entity maps **plus a note/artifact text index** built on boot and updated
+  incrementally (notes live under `memory/**`; artifact titles in `web.json.artifacts`). Returns
+  ranked, type-tagged results.
+- **Routing:** result → open feature / activate session / open project / open artifact drawer /
+  open the note in the Vault. ⌘K stays the keyboard entry into the same endpoint.
+
+### 5e. Context menus on every entity surface `[M]` (#25)
+
+Today: feature avatar, session row, vault folder/file, project card. **Standardize the existing
+`<ContextMenu>`** with a consistent per-type action vocabulary and add it where it's missing:
+- **Artifact tile/card** — open · open-in-main · copy link · delete.
+- **Note / memory entry** — open · edit · archive · supersede.
+- **Board tiles** & **Home dashboard session cards** — open · star · close.
+- **Breadcrumb segments** — jump to feature / project.
+- **Feature avatar** — rename · add repo · **delete feature** (§9) · star.
+Define the vocabulary once so every surface feels the same.
+
+## §6 — Visual depth & polish `[M]` — *depth + accent/texture refresh* (#17, #26)
+
+Executed later with the **`frontend-design` skill on the Slate theme**; this spec sets the
+direction + tokens, applied **during the §5 rebuild** (same files). Scope chosen: the fuller
+**depth + accent/texture refresh**, not just tokens.
+
+### 6a. Elevation language (the core fix for "bland")
+Define a layered elevation scale and apply it consistently:
+- `bg-0` deepest well → `bg-1` rail/tree → `bg-2` panel → `overlay` (drawer/board) → `modal` (top).
+- Each step: lighter surface + a border step + a shadow step, so the eye reads depth order.
+- **Cards lift:** notes / artifacts / session cards get a border + resting shadow and a **hover
+  lift** (subtle `translate-y` + shadow bump + accent-tinted border).
+
+### 6b. Modal & overlay depth
+- Modal: scrim `bg-0/80` + `backdrop-blur-sm`, a **scale+fade-in** (95→100%, ~150ms), drop-shadow
+  + a faint accent ring. (Today: flat `/70` + `blur-[1px]`, no motion.)
+- One **motion grammar:** overlays slide, modals scale, panels fade — a single shared transition
+  set; **`prefers-reduced-motion` honored** (motion → instant).
+
+### 6c. Accent & texture refresh (the "fuller" part)
+- **Accent usage:** the Slate soft-blue accent used with intent — active nav, focus rings, the
+  needs-you/working status dots, selected rows, primary buttons; restrained gradient on the top
+  bar + feature-board headers.
+- **Texture:** an inner-shadow "well" under the terminal area; subtle surface gradients on raised
+  cards; hairline separators tuned per elevation; crisp, visible focus rings throughout.
+- **Status palette:** the new 6-state set (§2a) gets distinct, legible colors —
+  needs-you (accent/red, attention), working (animated pulse), new (soft highlight),
+  idle (muted), error (warm/red, distinct from needs-you), inactive (dim).
+- **Density & type:** keep IBM Plex Sans / JetBrains Mono; tune weights/contrast for hierarchy
+  (headers heavier, metadata dimmer) without changing the type system.
+
+### 6d. Guardrails
+- It's a **restyle of existing components**, not new layouts (those are §5) — keep diffs in
+  styles/tokens + component className passes; no behavior change.
+- Re-run the visual against the existing e2e suite (testids unchanged); depth/motion must not
+  break attach-once or the hidden-visibility terminal trick.
+
+## §7 — Memory routing & self-awareness `[M]`
+
+**Items:** routing prompts (#20), session self-awareness (#32), ops observability (#30). (Feature
+memory *display* is §4c.)
+
+### 7a. Memory-routing prompt rework `[M]` (#20)
+Rewrite the SessionStart **PREAMBLE** (`lib/vault/context.js:39`) **and** `commands/remember.md`
+so they're crisp and **mutually consistent** — today `remember.md` still references a **session
+scope that no longer exists**. New guidance (one salient durable line per turn):
+- **preferences** — true across *all* projects (working-style, conventions you always want).
+  Usually surfaced via `propose_preference`, not written directly.
+- **project** — facts true of the *whole repo*: architecture invariants, conventions, build/test
+  commands, repo-wide gotchas. Reusable across every feature in that repo.
+- **feature** — this work-thread's decisions, current state, what was tried and why.
+- **Routing rule:** default to **feature**; choose **project** only when clearly repo-wide; **never
+  write the same fact to both**. Skip ephemeral/transient facts (negative examples included).
+
+### 7b. Session self-awareness primer `[M]` (#32)
+Inject a concise SessionStart block so **every session knows about the Tower**: what it is (a vault
+of features/projects with 3-layer running-log memory), and the MCP tools it can call —
+`recall`, `list_siblings`, `remember`, `rename`, `open_picker`, `propose_preference`. Effect: any
+session can answer *"what is this / what features exist / what can it do"* by **actually calling
+`recall`/`list_siblings`**, not guessing. Names the `tower-*` tools (depends on §1). Gated by a
+setting (like `perTurnCapture`); kept short for token budget.
+
+### 7c. Ops observability + dead-op cleanup `[S]` (#30)
+- Surface **why an op fired** on the Ops page: a per-op **trigger legend** (manual vs system) and
+  a short *"fired because…"* note on each record (e.g. consolidate → *"scope `<key>` exceeded N
+  live notes"*; rebuild-graph → *"vault idle ≥60s"*).
+- **Remove the dead `rehome-memory` op** — registered (`handlers/semantic.js`) but **never
+  enqueued**; its purpose (rehoming *session* memory on move) is obsolete post-flat-vault. Drop the
+  registration + the `tower-rehome-memory` skill (one fewer skill to rename in §1).
+
+> Trigger reference (current, for the legend): move/archive/rebuild-indexes/merge = manual;
+> summarize = after a feature/project conflict resolve; consolidate = scope > N live notes
+> (`consolidateThreshold`, default 40); reconcile = conflict resolved with AI flag; rebuild-graph =
+> vault idle ~60s with no working sessions.
+
+## §8 — Vault page UX & hygiene `[M]`
+
+**Items:** hide plumbing files (#5), JSON editor (#31), clear-the-vault (#7/#22). *(The vault bug
+fixes #6 MD-crash, #23 folder-clears-editor, #29 UUID→name live in §3.)*
+
+### 8a. Hide plumbing files from the vault tree `[S]` (#5)
+`pending.md` is the per-session **delta inbox** — written when a peer's memory delta fans in (so in
+practice almost every session has one; it's normal, not a bug). It's just **noise** in the tree.
+**Fix:** hide system/plumbing files (`pending.md`, stray `*.tmp`) by default, with a **"show
+system files"** toggle to reveal them, and a tooltip explaining `pending.md` when shown.
+
+### 8b. JSON-aware editor `[M]` (#31)
+Replace the raw `<textarea>` for `.json` (`VaultPage.tsx` TEXT_EXT path) with a JSON editor:
+- syntax highlight, **validate-on-save** (parse → surface error, block a corrupt write),
+- a **format / pretty-print** action, and a **tree ⇄ raw** toggle.
+- Lib choice (CodeMirror json mode vs a minimal highlighter) deferred to the plan; keep it light.
+
+### 8c. Clear-vault / delete-all danger zone `[S]` (#7/#22)
+No bulk delete exists today. Add **Settings → Danger Zone**, behind a **type-to-confirm** modal:
+- *Delete all sessions* → new `DELETE /api/sessions` (kills PTYs + removes session dirs).
+- *Clear entire vault (fresh start)* → new `POST /api/vault/clear` (wipes to empty, restamps an
+  empty `web.json`).
+- **inv-9 exception (explicit):** invariant 9 ("never hard-delete") governs the **automated**
+  memory/ops lifecycle, not a deliberate user reset. So **single-session delete stays archival**;
+  only these explicit danger-zone actions hard-delete. (Rebrand already yields a fresh vault via
+  the new path; this is the reusable reset without renaming.)
+
+## §9 — Projects & features management `[M]`
+
+**Items:** "add repo as a project" (#10), delete a feature (#12).
+
+### 9a. Add a repo as a first-class project `[M]` (#10) — *local path registration*
+Clarify the model: **a Project ≡ a repo (a local path)**, registered once and **reusable across
+features** (today "add repo" is feature-scoped via `pinnedProjects`, and the vocabulary is
+muddled). **Design:**
+- A first-class **"Add repo"** action on the **Projects page** (and the top bar): pick/enter an
+  existing **local repo path** → `trackProject(path)` registers it (projects.json), it appears on
+  the Projects page, and it can be **attached to any feature**.
+- A feature's `pinnedProjects` is reframed in the UI as **"repos attached to this feature."**
+- **No git clone / remote** (chosen) — local-path registration only; no creds/progress/error UI.
+
+### 9b. Delete a feature `[M]` (#12)
+No flow exists today. **Design:**
+- **Feature avatar → "Delete feature"** (context menu, §5e), behind a confirm.
+- Its sessions **reassign to `Unfiled`** (default — don't destroy work; "also close sessions" is an
+  optional checkbox), and the feature dir **archives** to `features/_archive/<fid>/` — reuse the
+  existing `archive`/`merge` op machinery (inv-9: archived, not hard-deleted).
+- `web.json` reindexed; the avatar leaves the rail.
+
+---
+
+## Open / unresolved
+
+- **#9 "on the main session page, …"** — your note trailed off and is **still unanswered**. Not
+  yet specced. Please supply it at the review gate so it doesn't get dropped.
+- **§4d artifact-tiles** assumption (consistent thumbnail cards everywhere) — confirm or correct.
+- **§7c** removing the dead `rehome-memory` op — confirm.
+- **§9b** delete-feature default (reassign sessions to Unfiled vs close) — confirm.
