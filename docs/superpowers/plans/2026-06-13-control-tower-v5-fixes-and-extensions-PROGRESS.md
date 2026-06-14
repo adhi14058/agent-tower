@@ -111,8 +111,25 @@ assumptions). Findings + edits made directly to the plan files:
 
 From the execution notes:
 - **Live-server proxy (#14b):** proxy-v1 = HTTP + ws passthrough + best-effort `<base href>`. Root-
-  absolute asset rewriting / full framework HMR deferred. **Must empirically validate** the
-  brainstorm-companion localhost URL renders through `/api/live/<port>/` before calling #14b done.
+  absolute asset rewriting / full framework HMR deferred. **✅ EMPIRICALLY VALIDATED (2026-06-14)** on
+  the *real running* Fleet server (not the e2e fixture harness): a localhost companion (HTML +
+  relative asset + WebSocket push) renders through `/api/live/<port>/` — allowlist (unregistered →
+  403), `<base href>` injection, relative-asset proxying, and a WS round-trip (`push:…`) all confirmed
+  via `_live-validate.mjs` against `npx tsx server/index.ts`. The deferred part (root-absolute asset
+  rewriting / framework HMR) remains a documented follow-on.
+- **§1.6 dead-port state (sanctioned deferral):** a `url` artifact's viewer shows a static `● LIVE`
+  badge; a dead upstream currently yields an empty/broken iframe, NOT a graceful "server stopped"
+  state. The `meta.live` liveness reaper that would flip this is the live-server plan's explicit v1
+  follow-on. Accepted.
+- **§1.9 deleted-creator label (minor gap):** deleting a creator session leaves its artifacts intact
+  and resolvable (decoupling is tested), but the gallery/drawer card does not render the cosmetic
+  `★ created in [deleted session]` label. Functional behavior is correct; the label is a minor polish
+  follow-on.
+- **Rail hover-overlay z-index (minor, from a gate-fix):** the overlay is `z-[55]` (above the `z-50`
+  nav and the `z-40` drawer scrim) — also above the `z-50` ⌘K palette / context menu, so a *pinned*
+  rail overlay can paint over a modal in the left 200px. Edge case (overlay sits beside the nav at
+  `left-[52px]`; ⌘K is centered). Cheap follow-on: drop the overlay to `z-[45]` (still above content +
+  drawer scrim, below the transient modals) — it doesn't overlap the nav so labels are unaffected.
 - **Settings knobs (#13):** only `perTurnCapture` is wired to a consumer; the rest render a `soon`
   badge until a consumer reads them from `vault/settings.json`. Inert toggles are intentionally
   shown disabled.
