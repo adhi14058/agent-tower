@@ -1,0 +1,6 @@
+{
+  "name": "fleet-user",
+  "description": "Fleet user-session slash commands (/remember, /recall, /preference, /artifact, /gallery, /vault). Loaded into USER sessions via `claude --plugin-dir <repo>/skills/fleet-user`. Separate from fleet-ops; never bundles the internal ops skills.",
+  "version": "1.0.0",
+  "author": { "name": "Fleet" }
+}

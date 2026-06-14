@@ -45,11 +45,13 @@ function tokenize(cmd: string) {
 const REPO_ROOT = path.join(__dirname, '..');
 const FLEET_SETTINGS = path.join(REPO_ROOT, '.claude', 'settings.json');
 const FLEET_MCP = path.join(REPO_ROOT, '.mcp.json');
+const FLEET_USER_PLUGIN = path.join(REPO_ROOT, 'skills', 'fleet-user');
 function withFleetConfig(file: string, args: string[]) {
   if (path.basename(file) !== 'claude') return args;
   const extra: string[] = [];
   if (fs.existsSync(FLEET_SETTINGS)) extra.push('--settings', FLEET_SETTINGS);
   if (fs.existsSync(FLEET_MCP)) extra.push('--mcp-config', FLEET_MCP);
+  if (fs.existsSync(FLEET_USER_PLUGIN)) extra.push('--plugin-dir', FLEET_USER_PLUGIN);
   return [...args, ...extra];
 }
 
