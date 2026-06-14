@@ -49,7 +49,7 @@ test('9: a session rehydrates DORMANT after restart — never dropped for a thin
   } finally { await srv2.stop(); fs.rmSync(v, { recursive: true, force: true }); }
 });
 
-test('10: resume is focus-or-spawn — spawns once, archives the source, no duplicate', async () => {
+test('10: resume is focus-or-spawn — a DORMANT resume reuses the same id, no duplicate (#1)', async () => {
   const v = sharedVault();
   const srv = await startServer({ vaultDir: v });
   const s = await newSession(srv.baseURL);
@@ -64,12 +64,11 @@ test('10: resume is focus-or-spawn — spawns once, archives the source, no dupl
     expect(r.status).toBe(201);
     expect(r.json.resumed).toBe('spawn');
     const newId = r.json.id;
-    expect(newId).not.toBe(s.id); // a fresh id; source archived
+    expect(newId).toBe(s.id); // SAME id — a dormant resume rehydrates in place (Artifacts v2 #1)
 
     const after = await getSessions(srv2.baseURL);
-    expect(after.filter((x) => !x.reserved).length).toBe(1);      // exactly one (no cascade)
-    expect(after.find((x) => x.id === s.id)).toBeFalsy();          // dormant source archived
-    expect(after.find((x) => x.id === newId).running).toBe(true);
+    expect(after.filter((x) => !x.reserved).length).toBe(1);      // exactly one (no cascade, no duplicate)
+    expect(after.find((x) => x.id === s.id).running).toBe(true);  // the SAME row, now live
 
     // focus path: bind a transcript to the live session, resume that transcript → focus (200)
     await post(srv2.baseURL, `/api/sessions/${newId}/transcript`, { transcriptId: 't-focus', source: 'startup' });

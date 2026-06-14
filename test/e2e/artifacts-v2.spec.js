@@ -117,3 +117,29 @@ test('file + thumb routes are id-keyed; the old session/slug file route is 404',
     expect(thumb.headers.get('content-type')).toMatch(/image\/png/);
   } finally { await srv.stop(); }
 });
+
+test('resume reuses the dormant session id; its artifact survives', async () => {
+  const os = require('os');
+  const vaultDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-resume-'));
+  let srv = await startServer({ vaultDir });
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    seedStaging(srv.vaultDir, s.id, 'brief', 'index.html', '<h1>survive</h1>');
+    await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'brief' });
+    const aid = aidFor(s.id, 'brief');
+
+    await srv.stop();                  // PTYs die → session dormant, rehydrated from web.json
+    srv = await startServer({ vaultDir });
+
+    const r = await post(srv.baseURL, `/api/sessions/${s.id}/resume`, {});
+    expect(r.status).toBe(201);
+    expect(r.json.id).toBe(s.id);      // SAME id — no fresh UUID (bug #1)
+
+    // Exactly one session row; the artifact (id from the original session) still serves.
+    const sessions = await get(srv.baseURL, '/api/sessions');
+    expect(sessions.json.filter((x) => x.id === s.id)).toHaveLength(1);
+    const file = await fetch(`${srv.baseURL}/api/artifacts/file/${aid}/index.html`);
+    expect(file.status).toBe(200);
+    expect(await file.text()).toContain('survive');
+  } finally { await srv.stop(); fs.rmSync(vaultDir, { recursive: true, force: true }); }
+});

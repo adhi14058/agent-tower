@@ -215,16 +215,6 @@ export function makeSessionsRouter(deps: Deps): express.Router {
     res.json({ ok: true, shareMemory: session.meta.shareMemory });
   });
 
-  // Soft-archive a persisted (on-disk) session by id (invariant 9). Best-effort.
-  function archivePersisted(id: string): void {
-    try {
-      const meta = readSessionMeta(id);
-      if (!meta || meta.archived) return;
-      writeSessionMeta(id, { ...meta, archived: true });
-      reindexSession(id);
-    } catch { /* best-effort */ }
-  }
-
   // POST /api/sessions/:id/resume — focus-or-spawn (no cascade).
   r.post('/api/sessions/:id/resume', (req: express.Request, res: express.Response) => {
     const { transcriptId, path: cwd } = (req.body || {}) as any;
@@ -243,10 +233,16 @@ export function makeSessionsRouter(deps: Deps): express.Router {
     const spawnInput: any = { ...scope };
     if (resumeArg) spawnInput.cmd = `${RESUME_BASE} ${resumeArg}`;
     // reuse the dormant meta so the same scope/name persist
-    if (persistedMeta) spawnInput.meta = { ...persistedMeta };
+    if (persistedMeta) {
+      spawnInput.meta = { ...persistedMeta };
+      // DORMANT (not in the live registry) → reuse the SAME id (#1), so the artifact
+      // store and every id-keyed ref survive a restart. LIVE → mint a fresh uuid (a
+      // parallel spawn), since reusing a live id would clobber its registry entry + PTY.
+      if (!base) spawnInput.id = req.params.id;
+    }
     try {
       const fresh = deps.spawnSession(spawnInput);
-      if (!base) archivePersisted(req.params.id);
+      // No archivePersisted — a dormant resume reuses the id, so there is no orphan row.
       deps.broadcastAll({ type: 'tree', sessionId: fresh.id });
       res.status(201).json({ ...deps.summarize(fresh), resumed: 'spawn' });
     } catch (e: any) { res.status(500).json({ error: `resume failed: ${e.message}` }); }
