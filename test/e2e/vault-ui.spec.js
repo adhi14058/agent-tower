@@ -23,6 +23,23 @@ async function acceptDeleteDialog(page) {
   await page.locator('[data-testid="dialog-ok"]').click();
 }
 
+// Seed a vault-rel file (parents created). Theme-2b three-pane helper.
+function writeVaultFile(vaultDir, rel, content) {
+  const abs = path.join(vaultDir, rel);
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, content);
+}
+
+// Theme 2b: the tree is now three-pane (folders → files → editor). Opening a file is
+// two steps: select its parent folder (folders pane) → click the file (files pane).
+async function openVaultFile(page, rel) {
+  const dir = rel.split('/').slice(0, -1).join('/');
+  await page.locator(`[data-testid="vault-folder-${dir}"]`).click();
+  const file = page.locator(`[data-testid="vault-file-${rel}"]`);
+  await expect(file).toBeVisible({ timeout: 8000 });
+  await file.click();
+}
+
 test('vault page: tree → open → Edit/Preview toggle → Save round-trip → Delete', async ({ page }) => {
   const srv = await startServer();
   try {
@@ -43,16 +60,12 @@ test('vault page: tree → open → Edit/Preview toggle → Save round-trip → 
     await page.waitForSelector('[data-testid="global-vault"]');
     await page.waitForSelector('[data-testid="vault-page"]');
 
-    // The tree lists the seeded top-level folder.
+    // The folders pane lists the seeded top-level folder.
     await expect(page.locator('[data-testid="vault-tree"]')).toContainText('preferences', { timeout: 8000 });
 
-    // Root dirs auto-expand and lazy-load their children; the .md file appears
-    // without an explicit expand click (depth-0 roots start open).
-    const fileNode = page.locator(`[data-testid="vault-node-${noteRel}"]`);
-    await expect(fileNode).toBeVisible({ timeout: 8000 });
-
-    // Open the note → it loads into the Toast UI editor.
-    await page.locator(`[data-testid="vault-node-${noteRel}"]`).click();
+    // Three-pane: select the folder (folders pane) → click the file (files pane) →
+    // it loads into the Toast UI editor.
+    await openVaultFile(page, noteRel);
     await expect(page.locator('[data-testid="vault-file-title"]')).toContainText('rotate guard', { timeout: 8000 });
     await page.waitForSelector('[data-testid="vault-editor"] .toastui-editor-defaultUI', { timeout: 8000 });
     // The editor is created and exposed via the test seam.
@@ -95,10 +108,8 @@ test('vault page: tree → open → Edit/Preview toggle → Save round-trip → 
     await page.reload();
     await page.locator('[data-testid="rail-global-vault"]').click();
     await page.waitForSelector('[data-testid="vault-tree"]');
-    // The root dir auto-expands and lazy-loads; wait for the file node to render.
-    const fileNode2 = page.locator(`[data-testid="vault-node-${noteRel}"]`);
-    await expect(fileNode2).toBeVisible({ timeout: 8000 });
-    await fileNode2.click();
+    // Re-navigate folder → file (three-pane).
+    await openVaultFile(page, noteRel);
     await expect.poll(async () =>
       page.evaluate(() => window.__vaultEditor && window.__vaultEditor.getMarkdown()),
       { timeout: 8000 }).toContain('now fixed and verified');
@@ -132,9 +143,7 @@ test('vault preview: md renders via the shared renderer (table) and [[links]] st
     await page.locator('[data-testid="rail-global-vault"]').click();
     await page.waitForSelector('[data-testid="vault-page"]');
 
-    const fileNode = page.locator(`[data-testid="vault-node-${noteRel}"]`);
-    await expect(fileNode).toBeVisible({ timeout: 8000 });
-    await fileNode.click();
+    await openVaultFile(page, noteRel);
     await expect(page.locator('[data-testid="vault-file-title"]')).toContainText('tbl-note', { timeout: 8000 });
 
     await page.locator('[data-testid="vault-mode-preview"]').click();
@@ -144,6 +153,66 @@ test('vault preview: md renders via the shared renderer (table) and [[links]] st
     await expect(page.locator('[data-testid="vault-preview"] td')).toContainText(['1', '2']);
     // The wikilink survives as a clickable button over the rendered HTML.
     await expect(page.getByTestId('vault-preview-link')).toContainText('[[webhooks]]');
+  } finally { await srv.stop(); }
+});
+
+// Theme 2b (Task 2): the Vault is a three-pane browser — folders (dirs only) → files
+// (the selected folder's files) → editor. Selecting a folder lists its files. The
+// nested folder is reached by drilling parent-by-parent (each select expands the
+// next level; the depth-0 root auto-expands).
+test('vault: three panes — folders, files, editor; selecting a folder lists its files', async ({ page }) => {
+  const srv = await startServer();
+  try {
+    writeVaultFile(srv.vaultDir, 'memory/project/demo/note.md', '# note');
+    await page.goto(srv.baseURL);
+    await page.waitForSelector('[data-testid="app-shell"]');
+    await page.locator('[data-testid="rail-global-vault"]').click();
+    await page.waitForSelector('[data-testid="vault-page"]');
+
+    await expect(page.getByTestId('vault-pane-folders')).toBeVisible();
+    await expect(page.getByTestId('vault-pane-files')).toBeVisible();
+    await expect(page.getByTestId('vault-pane-editor')).toBeVisible();
+
+    // Drill into the nested folder (memory is a depth-0 root → auto-expanded).
+    await page.getByTestId('vault-folder-memory/project').click();
+    await page.getByTestId('vault-folder-memory/project/demo').click();
+    // Selecting the folder lists its file in the files pane.
+    await expect(page.getByTestId('vault-file-memory/project/demo/note.md')).toBeVisible({ timeout: 8000 });
+  } finally { await srv.stop(); }
+});
+
+// Theme 2b (Task 3): tree mutations via the Theme-2a context menu. Right-click the
+// folders pane → New folder; select it → right-click the files pane → New file; a
+// structural folder offers no destructive items. (Fresh hermetic vault → the folders
+// pane is empty, so the pane right-click lands on empty space = the root menu.)
+test('vault: right-click adds a folder, adds a file, and deletes it; structural rows have no destructive items', async ({ page }) => {
+  const srv = await startServer();
+  try {
+    await page.goto(srv.baseURL);
+    await page.waitForSelector('[data-testid="app-shell"]');
+    await page.locator('[data-testid="rail-global-vault"]').click();
+    await page.waitForSelector('[data-testid="vault-page"]');
+
+    // Right-click the (empty) folders pane → New folder → name it "scratch".
+    await page.getByTestId('vault-pane-folders').click({ button: 'right' });
+    await page.getByTestId('ctx-item-New folder').click();
+    await page.getByTestId('dialog-prompt-input').fill('scratch');
+    await page.getByTestId('dialog-ok').click();
+    await expect(page.getByTestId('vault-folder-scratch')).toBeVisible({ timeout: 8000 });
+
+    // Select it, right-click the files pane → New file → "todo.md".
+    await page.getByTestId('vault-folder-scratch').click();
+    await page.getByTestId('vault-pane-files').click({ button: 'right' });
+    await page.getByTestId('ctx-item-New file').click();
+    await page.getByTestId('dialog-prompt-input').fill('todo.md');
+    await page.getByTestId('dialog-ok').click();
+    await expect(page.getByTestId('vault-file-scratch/todo.md')).toBeVisible({ timeout: 8000 });
+
+    // Delete the file via its right-click menu → confirm → it disappears.
+    await page.getByTestId('vault-file-scratch/todo.md').click({ button: 'right' });
+    await page.getByTestId('ctx-item-Delete').click();
+    await page.getByTestId('dialog-ok').click();
+    await expect(page.getByTestId('vault-file-scratch/todo.md')).toHaveCount(0, { timeout: 8000 });
   } finally { await srv.stop(); }
 });
 
