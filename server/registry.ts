@@ -3,7 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import * as pty from 'node-pty';
 
-import { DEFAULT_CMD, PORT, BUFFER_LIMIT, tokenize, withFleetConfig } from './config';
+import { DEFAULT_CMD, PORT, BUFFER_LIMIT, tokenize, withTowerConfig } from './config';
 import { broadcast, broadcastAll } from './broadcast';
 import type { Session, SpawnInput, SessionStatus } from './types';
 
@@ -42,8 +42,8 @@ function setStatus(session: Session, next: SessionStatus): void {
   broadcast(session, { type: 'status', sessionId: session.id, status: next });
 }
 
-const IDLE_MS = Number(process.env.FLEET_IDLE_MS || 5 * 60 * 1000);
-const IDLE_TICK_MS = Number(process.env.FLEET_IDLE_TICK_MS || 30_000);
+const IDLE_MS = Number(process.env.TOWER_IDLE_MS || 5 * 60 * 1000);
+const IDLE_TICK_MS = Number(process.env.TOWER_IDLE_TICK_MS || 30_000);
 function startIdleReaper(): void {
   setInterval(() => {
     const now = Date.now();
@@ -85,7 +85,7 @@ function autoTrackFromSettings(projectPath: string, session: Session): void {
 
 function spawnSession(project: SpawnInput): Session {
   const [file, ...rawArgs] = tokenize(project.cmd || DEFAULT_CMD);
-  const args = withFleetConfig(file, rawArgs);
+  const args = withTowerConfig(file, rawArgs);
 
   const id = project.id || crypto.randomUUID();
   const reusing = !!project.meta;
@@ -133,11 +133,11 @@ function spawnSession(project: SpawnInput): Session {
   // Keep Claude in its DEFAULT input mode (plain "\r" = submit, ESC+CR = newline).
   delete env.TERM_PROGRAM;
   Object.assign(env, {
-    FLEET_PROJECT: pseg,
-    FLEET_FEATURE: fid,
-    FLEET_SESSION: id,                 // === registry key
-    FLEET_ARTIFACTS_DIR: aDir,
-    FLEET_NOTIFY_URL: `http://127.0.0.1:${PORT}`,
+    TOWER_PROJECT: pseg,
+    TOWER_FEATURE: fid,
+    TOWER_SESSION: id,                 // === registry key
+    TOWER_ARTIFACTS_DIR: aDir,
+    TOWER_NOTIFY_URL: `http://127.0.0.1:${PORT}`,
     ...(project.env || {}),
   });
 

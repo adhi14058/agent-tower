@@ -15,7 +15,7 @@ Feature→Session tree, the terminal, and a right panel of **Artifacts · Notes 
 server backs it with a **flat, scope-as-data vault**: every session and feature has a
 `meta.json` in an on-disk vault, structural writes are atomic, and a single derived
 `web.json` index is rebuilt from disk on boot. Memory is a **per-turn running log** injected
-into live sessions. `FLEET_*` env is injected at PTY spawn; reconnection is client-driven via
+into live sessions. `TOWER_*` env is injected at PTY spawn; reconnection is client-driven via
 `resume`.
 
 ## Commands
@@ -41,9 +41,9 @@ are exercised with recorded fixtures, never live.
 
 Config via env vars: `CMD` (default per-session command, the `clauded` alias
 `claude --dangerously-skip-permissions --ide`), `ENABLE_TOOL_SEARCH` (default `true`),
-`PORT` (default `3000`), `FLEET_VAULT_DIR` (vault root, default `~/.fleet/vault`),
-`FLEET_RESUME_CMD` (base command for `/resume` spawn, default `claude --resume`),
-`FLEET_OPS_CAP` (ops concurrency, default 3).
+`PORT` (default `3000`), `TOWER_VAULT_DIR` (vault root, default `~/.agent-tower/vault`),
+`TOWER_RESUME_CMD` (base command for `/resume` spawn, default `claude --resume`),
+`TOWER_OPS_CAP` (ops concurrency, default 3).
 
 ## Architecture
 
@@ -87,7 +87,7 @@ ops state change reaches all sockets like any session-tagged frame).
 
 The vault is **flat** and **scope is data, not path**: a session's `project`/`feature` are
 **fields** in its `meta.json`, never folder ancestors. Layout (one global vault keyed by
-`FLEET_VAULT_DIR`):
+`TOWER_VAULT_DIR`):
 
 ```
 vault/
@@ -107,9 +107,9 @@ string-joins a vault path itself. **Structural disk writes go through `lib/vault
 (`atomicWrite` = write `*.tmp` then `rename`). `web.json` is **derived, never authoritative**
 (`lib/vault/webindex.js`): `rebuildWebIndex()` walks the flat tree on boot (and `reindexScope` /
 `reindexSession` for incremental slices), discarding any stray `*.tmp` and reconciling orphans
-(invariant 12 — disk is truth). `FLEET_*` env (`FLEET_PROJECT`=pseg, `FLEET_FEATURE`=fid,
-`FLEET_SESSION`=the registry UUID, `FLEET_ARTIFACTS_DIR`, `FLEET_NOTIFY_URL`) is injected at
-`pty.spawn`; `spawnSession` accepts an `env?` passthrough for `FLEET_OP_*`. Naming: a session
+(invariant 12 — disk is truth). `TOWER_*` env (`TOWER_PROJECT`=pseg, `TOWER_FEATURE`=fid,
+`TOWER_SESSION`=the registry UUID, `TOWER_ARTIFACTS_DIR`, `TOWER_NOTIFY_URL`) is injected at
+`pty.spawn`; `spawnSession` accepts an `env?` passthrough for `TOWER_OP_*`. Naming: a session
 starts `"<feature-slug>-<n>"` where `n` is a **persisted monotonic counter** (`feature.nextIndex`),
 `name_source:'default'`; the first `Stop` runs a one-shot first-prompt heuristic
 (`name_source:'auto'`) — it **never** overwrites a `manual` name. `slug` is stored separately so a
@@ -118,7 +118,7 @@ rename never breaks links.
 **No migrator — fresh start.** There is no one-time nested→flat migrator and no data migration.
 On boot, `rebuildWebIndex()` stamps an empty `web.json` on a fresh vault; an existing pre-flat
 (nested) vault is simply **ignored** (scanned as flat → nothing), never converted. To start from a
-physically clean directory, delete `~/.fleet/vault` before first boot.
+physically clean directory, delete `~/.agent-tower/vault` before first boot.
 
 ### Session lifecycle & restore (`server/persisted.ts`, §20)
 
@@ -142,7 +142,7 @@ and **skips a `<!-- pinned -->` digest** so a user edit survives), reindexes the
 cursor in `pending.js` makes it idempotent). A new **`UserPromptSubmit`** hook reads + clears
 `sessions/<id>/pending.md` and prepends the deltas on the agent's **next** prompt. `SessionStart`
 injects three stacked freshness-stamped digests in precedence **preferences → project → feature**.
-Retention: a `fleet-consolidate` op fires when a scope exceeds N live notes — an agent merges/dedupes
+Retention: a `tower-consolidate` op fires when a scope exceeds N live notes — an agent merges/dedupes
 into the digest and **archives** the originals to `_archive/` (never deletes — inv 9).
 
 ### Recovering real project paths + features (`lib/projects.js`)
@@ -152,7 +152,7 @@ absolute path with `/`→`-` — a **lossy** encoding). Each folder holds `.json
 records carry a `"cwd"` field (the true path); `cwdFromTranscript` chunk-reads a transcript until
 the first `cwd` (it can sit past 64 KB behind a large SessionStart attachment). The scan is cached
 for 10 s. An optional `projects.json` (`[{ name?, path, cmd? }]`, overridable via
-`FLEET_PROJECTS_JSON`) is layered on top by `path`; `trackProject` upserts into it (add-dir
+`TOWER_PROJECTS_JSON`) is layered on top by `path`; `trackProject` upserts into it (add-dir
 auto-track). `listFeatures` derives a project's features from `web.json` (always including
 `Unfiled`).
 
@@ -161,7 +161,7 @@ auto-track). `listFeatures` derives a project's features from `web.json` (always
 `lib/ops/orchestrator.js` is a single in-process, **op-agnostic** engine: handlers register by
 name via `orchestrator.registerOp(name, handler)`, and the engine owns **one-per-scope-path locks**
 (`lib/ops/locks.js` — segment-wise overlap, NOT string-prefix; sorted acquisition for
-deadlock-freedom), a FIFO `queue`, a global concurrency `cap` (`FLEET_OPS_CAP`, default 3), and
+deadlock-freedom), a FIFO `queue`, a global concurrency `cap` (`TOWER_OPS_CAP`, default 3), and
 retry-with-backoff (`failed` → re-queued → `needs-you` after the budget). The sentinel scope
 `'global'` overlaps everything (its lock is exclusive) — that's how `rebuild-graph` registers with
 `scope:'global'` and zero engine edits. **Mechanical** handlers (`move`/`merge`/`archive`/
@@ -169,9 +169,9 @@ retry-with-backoff (`failed` → re-queued → `needs-you` after the budget). Th
 `rehome-memory`/`consolidate`/`reconcile`) return a *never-resolving* promise settled only by
 `complete()`/`fail()` from `POST /api/ops/:id/complete`. Semantic ops spawn a pooled session in the
 **`internal` reserved project** (`lib/ops/internalProject.js`, cwd = vault root) that runs a
-`/fleet-*` skill and curls the completion bus — **no API key, no `claude -p`** (inv 8). The four
-`fleet-*` skills are a **repo-local plugin** (`skills/fleet-ops/`) loaded via
-`claude … --plugin-dir skills/fleet-ops`. Reserved sessions + the `internal` project are filtered
+`/tower-*` skill and curls the completion bus — **no API key, no `claude -p`** (inv 8). The four
+`tower-*` skills are a **repo-local plugin** (`skills/tower-ops/`) loaded via
+`claude … --plugin-dir skills/tower-ops`. Reserved sessions + the `internal` project are filtered
 out of `GET /api/projects` and `GET /api/sessions`.
 
 The flat **`move`** op reassigns a session's `feature` field (+ `rebuildWebIndex`) — no folder
@@ -199,7 +199,7 @@ layout size and `fit()` stays correct. `Terminals`, the menu bar, and the panel 
 when a global view (Home/Projects/Gallery/Memory/Vault/Ops/Inbox) is showing — global views render
 as an **overlay** — so navigating away never disposes a terminal (which would suppress the
 attach-once replay on return). After replay, activation, or resize, the client nudges the PTY with
-a `resize` so Claude's TUI repaints at the real width. `useFleetSocket` is the single multiplexed
+a `resize` so Claude's TUI repaints at the real width. `useTowerSocket` is the single multiplexed
 socket; consumers subscribe via `onMessage(type, handler)`. The shell is **feature-first**: a
 `Rail` of feature avatars + global views, a project-grouped `SessionTree` (with dormant rows), a
 `FeatureBoard`, a `ProjectsPage`, a `HomePage` dashboard, a `TabbedPanel` (Artifacts pill row +
@@ -242,5 +242,5 @@ is a facet sidebar + thumbnail grid backed by `web.json.artifacts{}`, and one sh
 `<ArtifactViewer>` is reused inline in the session tab and inside a single overlay
 `<ArtifactDrawer>` (gallery + feature/project tabs). The artifact file route is **flat 3-segment**
 `/api/artifacts/file/<session>/<slug>/<entry...>`; thumbnails render headless via Playwright
-(gated on availability + `FLEET_DISABLE_THUMBNAILS`, degrading to a type-badge card). The one-time
+(gated on availability + `TOWER_DISABLE_THUMBNAILS`, degrading to a type-badge card). The one-time
 migrator from plan 1 was **removed** (fresh start, no data migration).

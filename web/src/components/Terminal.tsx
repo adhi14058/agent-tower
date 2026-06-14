@@ -12,7 +12,7 @@
 import { useEffect, useRef } from 'react';
 import { Terminal as Xterm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
-import { useFleetSocket } from '../hooks/useFleetSocket';
+import { useTowerSocket } from '../hooks/useTowerSocket';
 import type { SessionSummary } from '../types';
 
 interface TerminalProps {
@@ -25,7 +25,7 @@ export default function Terminal({ session, active }: TerminalProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Xterm | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
-  const { send, attach, onMessage } = useFleetSocket();
+  const { send, attach, onMessage } = useTowerSocket();
 
   // Re-fit the visible terminal and tell the PTY the real size, then focus. Mirror
   // of app.js activate()'s requestAnimationFrame block (97-101). Kept in a ref so

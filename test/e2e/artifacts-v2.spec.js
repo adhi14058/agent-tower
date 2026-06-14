@@ -28,7 +28,7 @@ async function newSession(baseURL, extra) {
 // Mirror the server's deterministic id so tests can resolve store paths.
 const aidFor = (createdBy, slug) =>
   crypto.createHash('sha1').update(`${createdBy}:${slug}`).digest('hex').slice(0, 12);
-// Staging slug dir (what FLEET_ARTIFACTS_DIR + the hook write to).
+// Staging slug dir (what TOWER_ARTIFACTS_DIR + the hook write to).
 function seedStaging(vaultDir, id, slug, name, content = '<h1>fixture</h1>') {
   const dir = path.join(vaultDir, 'sessions', id, 'artifacts', slug);
   fs.mkdirSync(dir, { recursive: true });

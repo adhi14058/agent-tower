@@ -8,7 +8,7 @@
 // announced slug, and flashes a transient "↳ auto-opened" indicator (~3s).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Artifact, SessionSummary } from '../../types';
-import { useFleetSocket } from '../../hooks/useFleetSocket';
+import { useTowerSocket } from '../../hooks/useTowerSocket';
 import ArtifactViewer from '../ArtifactViewer';
 
 type ListState =
@@ -17,7 +17,7 @@ type ListState =
   | { kind: 'ready'; artifacts: Artifact[] };
 
 export default function ArtifactsTab({ session }: { session: SessionSummary }) {
-  const { onMessage } = useFleetSocket();
+  const { onMessage } = useTowerSocket();
   const sessionId = session.id;
   const idRef = useRef(sessionId);
   idRef.current = sessionId;

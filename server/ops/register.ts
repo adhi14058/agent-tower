@@ -19,19 +19,19 @@ const graph = require('../../lib/graph');
 // Op-agnostic engine: a registry of named handlers, one-per-scope-path locks, a
 // FIFO queue, a global concurrency cap, and retry-with-backoff. Mechanical ops run
 // as server code (instant, on-disk); semantic ops spawn a pooled session in the
-// `internal` reserved project that runs a /fleet-* skill and curls the completion
+// `internal` reserved project that runs a /tower-* skill and curls the completion
 // callback. Module 5 registers `rebuild-graph` (scope:'global') with zero engine
 // edits via orchestrator.registerOp(name, handler).
-const OPS_CAP = Number(process.env.FLEET_OPS_CAP || 3); // spec §8 `internal` cap
+const OPS_CAP = Number(process.env.TOWER_OPS_CAP || 3); // spec §8 `internal` cap
 const NOTIFY_URL = `http://127.0.0.1:${PORT}`;
 const orchestrator = new Orchestrator({ cap: OPS_CAP });
 
-// Ops-pool sessions load the four fleet-* skills from the REPO-LOCAL plugin (so the
+// Ops-pool sessions load the four tower-* skills from the REPO-LOCAL plugin (so the
 // user's global ~/.claude is never polluted) via --plugin-dir. Other commands (the
 // deterministic `cat` in tests) ignore the flag; only `claude` understands it.
-const OPS_PLUGIN_DIR = path.join(REPO_ROOT, 'skills', 'fleet-ops');
+const OPS_PLUGIN_DIR = path.join(REPO_ROOT, 'skills', 'tower-ops');
 const OPS_CMD = (() => {
-  const base = process.env.FLEET_OPS_CMD || process.env.CMD || DEFAULT_CMD;
+  const base = process.env.TOWER_OPS_CMD || process.env.CMD || DEFAULT_CMD;
   const [file] = tokenize(base);
   if (path.basename(file) === 'claude' && fs.existsSync(OPS_PLUGIN_DIR)) {
     return `${base} --plugin-dir ${OPS_PLUGIN_DIR}`;
@@ -58,7 +58,7 @@ for (const opName of ['rehome-memory', 'consolidate', 'summarize', 'reconcile'])
 // (the orchestrator guarantees exclusivity for scope:'global') AND the vault is
 // quiescent — no session is actively running and the newest vault write is older
 // than IDLE_MS. Not idle => the handler defers (re-enqueues + releases the lock).
-const GRAPH_IDLE_MS = Number(process.env.FLEET_GRAPH_IDLE_MS || 60_000);
+const GRAPH_IDLE_MS = Number(process.env.TOWER_GRAPH_IDLE_MS || 60_000);
 function newestVaultMtime() {
   const m = getWebIndex();
   let newest = graph.newestNoteMtime(m);

@@ -1,4 +1,4 @@
-// Fix #2: idle-sweep demotion via FLEET_IDLE_MS + FLEET_IDLE_TICK_MS knobs.
+// Fix #2: idle-sweep demotion via TOWER_IDLE_MS + TOWER_IDLE_TICK_MS knobs.
 // A newly-created cat session starts 'active'. With a 100ms idle threshold and
 // 100ms tick, the sweep demotes it to 'idle' within ~200ms. Also asserts that
 // sending a WS input frame reactivates the session back to 'active'.
@@ -22,8 +22,8 @@ async function getSessions(baseURL) {
   return r.json();
 }
 
-test('idle-sweep demotes active→idle after FLEET_IDLE_MS with no activity', async () => {
-  const srv = await startServer({ env: { FLEET_IDLE_MS: '100', FLEET_IDLE_TICK_MS: '100' } });
+test('idle-sweep demotes active→idle after TOWER_IDLE_MS with no activity', async () => {
+  const srv = await startServer({ env: { TOWER_IDLE_MS: '100', TOWER_IDLE_TICK_MS: '100' } });
   try {
     const s = await newSession(srv.baseURL);
     expect(s.status).toBe('active');
@@ -37,7 +37,7 @@ test('idle-sweep demotes active→idle after FLEET_IDLE_MS with no activity', as
 });
 
 test('WS input reactivates idle→active session', async () => {
-  const srv = await startServer({ env: { FLEET_IDLE_MS: '100', FLEET_IDLE_TICK_MS: '100' } });
+  const srv = await startServer({ env: { TOWER_IDLE_MS: '100', TOWER_IDLE_TICK_MS: '100' } });
   try {
     const s = await newSession(srv.baseURL);
 

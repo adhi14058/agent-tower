@@ -1,11 +1,11 @@
-import { useFleetSocket } from '../../hooks/useFleetSocket';
+import { useTowerSocket } from '../../hooks/useTowerSocket';
 
 // The reconnecting pill, driven by the socket's connection status. Renders only
 // while reconnecting; the live Terminal instances keep their scrollback, and on
 // re-open the socket emits `resume` (no buffer replay) to resume live output.
 // A small overlay so it doesn't shove the terminal layout.
 export default function Disconnected() {
-  const { status } = useFleetSocket();
+  const { status } = useTowerSocket();
   if (status === 'live') return null;
   const reconnecting = status === 'reconnecting';
   return (

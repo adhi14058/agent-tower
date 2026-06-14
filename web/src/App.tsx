@@ -34,7 +34,7 @@ import { useOps } from './pages/useOps';
 import { onOpenInVault } from './lib/vaultNav';
 import { onOpenArtifactDrawer } from './lib/artifactDrawer';
 import { onMainArtifact, onExpandPanel } from './lib/previewHome';
-import { useFleetSocket } from './hooks/useFleetSocket';
+import { useTowerSocket } from './hooks/useTowerSocket';
 import {
   getFeatures, getProjects, getSessions, createFeature, spawnSession as apiSpawn,
   resumeSession, archiveSession, deleteSession,
@@ -43,8 +43,8 @@ import type {
   AppView, Artifact, Feature, InboxItem, ProjectSummary, SessionSummary,
 } from './types';
 
-const TREE_KEY = 'fleet.layout.treeW';
-const PANEL_KEY = 'fleet.layout.panelW';
+const TREE_KEY = 'tower.layout.treeW';
+const PANEL_KEY = 'tower.layout.panelW';
 const readSize = (k: string, fallback: number) => {
   const v = Number(localStorage.getItem(k));
   return Number.isFinite(v) && v > 0 ? v : fallback;
@@ -59,7 +59,7 @@ function psegFromPath(p: string): string {
 
 export default function App() {
   const dialog = useDialog();
-  const { onMessage } = useFleetSocket();
+  const { onMessage } = useTowerSocket();
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

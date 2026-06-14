@@ -34,7 +34,7 @@ export function makeOpsRouter(deps: Deps): express.Router {
     res.json(deps.orchestrator._public(op));
   });
 
-  // POST /api/ops/:id/complete (local-bus callback the /fleet-* skills curl when done).
+  // POST /api/ops/:id/complete (local-bus callback the /tower-* skills curl when done).
   // { ok, error?, digest?, scope?, key? }. When ok + a digest is posted, the SERVER
   // writes it under the op's still-held scope lock (the server is the sole digest
   // writer). FLAT vault: the digest is addressed by scope-as-data ({scope,key}).
@@ -87,7 +87,7 @@ export function makeOpsRouter(deps: Deps): express.Router {
     }
     // Mechanical annotation happened: refresh the web.json slice for the affected
     // scope. FLAT vault: scope/key come from the note path (scopeKeyOfNote). The
-    // feature/project digests are owned by the semantic `fleet-summarize` generator
+    // feature/project digests are owned by the semantic `tower-summarize` generator
     // (rebuilding them mechanically here would clobber the synthesized prose with a
     // bullet list — ownership boundary), so re-derive them by enqueuing `summarize`.
     // Only `preferences` (which no semantic summarizer owns) is rebuilt mechanically.

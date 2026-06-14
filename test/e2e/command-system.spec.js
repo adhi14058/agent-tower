@@ -8,7 +8,7 @@ const CWD = process.cwd();
 async function post(b, p, body) { const r = await fetch(`${b}${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) }); return { status: r.status, json: await r.json().catch(() => null) }; }
 async function newSession(b, extra) { const r = await post(b, '/api/sessions', { path: CWD, cmd: 'cat', ...(extra || {}) }); expect(r.status).toBe(201); return r.json; }
 
-test('command system: a user (claude) session spawns with --plugin-dir fleet-user', async () => {
+test('command system: a user (claude) session spawns with --plugin-dir tower-user', async () => {
   // fake `claude` that echoes its argv then behaves like cat
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'fakebin-'));
   fs.writeFileSync(path.join(bin, 'claude'), '#!/usr/bin/env bash\necho "ARGV:$@"\ncat\n');
@@ -20,7 +20,7 @@ test('command system: a user (claude) session spawns with --plugin-dir fleet-use
     c.send({ type: 'attach', sessionId: s.id });
     const text = await c.waitForOutput(s.id, 'ARGV:', 5000);
     expect(text).toContain('--plugin-dir');
-    expect(text).toMatch(/skills[/\\]fleet-user/);
+    expect(text).toMatch(/skills[/\\]tower-user/);
     await c.close();
   } finally { await srv.stop(); fs.rmSync(bin, { recursive: true, force: true }); }
 });

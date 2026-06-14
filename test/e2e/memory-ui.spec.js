@@ -39,7 +39,7 @@ test('memory tab: 3 layers (no session) broad-on-top, freshness stamp, live upda
     await page.goto(srv.baseURL);
     await page.waitForSelector(`[data-testid="terminal-${s.id}"] .xterm`, { state: 'visible' });
     await expect.poll(async () => {
-      const sent = await page.evaluate(() => window.__fleetSent || []);
+      const sent = await page.evaluate(() => window.__towerSent || []);
       return sent.filter((t) => t === 'attach').length;
     }, { timeout: 8000 }).toBeGreaterThanOrEqual(1);
 

@@ -1,6 +1,6 @@
 // Plan 2 Task 6: the four hook bash scripts (curl 127.0.0.1). Since a real Claude
 // can't run under the deterministic `cat` PTY, we drive the scripts directly with
-// synthesized Claude stdin + the in-PTY env (FLEET_SESSION/FLEET_NOTIFY_URL),
+// synthesized Claude stdin + the in-PTY env (TOWER_SESSION/TOWER_NOTIFY_URL),
 // against a real server, and assert the server effect + the SessionStart context
 // injection. (A green test won't catch a stdin-schema drift vs. real Claude — the
 // field names were reconciled from current Claude Code docs.)
@@ -45,7 +45,7 @@ test('session-start.sh reconciles transcript+status and emits additionalContext'
     const out = runHook('session-start.sh', {
       session_id: s.id, transcript_path: '/tmp/fake-transcript.jsonl',
       source: 'startup', hook_event_name: 'SessionStart',
-    }, { FLEET_SESSION: s.id, FLEET_NOTIFY_URL: srv.baseURL });
+    }, { TOWER_SESSION: s.id, TOWER_NOTIFY_URL: srv.baseURL });
 
     // The hook emitted the SessionStart additionalContext JSON (3-layer + standing instruction).
     const parsed = JSON.parse(out);
@@ -72,7 +72,7 @@ test('stop.sh pings active (source:stop) and does NO digest work (digest mtime u
     const before = fs.statSync(digestPath).mtimeMs;
 
     runHook('stop.sh', { session_id: s.id, hook_event_name: 'Stop', stop_hook_active: false },
-      { FLEET_SESSION: s.id, FLEET_NOTIFY_URL: srv.baseURL });
+      { TOWER_SESSION: s.id, TOWER_NOTIFY_URL: srv.baseURL });
 
     const sessions = await get(srv.baseURL, '/api/sessions');
     // Stop now sets status:'active' (not 'idle') — naming is re-keyed to source:'stop'.
@@ -87,7 +87,7 @@ test('notification.sh pings needs-you', async () => {
   try {
     const s = await newSession(srv.baseURL);
     runHook('notification.sh', { session_id: s.id, hook_event_name: 'Notification', message: 'need you' },
-      { FLEET_SESSION: s.id, FLEET_NOTIFY_URL: srv.baseURL });
+      { TOWER_SESSION: s.id, TOWER_NOTIFY_URL: srv.baseURL });
     const sessions = await get(srv.baseURL, '/api/sessions');
     expect(sessions.find((x) => x.id === s.id).status).toBe('needs-you');
   } finally { await srv.stop(); }

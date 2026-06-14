@@ -1,13 +1,13 @@
 ---
-description: Rename the current Fleet session (sets a manual name)
+description: Rename the current Tower session (sets a manual name)
 ---
 
-Rename this Fleet session to: **$ARGUMENTS**
+Rename this Tower session to: **$ARGUMENTS**
 
 Run exactly this (the session id and notify URL are already in your environment):
 
 ```bash
-curl -s -XPOST "$FLEET_NOTIFY_URL/api/sessions/$FLEET_SESSION/rename" \
+curl -s -XPOST "$TOWER_NOTIFY_URL/api/sessions/$TOWER_SESSION/rename" \
   -H 'content-type: application/json' \
   -d "{\"name\": \"$ARGUMENTS\"}"
 ```

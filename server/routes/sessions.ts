@@ -76,7 +76,7 @@ export function makeSessionsRouter(deps: Deps): express.Router {
     }
   });
 
-  // POST /api/sessions/adopt — §20(b): adopt a raw (never-Fleet) transcript into a feature.
+  // POST /api/sessions/adopt — §20(b): adopt a raw (never-Tower) transcript into a feature.
   // Creates a NEW dormant session (no PTY); first open runs `claude --resume <transcriptId>`.
   r.post('/api/sessions/adopt', (req: express.Request, res: express.Response) => {
     const { feature, project, transcriptId, cwd } = (req.body || {}) as any;
@@ -117,7 +117,7 @@ export function makeSessionsRouter(deps: Deps): express.Router {
     const out = files.map((f) => {
       const abs = path.join(dir, f);
       let mtime = 0; try { mtime = fs.statSync(abs).mtimeMs; } catch { /* ignore */ }
-      return { transcriptId: abs, firstPrompt: firstPromptOf(abs), mtime, alreadyFleet: known.has(abs) || known.has(path.basename(f, '.jsonl')) };
+      return { transcriptId: abs, firstPrompt: firstPromptOf(abs), mtime, alreadyTower: known.has(abs) || known.has(path.basename(f, '.jsonl')) };
     }).sort((a, b) => b.mtime - a.mtime);
     res.json({ transcripts: out });
   });

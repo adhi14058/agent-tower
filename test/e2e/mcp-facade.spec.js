@@ -1,4 +1,4 @@
-// The Fleet MCP facade (mcp/fleet-mcp.js) — a THIN arg->REST mapper, rewritten for the
+// The Fleet MCP facade (mcp/tower-mcp.js) — a THIN arg->REST mapper, rewritten for the
 // FLAT scope-as-data model (the `session` memory scope was removed; the remember enum is
 // now feature/project). We do NOT spawn a real claude. We assert (a) the pure arg->REST
 // mapping, and (b) callRest round-trips against a live server: remember(feature) writes a
@@ -8,7 +8,7 @@ const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
 const { startServer } = require('../helpers/server');
-const mcp = require('../../mcp/fleet-mcp.js');
+const mcp = require('../../mcp/tower-mcp.js');
 
 const CWD = process.cwd();
 async function newSession(baseURL, extra) {
@@ -21,7 +21,7 @@ async function newSession(baseURL, extra) {
 }
 
 test('facade arg->REST mapping is correct for all tools (flat scopes)', () => {
-  const env = { FLEET_SESSION: 'sid', FLEET_NOTIFY_URL: 'http://127.0.0.1:1' };
+  const env = { TOWER_SESSION: 'sid', TOWER_NOTIFY_URL: 'http://127.0.0.1:1' };
   expect(mcp.TOOLS.map((t) => t.name).sort()).toEqual(['list_siblings', 'open_picker', 'propose_preference', 'recall', 'remember', 'rename']);
   // remember's write enum is feature/project (no session) — verify the mapping shape.
   expect(mcp.toRequest('remember', { scope: 'feature', text: 'x' }, env))
@@ -30,7 +30,7 @@ test('facade arg->REST mapping is correct for all tools (flat scopes)', () => {
     .toBe('http://127.0.0.1:1/api/memory/feature?sessionId=sid&query=q');
   expect(mcp.toRequest('propose_preference', { text: 'p' }, env).url).toBe('http://127.0.0.1:1/api/preferences/proposed');
   expect(mcp.toRequest('list_siblings', {}, env).url).toBe('http://127.0.0.1:1/api/sessions/sid/siblings');
-  expect(() => mcp.toRequest('remember', { scope: 'feature', text: 'x' }, {})).toThrow(/FLEET_NOTIFY_URL/);
+  expect(() => mcp.toRequest('remember', { scope: 'feature', text: 'x' }, {})).toThrow(/TOWER_NOTIFY_URL/);
   // The remember tool advertises only feature/project (session removed).
   const remember = mcp.TOOLS.find((t) => t.name === 'remember');
   expect(remember.inputSchema.properties.scope.enum).toEqual(['feature', 'project']);
@@ -40,7 +40,7 @@ test('facade callRest: remember (feature) writes a flat note + rebuilds the feat
   const srv = await startServer();
   try {
     const s = await newSession(srv.baseURL, { feature: 'Auth' });
-    const env = { FLEET_SESSION: s.id, FLEET_NOTIFY_URL: srv.baseURL };
+    const env = { TOWER_SESSION: s.id, TOWER_NOTIFY_URL: srv.baseURL };
 
     const r = await mcp.callRest('remember', { scope: 'feature', text: 'DB migrations must run before deploy' }, env);
     expect(r.status).toBe(200);
@@ -64,7 +64,7 @@ test('facade callRest: remember at project scope lands at project scope (flat)',
   const srv = await startServer();
   try {
     const s = await newSession(srv.baseURL, { feature: 'Auth' });
-    const env = { FLEET_SESSION: s.id, FLEET_NOTIFY_URL: srv.baseURL };
+    const env = { TOWER_SESSION: s.id, TOWER_NOTIFY_URL: srv.baseURL };
     const r = await mcp.callRest('remember', { scope: 'project', text: 'We standardized on UTC everywhere' }, env);
     expect(r.status).toBe(200);
     expect(r.json.scope).toBe('project');

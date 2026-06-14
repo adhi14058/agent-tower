@@ -1,6 +1,0 @@
-{
-  "name": "fleet-ops",
-  "description": "Fleet ops-system semantic skills (fleet-summarize, fleet-rehome-memory, fleet-consolidate, fleet-reconcile). Loaded into ops-pool sessions via `claude --plugin-dir <repo>/skills/fleet-ops`, so the user's global ~/.claude is never touched.",
-  "version": "1.0.0",
-  "author": { "name": "Fleet" }
-}

@@ -21,7 +21,7 @@ async function newSession(b, extra) {
 }
 
 test('10: threshold enqueues consolidate (leaf notesDir); archive moves originals to _archive flat', async () => {
-  const srv = await startServer({ env: { FLEET_CONSOLIDATE_N: '2' } });
+  const srv = await startServer({ env: { TOWER_CONSOLIDATE_N: '2' } });
   try {
     const s = await newSession(srv.baseURL, { feature: 'Auth' });
     const notes = []; // filenames WITH .md (what the consolidate skill passes to archive)
@@ -64,7 +64,7 @@ test('10: threshold enqueues consolidate (leaf notesDir); archive moves original
 });
 
 test('10b: consolidate MERGE writes to the op target scope via key override (reserved session)', async () => {
-  const srv = await startServer({ env: { FLEET_CONSOLIDATE_N: '2' } });
+  const srv = await startServer({ env: { TOWER_CONSOLIDATE_N: '2' } });
   try {
     const s = await newSession(srv.baseURL, { feature: 'Auth' });
     for (let i = 0; i < 3; i++) await post(srv.baseURL, '/api/memory', { sessionId: s.id, scope: 'feature', text: `fact ${i}` });

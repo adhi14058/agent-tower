@@ -47,7 +47,7 @@ function StatusDot({ status, dormant, testid }: { status: string; dormant?: bool
   );
 }
 
-const orderKey = (fid?: string | null) => `fleet.tree.order.${fid || 'none'}`;
+const orderKey = (fid?: string | null) => `tower.tree.order.${fid || 'none'}`;
 
 interface SessionTreeProps {
   feature: Feature | null;

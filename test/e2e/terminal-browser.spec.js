@@ -61,7 +61,7 @@ test('2: Shift+Enter sends ESC+CR (\\x1b\\r), not a bare submit', async ({ page 
     const rows = page.locator(`[data-testid="terminal-${s.id}"] .xterm-rows`);
     await expect(rows).toContainText('^[', { timeout: 8000 }); // ESC byte survived
     // The client sent input frames; the LAST input carried the ESC+CR sequence.
-    const sent = await page.evaluate(() => window.__fleetSent || []);
+    const sent = await page.evaluate(() => window.__towerSent || []);
     expect(sent).toContain('input');
     // No bare-submit: the rendered echo never shows a lone "^M" without the ESC
     // preceding it on a Shift+Enter (the ^[ proves the data was \x1b\r).
@@ -111,7 +111,7 @@ test('3: switching sessions hides via visibility (layout retained), no re-attach
     expect(await countMark()).toBe(baseline);
 
     // And the client attached each session exactly once (no extra attach frames).
-    const sent = await page.evaluate(() => window.__fleetSent || []);
+    const sent = await page.evaluate(() => window.__towerSent || []);
     expect(sent.filter((t) => t === 'attach').length).toBe(2);
   } finally { await srv.stop(); }
 });
@@ -143,7 +143,7 @@ test('3b: navigating to a global view and back keeps the terminal mounted (no re
     await expect(page.locator(rowsSel)).toContainText('GLOBALMARK');
 
     // Exactly one attach for the session across the whole flow (no re-attach).
-    const sent = await page.evaluate(() => window.__fleetSent || []);
+    const sent = await page.evaluate(() => window.__towerSent || []);
     expect(sent.filter((t) => t === 'attach').length).toBe(1);
   } finally { await srv.stop(); }
 });
@@ -158,10 +158,10 @@ test('4: viewport resize fires a resize WS message for the active session', asyn
     // Let the initial activation resize-nudge settle, then capture the cumulative
     // log boundary (the log is append-only, so inspect only post-boundary frames).
     await page.waitForTimeout(300);
-    const before = await page.evaluate(() => (window.__fleetSent || []).length);
+    const before = await page.evaluate(() => (window.__towerSent || []).length);
     await page.setViewportSize({ width: 1300, height: 850 });
     await expect.poll(async () => {
-      const sent = await page.evaluate((n) => (window.__fleetSent || []).slice(n), before);
+      const sent = await page.evaluate((n) => (window.__towerSent || []).slice(n), before);
       return sent.includes('resize');
     }, { timeout: 8000 }).toBe(true);
   } finally { await srv.stop(); }
@@ -175,23 +175,23 @@ test('5: socket drop → client reconnects with `resume` (not attach), output re
     await page.waitForSelector(`[data-testid="terminal-${s.id}"] .xterm`);
     // Wait for the first attach to have happened.
     await expect.poll(async () => {
-      const sent = await page.evaluate(() => window.__fleetSent || []);
+      const sent = await page.evaluate(() => window.__towerSent || []);
       return sent.filter((t) => t === 'attach').length;
     }, { timeout: 8000 }).toBe(1);
 
     // Record the cumulative send-log length, then drop the socket (the PTY must
-    // outlive it — it's owned by the server). __fleetSent is a cumulative log, so
+    // outlive it — it's owned by the server). __towerSent is a cumulative log, so
     // we inspect only the frames sent AFTER the drop via a captured boundary.
-    const before = await page.evaluate(() => (window.__fleetSent || []).length);
-    await page.evaluate(() => { window.__fleetDropWS && window.__fleetDropWS(); });
+    const before = await page.evaluate(() => (window.__towerSent || []).length);
+    await page.evaluate(() => { window.__towerDropWS && window.__towerDropWS(); });
 
     // On re-open the client emits `resume` for the already-attached session and
     // does NOT send a second `attach`.
     await expect.poll(async () => {
-      const sent = await page.evaluate((n) => (window.__fleetSent || []).slice(n), before);
+      const sent = await page.evaluate((n) => (window.__towerSent || []).slice(n), before);
       return sent.includes('resume');
     }, { timeout: 8000 }).toBe(true);
-    const afterDrop = await page.evaluate((n) => (window.__fleetSent || []).slice(n), before);
+    const afterDrop = await page.evaluate((n) => (window.__towerSent || []).slice(n), before);
     expect(afterDrop).not.toContain('attach');
 
     // Live output resumes (no buffer re-replay needed — the terminal kept its rows).

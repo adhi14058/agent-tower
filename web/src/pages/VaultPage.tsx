@@ -238,7 +238,7 @@ export default function VaultPage({ openPath }: { openPath?: string | null }) {
       });
       pendingMdRef.current = null;
       editorRef.current = ed;
-      // Test seam: deterministic markdown injection for the e2e (mirrors __fleetWS).
+      // Test seam: deterministic markdown injection for the e2e (mirrors __towerWS).
       window.__vaultEditor = {
         setMarkdown: (md: string) => ed.setMarkdown(md),
         getMarkdown: () => ed.getMarkdown(),

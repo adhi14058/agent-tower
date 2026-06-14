@@ -13,7 +13,7 @@ const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || '127.0.0.1';
 // The command used to resume a Claude transcript (focus-or-spawn, §9). Overridable
 // so tests can substitute a deterministic command instead of launching claude.
-const RESUME_BASE = process.env.FLEET_RESUME_CMD || 'claude --resume';
+const RESUME_BASE = process.env.TOWER_RESUME_CMD || 'claude --resume';
 
 // Per-session retained output (bytes), replayed once when a browser attaches so a
 // reconnecting/switching client sees scrollback. Bounded to bound memory.
@@ -43,16 +43,16 @@ function tokenize(cmd: string) {
 // (one level up) and EXPORT it so every module that needs a repo-root path (the static
 // public/ dir in index.ts, the ops plugin dir in ops/register.ts) reuses the same anchor.
 const REPO_ROOT = path.join(__dirname, '..');
-const FLEET_SETTINGS = path.join(REPO_ROOT, '.claude', 'settings.json');
-const FLEET_MCP = path.join(REPO_ROOT, '.mcp.json');
-const FLEET_USER_PLUGIN = path.join(REPO_ROOT, 'skills', 'fleet-user');
-function withFleetConfig(file: string, args: string[]) {
+const TOWER_SETTINGS = path.join(REPO_ROOT, '.claude', 'settings.json');
+const TOWER_MCP = path.join(REPO_ROOT, '.mcp.json');
+const TOWER_USER_PLUGIN = path.join(REPO_ROOT, 'skills', 'tower-user');
+function withTowerConfig(file: string, args: string[]) {
   if (path.basename(file) !== 'claude') return args;
   const extra: string[] = [];
-  if (fs.existsSync(FLEET_SETTINGS)) extra.push('--settings', FLEET_SETTINGS);
-  if (fs.existsSync(FLEET_MCP)) extra.push('--mcp-config', FLEET_MCP);
-  if (fs.existsSync(FLEET_USER_PLUGIN)) extra.push('--plugin-dir', FLEET_USER_PLUGIN);
+  if (fs.existsSync(TOWER_SETTINGS)) extra.push('--settings', TOWER_SETTINGS);
+  if (fs.existsSync(TOWER_MCP)) extra.push('--mcp-config', TOWER_MCP);
+  if (fs.existsSync(TOWER_USER_PLUGIN)) extra.push('--plugin-dir', TOWER_USER_PLUGIN);
   return [...args, ...extra];
 }
 
-export { REPO_ROOT, DEFAULT_CMD, PORT, HOST, BUFFER_LIMIT, RESUME_BASE, tokenize, withFleetConfig, optionalRequire };
+export { REPO_ROOT, DEFAULT_CMD, PORT, HOST, BUFFER_LIMIT, RESUME_BASE, tokenize, withTowerConfig, optionalRequire };

@@ -1,10 +1,10 @@
 // The Ops page data hook. Loads the orchestrator's {running, queue, recent} view
 // once (GET /api/ops), then live-merges every {type:'op', op} frame off the single
-// multiplexed socket (useFleetSocket().onMessage('op', ...)). A live message that
+// multiplexed socket (useTowerSocket().onMessage('op', ...)). A live message that
 // flips an op's `state` moves it between buckets WITHOUT a re-fetch — the buckets
 // are derived from one id-keyed Map of the union of every op we've seen.
 import { useEffect, useMemo, useState } from 'react';
-import { useFleetSocket } from '../hooks/useFleetSocket';
+import { useTowerSocket } from '../hooks/useTowerSocket';
 import type { OpRecord, OpsList } from '../types';
 
 // Bucket ops by their lifecycle state, matching orchestrator.list():
@@ -30,7 +30,7 @@ export interface UseOps extends OpsList {
 }
 
 export function useOps(): UseOps {
-  const { onMessage } = useFleetSocket();
+  const { onMessage } = useTowerSocket();
   // One id-keyed Map is the source of truth; buckets are derived (useMemo) so a
   // state flip re-buckets the same record rather than duplicating it.
   const [ops, setOps] = useState<Map<string, OpRecord>>(() => new Map());

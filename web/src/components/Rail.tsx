@@ -73,12 +73,12 @@ export default function Rail({
   // Hover-expand state: hovered (mouse is over rail or overlay), pinned (persisted to localStorage).
   const [hovered, setHovered] = useState(false);
   const [pinned, setPinned] = useState(() => {
-    try { return localStorage.getItem('fleet.rail.pinned') === '1'; } catch { return false; }
+    try { return localStorage.getItem('tower.rail.pinned') === '1'; } catch { return false; }
   });
   const expanded = hoverExpand && (hovered || pinned);
   const togglePin = () => setPinned((v) => {
     const n = !v;
-    try { localStorage.setItem('fleet.rail.pinned', n ? '1' : '0'); } catch { /* ignore */ }
+    try { localStorage.setItem('tower.rail.pinned', n ? '1' : '0'); } catch { /* ignore */ }
     return n;
   });
 

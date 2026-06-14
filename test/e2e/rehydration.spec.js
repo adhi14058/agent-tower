@@ -10,7 +10,7 @@ const { startServer } = require('../helpers/server');
 
 const CWD = process.cwd();
 const REPO_PSEG = path.basename(CWD);
-// resume spawns `${FLEET_RESUME_CMD} <arg>`; this keeps a live PTY in tests (the arg
+// resume spawns `${TOWER_RESUME_CMD} <arg>`; this keeps a live PTY in tests (the arg
 // lands in $0, `exec cat` keeps stdin open) instead of invoking a real `claude`.
 const RESUME_CMD = 'bash -c "exec cat" --';
 
@@ -55,7 +55,7 @@ test('10: resume is focus-or-spawn — a DORMANT resume reuses the same id, no d
   const s = await newSession(srv.baseURL);
   await srv.stop();
 
-  const srv2 = await startServer({ vaultDir: v, env: { FLEET_RESUME_CMD: RESUME_CMD } });
+  const srv2 = await startServer({ vaultDir: v, env: { TOWER_RESUME_CMD: RESUME_CMD } });
   try {
     // dormant present before resume
     expect((await getSessions(srv2.baseURL)).filter((x) => x.id === s.id).length).toBe(1);
@@ -113,7 +113,7 @@ test('12: adopt a raw transcript (§20b) — list + adopt into a feature, dorman
     const t = listed.json.transcripts.find((x) => x.transcriptId === tid);
     expect(t).toBeTruthy();
     expect(t.firstPrompt).toContain('fix the bug');
-    expect(t.alreadyFleet).toBe(false);
+    expect(t.alreadyTower).toBe(false);
 
     const adopted = await post(srv.baseURL, '/api/sessions/adopt', { feature: 'Adopted', project: REPO_PSEG, transcriptId: tid, cwd: CWD });
     expect(adopted.status).toBe(201);
@@ -121,9 +121,9 @@ test('12: adopt a raw transcript (§20b) — list + adopt into a feature, dorman
     expect(adopted.json.status).toBe('stopped'); // dormant until opened
     expect(adopted.json.feature).toBe('adopted');
 
-    // now it appears in the session list (dormant) and the transcript reads alreadyFleet
+    // now it appears in the session list (dormant) and the transcript reads alreadyTower
     expect((await getSessions(srv.baseURL)).find((x) => x.id === adopted.json.id)).toBeTruthy();
     const relisted = await api(srv.baseURL, 'GET', `/api/projects/${REPO_PSEG}/transcripts`);
-    expect(relisted.json.transcripts.find((x) => x.transcriptId === tid).alreadyFleet).toBe(true);
+    expect(relisted.json.transcripts.find((x) => x.transcriptId === tid).alreadyTower).toBe(true);
   } finally { await srv.stop(); fs.rmSync(HOME, { recursive: true, force: true }); }
 });

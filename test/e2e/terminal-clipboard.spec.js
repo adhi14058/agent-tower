@@ -58,7 +58,7 @@ test('paste via Ctrl+Shift+V: cat echoes the pasted text', async ({ page }) => {
     await expect(rows).toContainText(payload, { timeout: 8000 });
 
     // Also confirm an input WS frame was sent (weak but useful secondary signal).
-    const sent = await page.evaluate(() => window.__fleetSent || []);
+    const sent = await page.evaluate(() => window.__towerSent || []);
     expect(sent).toContain('input');
   } finally {
     await srv.stop();

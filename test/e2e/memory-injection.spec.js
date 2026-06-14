@@ -50,7 +50,7 @@ test('6: UserPromptSubmit hook emits additionalContext; dead bus degrades to emp
     fs.writeFileSync(pendingFile(srv, s.id), '- **[feature memory · auth]** hooked fact — yes\n');
     const out = execFileSync('bash', [HOOK], {
       input: '{}',
-      env: { ...process.env, FLEET_NOTIFY_URL: srv.baseURL, FLEET_SESSION: s.id },
+      env: { ...process.env, TOWER_NOTIFY_URL: srv.baseURL, TOWER_SESSION: s.id },
     }).toString();
     const json = JSON.parse(out);
     expect(json.hookSpecificOutput.hookEventName).toBe('UserPromptSubmit');
@@ -59,7 +59,7 @@ test('6: UserPromptSubmit hook emits additionalContext; dead bus degrades to emp
     // dead bus → empty stdout (degrade, never throws)
     const out2 = execFileSync('bash', [HOOK], {
       input: '{}',
-      env: { ...process.env, FLEET_NOTIFY_URL: 'http://127.0.0.1:1', FLEET_SESSION: s.id },
+      env: { ...process.env, TOWER_NOTIFY_URL: 'http://127.0.0.1:1', TOWER_SESSION: s.id },
     }).toString();
     expect(out2.trim()).toBe('');
   } finally { await srv.stop(); }
@@ -121,7 +121,7 @@ test('8: §17 backstop — startup/resume folds + clears pending into the Sessio
 });
 
 test('9: MCP remember enum drops session → [feature, project]; recall adds preferences', () => {
-  const { TOOLS } = require('../../mcp/fleet-mcp');
+  const { TOOLS } = require('../../mcp/tower-mcp');
   const remember = TOOLS.find((t) => t.name === 'remember');
   const recall = TOOLS.find((t) => t.name === 'recall');
   expect(remember.inputSchema.properties.scope.enum).toEqual(['feature', 'project']);

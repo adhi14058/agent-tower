@@ -5,7 +5,7 @@
 // duplicate · close · restart · add-dir · git diff drawer · move-to-feature[fid] ·
 // reveal vault). 1px-bordered, mono, accent-on-hover (no filled buttons) — Slate.
 import { useEffect, useRef, useState } from 'react';
-import { useFleetSocket } from '../hooks/useFleetSocket';
+import { useTowerSocket } from '../hooks/useTowerSocket';
 import { useDialog } from '../hooks/useDialog';
 import { openInVault } from '../lib/vaultNav';
 import { focusTab } from '../lib/panelNav';
@@ -31,7 +31,7 @@ interface SessionMenuBarProps {
 
 export default function SessionMenuBar({ session, features, onRenamed, onClose, onChanged }: SessionMenuBarProps) {
   const dialog = useDialog();
-  const { status } = useFleetSocket();
+  const { status } = useTowerSocket();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);

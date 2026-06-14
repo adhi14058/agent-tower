@@ -51,7 +51,7 @@ test('/resume focus: a live session for the transcript is returned, no new PTY',
 test('/resume spawn: an unknown transcript spawns a new session running the resume command', async () => {
   // Substitute a deterministic, long-lived resume base (the trailing id becomes $0
   // and is ignored), so we assert the spawn args without launching a real claude.
-  const srv = await startServer({ env: { FLEET_RESUME_CMD: 'bash -c "exec cat"' } });
+  const srv = await startServer({ env: { TOWER_RESUME_CMD: 'bash -c "exec cat"' } });
   try {
     const s = (await post(srv.baseURL, '/api/sessions', { path: CWD, cmd: 'cat' })).json;
     const before = await listSessions(srv.baseURL);

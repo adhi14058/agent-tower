@@ -26,24 +26,24 @@ function freePort() {
 }
 
 // Start server.js. opts: { cmd = 'cat', env = {}, vaultDir? }.
-// Each boot gets a hermetic temp FLEET_VAULT_DIR (cleaned on stop) unless one is
-// passed, so tests never touch the real ~/.fleet/vault.
+// Each boot gets a hermetic temp TOWER_VAULT_DIR (cleaned on stop) unless one is
+// passed, so tests never touch the real ~/.agent-tower/vault.
 async function startServer({ cmd = 'cat', env = {}, vaultDir } = {}) {
   const port = await freePort();
   const createdVault = !vaultDir;
-  const vDir = vaultDir || fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-vault-'));
+  const vDir = vaultDir || fs.mkdtempSync(path.join(os.tmpdir(), 'tower-vault-'));
   const child = spawn(path.join(REPO_ROOT, 'node_modules', '.bin', 'tsx'), ['server/index.ts'], {
     cwd: REPO_ROOT,
     env: {
       ...process.env,
-      FLEET_VAULT_DIR: vDir,
-      FLEET_PROJECTS_JSON: path.join(vDir, 'projects.json'), // hermetic: never touch the repo's projects.json
+      TOWER_VAULT_DIR: vDir,
+      TOWER_PROJECTS_JSON: path.join(vDir, 'projects.json'), // hermetic: never touch the repo's projects.json
       // The suite NEVER headless-renders (Plan 4 §7): every POST /api/artifacts would
       // otherwise fire a chromium thumbnail render. Disable by default so no test can
       // accidentally launch a browser; the degrade path + seeded-fixture serving are
       // asserted deterministically. (Gates RENDERING only — serving a seeded thumb.png
       // still works.) A test may still set this explicitly for documentation.
-      FLEET_DISABLE_THUMBNAILS: '1',
+      TOWER_DISABLE_THUMBNAILS: '1',
       ...env,
       PORT: String(port),
       CMD: cmd,

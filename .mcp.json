@@ -1,9 +1,9 @@
 {
   "mcpServers": {
-    "fleet": {
+    "tower": {
       "type": "stdio",
       "command": "node",
-      "args": ["/home/adhi/Projects/Personal/claude-over-web/mcp/fleet-mcp.js"]
+      "args": ["/home/adhi/Projects/Personal/claude-over-web/mcp/tower-mcp.js"]
     }
   }
 }

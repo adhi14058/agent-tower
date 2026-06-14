@@ -66,7 +66,7 @@ export interface TranscriptCandidate {
   transcriptId: string;   // absolute path to the .jsonl
   firstPrompt: string;    // first ~120 chars of the first user message
   mtime: number;
-  alreadyFleet: boolean;  // already adopted into a Fleet session
+  alreadyTower: boolean;  // already adopted into a Tower session
 }
 
 // --- Memory & vault (Plan 2) -------------------------------------------------
@@ -255,7 +255,7 @@ export type ServerMessageType = ServerMessage['type'];
 // onMessage('output', h) hands the handler an OutputMessage (not a union).
 export type ServerMessageOf<T extends ServerMessageType> = Extract<ServerMessage, { type: T }>;
 
-// Connection status surfaced by useFleetSocket.
+// Connection status surfaced by useTowerSocket.
 export type ConnectionStatus = 'connecting' | 'live' | 'reconnecting';
 
 // --- Tabbed panel registry (P3 A7) -------------------------------------------
@@ -416,9 +416,9 @@ export type AppView =
 // --- Test seams (the browser e2e reads these off window) ---------------------
 declare global {
   interface Window {
-    __fleetSent?: string[];
-    __fleetWS?: WebSocket;
-    __fleetDropWS?: () => void;
+    __towerSent?: string[];
+    __towerWS?: WebSocket;
+    __towerDropWS?: () => void;
     // Plan 2 vault editor seam: the live Toast UI Editor instance for the open note,
     // so the e2e can set markdown deterministically without driving the WYSIWYG.
     __vaultEditor?: { setMarkdown: (md: string) => void; getMarkdown: () => string };

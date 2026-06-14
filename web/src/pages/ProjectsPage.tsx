@@ -122,7 +122,7 @@ export default function ProjectsPage({ projects, sessions, features, selectedPse
           if (!candidates.length) { await dialog.alert('No raw transcripts found for this repo.', { title: 'Adopt' }); return; }
           const tid = await dialog.pick({
             title: 'Adopt which transcript?',
-            options: candidates.map((t) => ({ value: t.transcriptId, label: (t.alreadyFleet ? '[done] ' : '') + (t.firstPrompt || t.transcriptId) })),
+            options: candidates.map((t) => ({ value: t.transcriptId, label: (t.alreadyTower ? '[done] ' : '') + (t.firstPrompt || t.transcriptId) })),
           });
           if (!tid) return;
           const featureName = await dialog.pick({ title: 'Into which feature?', options: features.map((f) => ({ value: f.name, label: f.name })), allowCreate: true });

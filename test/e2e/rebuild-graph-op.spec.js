@@ -7,10 +7,10 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 // The in-process handler calls ensureGraphifyignore(VAULT_ROOT). paths.js captures
-// VAULT_ROOT from FLEET_VAULT_DIR at first require, so point it at a hermetic temp
+// VAULT_ROOT from TOWER_VAULT_DIR at first require, so point it at a hermetic temp
 // dir BEFORE requiring rebuildGraph/paths — otherwise the unit test would touch the
-// real ~/.fleet/vault.
-process.env.FLEET_VAULT_DIR = process.env.FLEET_VAULT_DIR
+// real ~/.agent-tower/vault.
+process.env.TOWER_VAULT_DIR = process.env.TOWER_VAULT_DIR
   || fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-rg-vault-'));
 const { test, expect } = require('@playwright/test');
 const { Orchestrator } = require('../../lib/ops/orchestrator');
@@ -49,20 +49,20 @@ test('rebuild-graph (idle): spawns ONE internal session under the global lock, s
   // Still running (never-self-resolving promise) — settled only by complete()/fail().
   expect(o.get(op.id).state).toBe('running');
 
-  // Exactly one internal session, cwd = VAULT_ROOT, with the FLEET_OP_* env.
+  // Exactly one internal session, cwd = VAULT_ROOT, with the TOWER_OP_* env.
   expect(stubs.spawned.length).toBe(1);
   const d = stubs.spawned[0].descriptor;
   expect(d.path).toBe(VAULT_ROOT);
   expect(d.name).toBe('internal');
-  expect(d.env.FLEET_OP_ID).toBe(op.id);
-  expect(d.env.FLEET_NOTIFY_URL).toBe('http://127.0.0.1:9999');
-  expect(JSON.parse(d.env.FLEET_OP_ARGS)).toHaveProperty('fanoutCap');
+  expect(d.env.TOWER_OP_ID).toBe(op.id);
+  expect(d.env.TOWER_NOTIFY_URL).toBe('http://127.0.0.1:9999');
+  expect(JSON.parse(d.env.TOWER_OP_ARGS)).toHaveProperty('fanoutCap');
 
   // The PTY received the /graphify --update prompt with the fan-out instruction.
   expect(stubs.writes.length).toBe(1);
   expect(stubs.writes[0]).toContain('/graphify --update');
   expect(stubs.writes[0]).toContain('cap parallel extraction subagents');
-  expect(stubs.writes[0]).toContain('/api/ops/$FLEET_OP_ID/complete');
+  expect(stubs.writes[0]).toContain('/api/ops/$TOWER_OP_ID/complete');
 
   // op.sessionId wired to the watch terminal.
   expect(o.get(op.id).sessionId).toBe('sess-1');
@@ -108,7 +108,7 @@ test('rebuild-graph is registered in server.js with scope:global (POST /api/ops 
   // .graphifyignore/web.json at boot, so the real isVaultIdle sees a recent write and
   // takes the DEFER branch — confirming both the registration AND the idle gate
   // without running graphify. (A non-registered op would 400 "unknown op".)
-  const srv = await startServer({ env: { FLEET_GRAPH_IDLE_MS: '999999999' } });
+  const srv = await startServer({ env: { TOWER_GRAPH_IDLE_MS: '999999999' } });
   try {
     const res = await fetch(`${srv.baseURL}/api/ops`, {
       method: 'POST', headers: { 'content-type': 'application/json' },

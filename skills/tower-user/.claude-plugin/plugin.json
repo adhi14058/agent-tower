@@ -1,0 +1,6 @@
+{
+  "name": "tower-user",
+  "description": "Tower user-session slash commands (/remember, /recall, /preference, /artifact, /gallery, /vault). Loaded into USER sessions via `claude --plugin-dir <repo>/skills/tower-user`. Separate from tower-ops; never bundles the internal ops skills.",
+  "version": "1.0.0",
+  "author": { "name": "Tower" }
+}

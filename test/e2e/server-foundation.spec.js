@@ -1,4 +1,4 @@
-// Task 4 foundation: enriched registry + FLEET_* env + meta.json + resume +
+// Task 4 foundation: enriched registry + TOWER_* env + meta.json + resume +
 // status/transcript bus + first-Stop naming heuristic. Verified through the real
 // REST + WS path (no unit tests). Each test boots its own server so the default
 // session label "Unfiled · S1" is deterministic.
@@ -29,15 +29,15 @@ function metaFile(srv, s) {
 }
 const readMeta = (srv, s) => JSON.parse(fs.readFileSync(metaFile(srv, s), 'utf8'));
 
-test('1: FLEET_* env injected; FLEET_SESSION === registry id', async () => {
+test('1: TOWER_* env injected; TOWER_SESSION === registry id', async () => {
   const srv = await startServer();
   try {
-    const cmd = 'bash -c "echo $FLEET_SESSION/$FLEET_PROJECT/$FLEET_FEATURE; printenv FLEET_NOTIFY_URL; exec cat"';
+    const cmd = 'bash -c "echo $TOWER_SESSION/$TOWER_PROJECT/$TOWER_FEATURE; printenv TOWER_NOTIFY_URL; exec cat"';
     const s = await newSession(srv.baseURL, cmd);
     const c = connect(srv.wsURL); await c.open();
     c.send({ type: 'attach', sessionId: s.id });
     const text = await c.waitForOutput(s.id, `http://127.0.0.1:${srv.port}`);
-    // FLEET_FEATURE is the fid ('unfiled'); FLEET_PROJECT is the pseg.
+    // TOWER_FEATURE is the fid ('unfiled'); TOWER_PROJECT is the pseg.
     expect(text).toContain(`${s.id}/${s.project}/unfiled`);
     expect(text).toContain(`http://127.0.0.1:${srv.port}`);
     await c.close();

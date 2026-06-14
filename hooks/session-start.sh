@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # SessionStart hook (Plan 2). Reconcile the session↔transcript map (invariant 2):
-# POST the transcript id + source to the server, which keeps the SAME Fleet session
+# POST the transcript id + source to the server, which keeps the SAME Tower session
 # id and (Plan 2 seam) returns the assembled SessionStart context block. We emit
 # that block to the model via stdout JSON `hookSpecificOutput.additionalContext`.
 #
-# Identity comes from the in-PTY env (FLEET_SESSION / FLEET_NOTIFY_URL), NOT from a
+# Identity comes from the in-PTY env (TOWER_SESSION / TOWER_NOTIFY_URL), NOT from a
 # client path. The hook curls 127.0.0.1 only (invariant 11). A hook cannot set env.
 set -uo pipefail
 
-[ -n "${FLEET_SESSION:-}" ] || exit 0
-[ -n "${FLEET_NOTIFY_URL:-}" ] || exit 0
+[ -n "${TOWER_SESSION:-}" ] || exit 0
+[ -n "${TOWER_NOTIFY_URL:-}" ] || exit 0
 
 INPUT="$(cat)"
 
@@ -25,11 +25,11 @@ BODY="$(printf '%s' "$INPUT" | node -e '
   });')"
 
 # Reconcile + fetch the assembled context in one round-trip.
-RESP="$(curl -s -XPOST "$FLEET_NOTIFY_URL/api/sessions/$FLEET_SESSION/transcript" \
+RESP="$(curl -s -XPOST "$TOWER_NOTIFY_URL/api/sessions/$TOWER_SESSION/transcript" \
   -H 'content-type: application/json' -d "$BODY")"
 
 # Mark active.
-curl -s -XPOST "$FLEET_NOTIFY_URL/api/sessions/$FLEET_SESSION/status" \
+curl -s -XPOST "$TOWER_NOTIFY_URL/api/sessions/$TOWER_SESSION/status" \
   -H 'content-type: application/json' -d '{"status":"active","source":"session-start"}' >/dev/null 2>&1 || true
 
 # Emit the server-assembled context block as additionalContext (omit if absent).

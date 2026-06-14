@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react';
 import Terminal from './Terminal';
 import Empty from './states/Empty';
-import { useFleetSocket } from '../hooks/useFleetSocket';
+import { useTowerSocket } from '../hooks/useTowerSocket';
 import type { SessionSummary } from '../types';
 
 interface TerminalsProps {
@@ -17,7 +17,7 @@ interface TerminalsProps {
 export default function Terminals({ sessions, activeId, onNewSession }: TerminalsProps) {
   // Live-server (Artifacts v2): a `port-detected` frame for the ACTIVE session surfaces a
   // dismissible chip that promotes the localhost server to a `url` artifact (one POST).
-  const { onMessage } = useFleetSocket();
+  const { onMessage } = useTowerSocket();
   const [detected, setDetected] = useState<{ port: number } | null>(null);
   useEffect(() => {
     setDetected(null); // a new active session starts with no pending chip

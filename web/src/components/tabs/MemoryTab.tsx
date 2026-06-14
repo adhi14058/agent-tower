@@ -14,7 +14,7 @@
 // note in the Vault page.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MemoryLogResult, MemoryNote, MemoryScope, RecallResult, SessionSummary } from '../../types';
-import { useFleetSocket } from '../../hooks/useFleetSocket';
+import { useTowerSocket } from '../../hooks/useTowerSocket';
 import { openInVault } from '../../lib/vaultNav';
 
 // Broad-on-top order (no session).
@@ -211,7 +211,7 @@ function ScopeLayer({
 }
 
 export default function MemoryTab({ session }: { session: SessionSummary }) {
-  const { onMessage } = useFleetSocket();
+  const { onMessage } = useTowerSocket();
   const [bumps, setBumps] = useState<Record<MemoryScope, number>>({ preferences: 0, project: 0, feature: 0 });
   // Pending peer deltas waiting for this session's next turn. Seeded from the summary,
   // flipped live by a `memory` frame with `pending:true`.

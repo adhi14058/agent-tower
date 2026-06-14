@@ -143,7 +143,7 @@ test('6: dragging a splitter persists the size across reload', async ({ page }) 
     await page.mouse.up();
 
     await expect.poll(treeW).toBeGreaterThan(before + 30);
-    const stored = await page.evaluate(() => Number(localStorage.getItem('fleet.layout.treeW')));
+    const stored = await page.evaluate(() => Number(localStorage.getItem('tower.layout.treeW')));
     expect(stored).toBeGreaterThan(before + 30);
 
     await page.reload();
@@ -160,11 +160,11 @@ test('7: socket kill → Disconnected pill, then reconnect (resume) clears it', 
     await page.waitForSelector('[data-testid="session-tree"]');
     await expect.poll(async () => page.locator('[data-testid="conn-pill"]').innerText(), { timeout: 8000 }).toContain('live');
 
-    const before = await page.evaluate(() => (window.__fleetSent || []).length);
-    await page.evaluate(() => { window.__fleetDropWS && window.__fleetDropWS(); });
+    const before = await page.evaluate(() => (window.__towerSent || []).length);
+    await page.evaluate(() => { window.__towerDropWS && window.__towerDropWS(); });
     await expect(page.locator('[data-testid="disconnected"]')).toBeVisible({ timeout: 8000 });
     await expect(page.locator('[data-testid="disconnected"]')).toHaveCount(0, { timeout: 8000 });
-    const sent = await page.evaluate((n) => (window.__fleetSent || []).slice(n), before);
+    const sent = await page.evaluate((n) => (window.__towerSent || []).slice(n), before);
     expect(sent).toContain('resume');
   } finally { await srv.stop(); }
 });
@@ -198,7 +198,7 @@ test('9: switching through a global view does NOT re-attach the terminal', async
 
     const handle = await page.$(`[data-testid="terminal-${s.id}"]`);
     expect(handle).not.toBeNull();
-    const countAttaches = () => page.evaluate(() => (window.__fleetSent || []).filter((m) => m === 'attach').length);
+    const countAttaches = () => page.evaluate(() => (window.__towerSent || []).filter((m) => m === 'attach').length);
     const before = await countAttaches();
     expect(before).toBeGreaterThan(0);
 

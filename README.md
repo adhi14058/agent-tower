@@ -78,22 +78,22 @@ directories here too.
 | `CMD`                | `claude --dangerously-skip-permissions --ide` | Default per-session command (the `clauded` alias). A project's `cmd` overrides it. |
 | `ENABLE_TOOL_SEARCH` | `true`                                        | Passed through to Claude (part of the `clauded` alias). |
 | `PORT`               | `3000`                                        | HTTP/WS port. |
-| `FLEET_VAULT_DIR`    | `~/.fleet/vault`                              | Root of the on-disk vault (per-session `meta.json`, future memory/artifacts). |
-| `FLEET_RESUME_CMD`   | `claude --resume`                             | Base command used when `/resume` spawns a new session for a transcript. |
-| `FLEET_OPS_CAP`      | `3`                                           | Global concurrency cap for the ops orchestrator (the `internal` pool). |
-| `FLEET_OPS_CMD`      | `CMD`                                          | Command for ops-pool sessions; `--plugin-dir <repo>/skills/fleet-ops` is appended automatically when it's `claude`. |
-| `FLEET_CONSOLIDATE_N`| `40`                                          | Memory consolidation threshold (`fleet-consolidate` archives once a scope exceeds it). |
+| `TOWER_VAULT_DIR`    | `~/.agent-tower/vault`                              | Root of the on-disk vault (per-session `meta.json`, future memory/artifacts). |
+| `TOWER_RESUME_CMD`   | `claude --resume`                             | Base command used when `/resume` spawns a new session for a transcript. |
+| `TOWER_OPS_CAP`      | `3`                                           | Global concurrency cap for the ops orchestrator (the `internal` pool). |
+| `TOWER_OPS_CMD`      | `CMD`                                          | Command for ops-pool sessions; `--plugin-dir <repo>/skills/tower-ops` is appended automatically when it's `claude`. |
+| `TOWER_CONSOLIDATE_N`| `40`                                          | Memory consolidation threshold (`tower-consolidate` archives once a scope exceeds it). |
 
-Each PTY is spawned with `FLEET_PROJECT`, `FLEET_FEATURE`, `FLEET_SESSION` (the
-registry id), `FLEET_ARTIFACTS_DIR`, and `FLEET_NOTIFY_URL` in its environment so
+Each PTY is spawned with `TOWER_PROJECT`, `TOWER_FEATURE`, `TOWER_SESSION` (the
+registry id), `TOWER_ARTIFACTS_DIR`, and `TOWER_NOTIFY_URL` in its environment so
 session-aware skills and hooks can reach the local server. Ops-pool sessions
-additionally get `FLEET_OP_ID`, `FLEET_NOTIFY_URL`, and `FLEET_OP_ARGS` (JSON).
+additionally get `TOWER_OP_ID`, `TOWER_NOTIFY_URL`, and `TOWER_OP_ARGS` (JSON).
 
 ### Ops system (Module 4)
 
 A single in-process **ops orchestrator** runs maintenance work as named *ops*. It is
 **op-agnostic**: handlers register by name (`orchestrator.registerOp(name, handler)`)
-and the engine owns one-per-scope-path locks, a FIFO queue, the `FLEET_OPS_CAP`
+and the engine owns one-per-scope-path locks, a FIFO queue, the `TOWER_OPS_CAP`
 concurrency cap, and retry-with-backoff (`failed` → retried → `needs-you`). The
 sentinel scope `'global'` locks exclusively against everything.
 
@@ -101,13 +101,13 @@ sentinel scope `'global'` locks exclusively against everything.
   server code, asserting an on-disk / manifest result.
 - **Semantic ops** (`summarize`, `rehome-memory`, `consolidate`, `reconcile`) spawn a
   pooled Claude Code session in the `internal` reserved project (cwd = vault root)
-  that runs a `/fleet-*` skill and `curl`s `POST /api/ops/:id/complete` when done —
+  that runs a `/tower-*` skill and `curl`s `POST /api/ops/:id/complete` when done —
   **no API key, no `claude -p`**.
 
-The four `fleet-*` skills ship as a **repo-local Claude Code plugin** at
-[`skills/fleet-ops/`](skills/fleet-ops/) (a `.claude-plugin/plugin.json` manifest +
+The four `tower-*` skills ship as a **repo-local Claude Code plugin** at
+[`skills/tower-ops/`](skills/tower-ops/) (a `.claude-plugin/plugin.json` manifest +
 `skills/<name>/SKILL.md`). Ops-pool sessions load them via `claude … --plugin-dir
-skills/fleet-ops`, so the server **never** touches the user's global `~/.claude`.
+skills/tower-ops`, so the server **never** touches the user's global `~/.claude`.
 The `internal` reserved project + its ops sessions live in the registry but are
 hidden from `GET /api/projects` and `GET /api/sessions` (they surface only via the
 ops API).
@@ -131,7 +131,7 @@ ops API).
 | POST   | `/api/sessions/:id/transcript` | Hook bus: `{ transcriptId, source }` → session↔transcript map. |
 | GET/POST | `/api/ops` | List `{ running, queue, recent }` / enqueue `{ name, scope, args?, triggeredBy? }` (400 on unknown op). |
 | POST   | `/api/ops/:id/retry` | Re-run a `needs-you`/`failed` op (resets the retry budget). |
-| POST   | `/api/ops/:id/complete` | Local-bus completion callback the `fleet-*` skills curl: `{ ok, error?, digest?, scopeDir? }` (server writes the digest under the op's lock). |
+| POST   | `/api/ops/:id/complete` | Local-bus completion callback the `tower-*` skills curl: `{ ok, error?, digest?, scopeDir? }` (server writes the digest under the op's lock). |
 | POST   | `/api/ops/:id/log` | `{ line }` → append a log line to the op. |
 | GET    | `/api/conflicts` | List memory conflicts (`{ id, scope, winner, loser, ...Title, ...Created, resolved }`). |
 | POST   | `/api/conflicts/:id/resolve` | `{ choice: 'keep-winner'\|'keep-loser'\|'write-your-own'\|'reconcile', text?, title? }`; mechanical `superseded-by` annotation (never deletes) or enqueues a `reconcile` agent op. |

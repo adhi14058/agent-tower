@@ -30,7 +30,7 @@ export function makeArtifactsRouter(deps: Deps): express.Router {
     else deps.broadcastAll(msg as any);
 
     // Render the type-aware thumbnail (Plan 4 §3) — fire-and-forget so it NEVER blocks
-    // the 201. Gated + degrade-safe inside renderThumbnail (FLEET_DISABLE_THUMBNAILS /
+    // the 201. Gated + degrade-safe inside renderThumbnail (TOWER_DISABLE_THUMBNAILS /
     // Playwright availability); a failure leaves thumb:null and the UI shows a type card.
     renderThumbnail(id).catch(() => { /* degrade — never throw into the request */ });
 

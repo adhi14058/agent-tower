@@ -5,7 +5,7 @@
 // prior note; GET /api/conflicts lists them; POST /api/conflicts/:id/resolve does the
 // mechanical superseded-by annotation on the loser at its FLAT memory path
 // (memory/feature/<fid>/<note>.md) and — because the feature/project digest is owned by
-// the semantic `fleet-summarize` generator — enqueues a `summarize` op to re-derive it
+// the semantic `tower-summarize` generator — enqueues a `summarize` op to re-derive it
 // rather than clobbering the synthesized prose with a bullet list. Nothing is ever
 // hard-deleted (invariant 9).
 const { test, expect } = require('@playwright/test');
@@ -66,7 +66,7 @@ test('conflict list + keep-winner: superseded-by annotated on the LOSER (flat pa
     expect(c.loser).toContain(loserBase);
     expect(c.loserTitle).toContain('Tokens expire after 30 minutes');
 
-    // Plant a SEMANTIC feature digest (the kind fleet-summarize writes) AFTER seeding —
+    // Plant a SEMANTIC feature digest (the kind tower-summarize writes) AFTER seeding —
     // the winner write already ran a mechanical rebuild, so plant last. resolve must NOT
     // overwrite it with a mechanical bullet list (ownership boundary).
     const featDigest = path.join(srv.vaultDir, 'features', s.feature, 'digest.md');

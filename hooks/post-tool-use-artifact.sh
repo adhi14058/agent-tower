@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # PostToolUse backup signal (Plan 3, Task 4). A deterministic backstop: if the
 # html-over-md skill's curl notify is skipped or fails, this fires on any Write/Edit
-# of an *.html file UNDER $FLEET_ARTIFACTS_DIR and POSTs the same /api/artifacts
+# of an *.html file UNDER $TOWER_ARTIFACTS_DIR and POSTs the same /api/artifacts
 # endpoint. Task 1's idempotency makes a double-signal harmless. curls 127.0.0.1.
 #
 # Appended (NOT a rewrite) to Plan 2's canonical PostToolUse "Write|Edit" block in
 # .claude/settings.json. Exits 0 always — it must never block the tool.
 set -euo pipefail
 
-# Only act inside a Fleet session with the bus URL + the artifacts dir known.
-[ -n "${FLEET_SESSION:-}" ] || exit 0
-[ -n "${FLEET_NOTIFY_URL:-}" ] || exit 0
-[ -n "${FLEET_ARTIFACTS_DIR:-}" ] || exit 0
+# Only act inside a Tower session with the bus URL + the artifacts dir known.
+[ -n "${TOWER_SESSION:-}" ] || exit 0
+[ -n "${TOWER_NOTIFY_URL:-}" ] || exit 0
+[ -n "${TOWER_ARTIFACTS_DIR:-}" ] || exit 0
 
 INPUT="$(cat)"
 # Extract tool_name + the written file path (file_path for both Write and Edit).
@@ -33,7 +33,7 @@ case "$TOOL" in Write|Edit) : ;; *) exit 0 ;; esac
 case "$FILE" in *.html) : ;; *) exit 0 ;; esac
 [ -n "$FILE" ] || exit 0
 
-# The file must live under $FLEET_ARTIFACTS_DIR in an artifacts/<slug>/ layout.
+# The file must live under $TOWER_ARTIFACTS_DIR in an artifacts/<slug>/ layout.
 # Derive <slug> = the path segment immediately after the artifacts dir; skip stray
 # html that isn't an artifact entry (e.g. a nested asset dir's html, or html elsewhere).
 SLUG="$(node -e '
@@ -48,11 +48,11 @@ SLUG="$(node -e '
     if (parts.length < 2) return ""; // a file directly in artifacts/ is not an artifact
     return parts[0];
   })());
-' "$FLEET_ARTIFACTS_DIR" "$FILE" || true)"
+' "$TOWER_ARTIFACTS_DIR" "$FILE" || true)"
 [ -n "$SLUG" ] || exit 0
 
-curl -fsS -XPOST "$FLEET_NOTIFY_URL/api/artifacts" \
+curl -fsS -XPOST "$TOWER_NOTIFY_URL/api/artifacts" \
   -H 'content-type: application/json' \
-  -d "{\"project\":\"$FLEET_PROJECT\",\"feature\":\"$FLEET_FEATURE\",\"session\":\"$FLEET_SESSION\",\"slug\":\"$SLUG\",\"source\":\"hook\"}" \
+  -d "{\"project\":\"$TOWER_PROJECT\",\"feature\":\"$TOWER_FEATURE\",\"session\":\"$TOWER_SESSION\",\"slug\":\"$SLUG\",\"source\":\"hook\"}" \
   >/dev/null 2>&1 || true
 exit 0

@@ -169,8 +169,8 @@ test('mechanical rebuild-indexes (flat): enqueue (scope global) → web.json reb
 });
 
 test('endpoint lock serialization: two overlapping-scope semantic ops → one running, one queued; a different scope runs too', async () => {
-  // FLEET_OPS_CAP high so the lock (not the cap) is what serializes the overlap.
-  const srv = await startServer({ env: { FLEET_OPS_CAP: '5' } });
+  // TOWER_OPS_CAP high so the lock (not the cap) is what serializes the overlap.
+  const srv = await startServer({ env: { TOWER_OPS_CAP: '5' } });
   try {
     // Semantic ops spawn CMD=cat pool sessions and stay running (no auto-complete),
     // which is exactly what we want to observe the running/queued split.

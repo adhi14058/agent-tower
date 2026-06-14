@@ -2,7 +2,7 @@
 // html-over-md skill needs a live agent, so we NEVER invoke it; we drop a fixture file on
 // disk under the session's flat artifacts dir (sessions/<id>/artifacts/<slug>/<entry>) and
 // exercise POST /api/artifacts. Thumbnails are disabled by the harness default
-// (FLEET_DISABLE_THUMBNAILS=1) — the suite never headless-renders; the degrade path +
+// (TOWER_DISABLE_THUMBNAILS=1) — the suite never headless-renders; the degrade path +
 // seeded-fixture serving are asserted deterministically.
 //
 // Covers Plan-4 §7: 1 multi-type registration · 2 entry default/cold-pick · 3 flat serving
@@ -242,7 +242,7 @@ test('gallery feed: GET /api/artifacts lists all with type/title/thumb/project/f
 // store serves (picked up by a cold rebuild of the store).
 test('thumbnails: degrade to no-thumb (disabled), then a seeded fixture thumb.png serves', async () => {
   const vaultDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-thumb-'));
-  let srv = await startServer({ vaultDir }); // FLEET_DISABLE_THUMBNAILS=1 by harness default
+  let srv = await startServer({ vaultDir }); // TOWER_DISABLE_THUMBNAILS=1 by harness default
   try {
     const s = await newSession(srv.baseURL, { feature: 'Auth' });
     seedFile(srv.vaultDir, s.id, 'demo', 'index.html', '<h1>x</h1>');
@@ -364,8 +364,8 @@ test('validation + idempotency: traversal 400, missing dir 404, re-post is singl
   } finally { await srv.stop(); }
 });
 
-// PostToolUse backup hook: an *.html under FLEET_ARTIFACTS_DIR registers + broadcasts.
-test('PostToolUse backup hook posts /api/artifacts for an *.html under FLEET_ARTIFACTS_DIR', async () => {
+// PostToolUse backup hook: an *.html under TOWER_ARTIFACTS_DIR registers + broadcasts.
+test('PostToolUse backup hook posts /api/artifacts for an *.html under TOWER_ARTIFACTS_DIR', async () => {
   const srv = await startServer();
   try {
     const s = await newSession(srv.baseURL, { feature: 'Auth' });
@@ -375,8 +375,8 @@ test('PostToolUse backup hook posts /api/artifacts for an *.html under FLEET_ART
     const fleetArtDir = artifactsDir(srv.vaultDir, s.id);
     seedFile(srv.vaultDir, s.id, 'demo3', 'index.html', '<h1>fixture3</h1>');
     const env = {
-      FLEET_PROJECT: s.project, FLEET_FEATURE: s.feature, FLEET_SESSION: s.id,
-      FLEET_ARTIFACTS_DIR: fleetArtDir, FLEET_NOTIFY_URL: srv.baseURL,
+      TOWER_PROJECT: s.project, TOWER_FEATURE: s.feature, TOWER_SESSION: s.id,
+      TOWER_ARTIFACTS_DIR: fleetArtDir, TOWER_NOTIFY_URL: srv.baseURL,
     };
     runArtifactHook({ tool_name: 'Write', tool_input: { file_path: path.join(fleetArtDir, 'demo3', 'index.html') } }, env);
 
@@ -398,8 +398,8 @@ test('PostToolUse backup hook: negative guards', async () => {
 
     const fleetArtDir = artifactsDir(srv.vaultDir, s.id);
     const env = {
-      FLEET_PROJECT: s.project, FLEET_FEATURE: s.feature, FLEET_SESSION: s.id,
-      FLEET_ARTIFACTS_DIR: fleetArtDir, FLEET_NOTIFY_URL: srv.baseURL,
+      TOWER_PROJECT: s.project, TOWER_FEATURE: s.feature, TOWER_SESSION: s.id,
+      TOWER_ARTIFACTS_DIR: fleetArtDir, TOWER_NOTIFY_URL: srv.baseURL,
     };
     // .txt → no curl.
     seedFile(srv.vaultDir, s.id, 'notes', 'index.html');
@@ -409,11 +409,11 @@ test('PostToolUse backup hook: negative guards', async () => {
     const outside = path.join(srv.vaultDir, 'stray.html');
     fs.writeFileSync(outside, '<h1>stray</h1>');
     runArtifactHook({ tool_name: 'Write', tool_input: { file_path: outside } }, env);
-    // FLEET_NOTIFY_URL unset → no curl, exit 0.
+    // TOWER_NOTIFY_URL unset → no curl, exit 0.
     seedFile(srv.vaultDir, s.id, 'demoX', 'index.html');
     const out = runArtifactHook(
       { tool_name: 'Write', tool_input: { file_path: path.join(fleetArtDir, 'demoX', 'index.html') } },
-      { ...env, FLEET_NOTIFY_URL: '' });
+      { ...env, TOWER_NOTIFY_URL: '' });
     expect(out).toBe('');
 
     await sleep(150);

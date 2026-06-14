@@ -1,10 +1,10 @@
 ---
-description: Capture a durable fact into Fleet memory at the right scope(s)
+description: Capture a durable fact into Tower memory at the right scope(s)
 argument-hint: "[scope?] [note?]"
 ---
 
-Capture the salient, non-obvious fact into Fleet memory using the `remember` tool
-from the Fleet MCP server.
+Capture the salient, non-obvious fact into Tower memory using the `remember` tool
+from the Tower MCP server.
 
 Arguments: **$ARGUMENTS**
 

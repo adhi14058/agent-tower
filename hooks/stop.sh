@@ -4,9 +4,9 @@
 # recompute (Plan 5) — are keyed on source:'stop', not on the resulting status.
 # Stop does NO digest work (spec §Module 4). curls 127.0.0.1.
 set -euo pipefail
-[ -n "${FLEET_SESSION:-}" ] || exit 0
-[ -n "${FLEET_NOTIFY_URL:-}" ] || exit 0
+[ -n "${TOWER_SESSION:-}" ] || exit 0
+[ -n "${TOWER_NOTIFY_URL:-}" ] || exit 0
 cat >/dev/null  # drain stdin
-curl -s -XPOST "$FLEET_NOTIFY_URL/api/sessions/$FLEET_SESSION/status" \
+curl -s -XPOST "$TOWER_NOTIFY_URL/api/sessions/$TOWER_SESSION/status" \
   -H 'content-type: application/json' \
   -d '{"status":"active","source":"stop"}' >/dev/null 2>&1 || true

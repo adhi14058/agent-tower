@@ -8,7 +8,7 @@
 // on the SAME vault — the session rehydrates as dormant. (Spawning, not hand-seeding
 // flat meta, is the durable contract we want to exercise.)
 //
-// Determinism: resume spawns `${FLEET_RESUME_CMD}` (pinned to 'cat', which blocks on
+// Determinism: resume spawns `${TOWER_RESUME_CMD}` (pinned to 'cat', which blocks on
 // stdin and stays alive). We capture the resume POST off the wire with
 // page.waitForResponse — it carries running:true + resumed:'spawn' deterministically.
 const { test, expect } = require('@playwright/test');
@@ -34,7 +34,7 @@ test('a dormant session renders (slate) in the tree and clicking it resumes a li
   await srv1.stop();
 
   // Server 2: same vault → the session rehydrates dormant.
-  const srv = await startServer({ vaultDir, env: { FLEET_RESUME_CMD: 'cat' } });
+  const srv = await startServer({ vaultDir, env: { TOWER_RESUME_CMD: 'cat' } });
   try {
     await page.goto(srv.baseURL);
     await page.waitForSelector('[data-testid="session-tree"]');

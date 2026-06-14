@@ -154,7 +154,7 @@ test('reboot: a url artifact survives a full server restart (rebuildWebIndex fro
   // registered port. Persistent vaultDir → not deleted between boots; upstream stays up.
   const upstream = http.createServer((req, res) => { res.setHeader('content-type', 'text/html'); res.end('<html><head></head><body>SURVIVED</body></html>'); });
   const upPort = await new Promise((r) => upstream.listen(0, '127.0.0.1', () => r(upstream.address().port)));
-  const vaultDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-vault-reboot-'));
+  const vaultDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tower-vault-reboot-'));
   let srv = await startServer({ vaultDir });
   try {
     const s = await newSession(srv.baseURL, { feature: 'Auth' });

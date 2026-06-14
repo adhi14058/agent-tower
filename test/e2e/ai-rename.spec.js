@@ -39,8 +39,8 @@ test('rename: agent source sets auto + clamps to 5 words; manual wins; agent nev
 });
 
 test('rename tool maps to POST /rename with source:agent', () => {
-  const { toRequest } = require('../../mcp/fleet-mcp');
-  const req = toRequest('rename', { name: 'fix the proxy' }, { FLEET_SESSION: 'abc', FLEET_NOTIFY_URL: 'http://x' });
+  const { toRequest } = require('../../mcp/tower-mcp');
+  const req = toRequest('rename', { name: 'fix the proxy' }, { TOWER_SESSION: 'abc', TOWER_NOTIFY_URL: 'http://x' });
   expect(req).toMatchObject({ method: 'POST', url: 'http://x/api/sessions/abc/rename', body: { name: 'fix the proxy', source: 'agent' } });
 });
 
