@@ -59,3 +59,53 @@ test('sniffer: a localhost URL in PTY output emits one port-detected frame', asy
     await c.close();
   } finally { await srv.stop(); }
 });
+
+test('proxy: /api/live/:port forwards to a registered upstream; unregistered → 403', async () => {
+  // Fixture upstream on a free port serving HTML + a relative asset.
+  const upstream = http.createServer((req, res) => {
+    if (req.url === '/') { res.setHeader('content-type', 'text/html'); return res.end('<html><head></head><body>UP <script src="app.js"></script></body></html>'); }
+    if (req.url === '/app.js') { res.setHeader('content-type', 'application/javascript'); return res.end('console.log(1)'); }
+    res.statusCode = 404; res.end('x');
+  });
+  const upPort = await new Promise((resolve) => upstream.listen(0, '127.0.0.1', () => resolve(upstream.address().port)));
+  const srv = await startServer();
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    // Unregistered port → 403 (allowlist).
+    const denied = await fetch(`${srv.baseURL}/api/live/${upPort}/`);
+    expect(denied.status).toBe(403);
+    // Register the url artifact for this port, then proxy succeeds.
+    await post(srv.baseURL, '/api/artifacts/url', { session: s.id, port: upPort });
+    const ok = await fetch(`${srv.baseURL}/api/live/${upPort}/`);
+    expect(ok.status).toBe(200);
+    const html = await ok.text();
+    expect(html).toContain('UP');
+    expect(html).toContain(`<base href="/api/live/${upPort}/">`);  // relative-asset best-effort
+    const asset = await fetch(`${srv.baseURL}/api/live/${upPort}/app.js`);
+    expect(asset.status).toBe(200);
+    expect(await asset.text()).toContain('console.log');
+  } finally { await srv.stop(); upstream.close(); }
+});
+
+test('proxy: ws upgrades tunnel through /api/live/:port (echo round-trip)', async () => {
+  const { WebSocketServer } = require('ws');
+  const WS = require('ws');
+  const up = http.createServer();
+  const wss = new WebSocketServer({ server: up });
+  wss.on('connection', (c) => c.on('message', (d) => c.send(`echo:${d}`)));
+  const upPort = await new Promise((r) => up.listen(0, '127.0.0.1', () => r(up.address().port)));
+  const srv = await startServer();
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    await post(srv.baseURL, '/api/artifacts/url', { session: s.id, port: upPort });
+    const c = new WS(`${srv.wsURL}/api/live/${upPort}/socket`);
+    const got = await new Promise((resolve, reject) => {
+      c.on('open', () => c.send('hi'));
+      c.on('message', (d) => resolve(d.toString()));
+      c.on('error', reject);
+      setTimeout(() => reject(new Error('ws timeout')), 3000);
+    });
+    expect(got).toBe('echo:hi');
+    c.close();
+  } finally { await srv.stop(); up.close(); }
+});

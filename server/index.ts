@@ -20,6 +20,7 @@ import { makeDiffRouter } from './routes/diff';
 import { makeCostRouter } from './routes/cost';
 import { makeInboxRouter } from './routes/inbox';
 import { makeFilesRouter } from './routes/files';
+import { makeLiveRouter, liveProxy, isLivePort } from './routes/live';
 
 // lib (CommonJS, allowJs)
 const { rebuildWebIndex } = require('../lib/vault/webindex');
@@ -32,7 +33,9 @@ app.use(express.json());
 app.use(express.static(path.join(REPO_ROOT, 'public')));
 
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server });
+// noServer: the single HTTP server multiplexes BOTH the main session ws (root upgrades)
+// and the /api/live reverse-proxy ws upgrades — server.on('upgrade') below routes them.
+const wss = new WebSocketServer({ noServer: true });
 
 const deps: Deps = {
   sessions, transcripts, spawnSession, summarize, setStatus,
@@ -51,8 +54,29 @@ app.use(makeDiffRouter(deps));
 app.use(makeCostRouter(deps));
 app.use(makeInboxRouter(deps));
 app.use(makeFilesRouter(deps));
+app.use(makeLiveRouter(deps));
 
+// attachWebSocket only binds wss.on('connection') (verified — it does NOT touch
+// server.on('upgrade')), so under noServer we drive handleUpgrade ourselves below.
 attachWebSocket(wss, deps);
+
+// Upgrade router: a /api/live/<port>/ upgrade tunnels through to the allowlisted
+// upstream's ws; every OTHER (root) upgrade is the main session socket — handed to wss
+// EXACTLY as the {server} binding did, so the attach-once/replay/resume invariant is
+// untouched.
+server.on('upgrade', (req, socket, head) => {
+  const url = req.url || '/';
+  const m = url.match(/^\/api\/live\/(\d+)\//);
+  if (m) {
+    const port = Number(m[1]);
+    if (!isLivePort(port)) { socket.destroy(); return; }
+    req.url = url.replace(/^\/api\/live\/\d+/, '') || '/';
+    liveProxy.ws(req, socket, head, { target: `http://127.0.0.1:${port}` });
+    return;
+  }
+  wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+});
+
 startIdleReaper();
 
 // SECURITY: defaults to 127.0.0.1 only — UNAUTHENTICATED PTYs with --dangerously-skip-permissions.
