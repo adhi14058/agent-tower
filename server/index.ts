@@ -22,6 +22,7 @@ import { makeInboxRouter } from './routes/inbox';
 import { makeFilesRouter } from './routes/files';
 import { makeLiveRouter, liveProxy, isLivePort } from './routes/live';
 import { makeUiRouter } from './routes/ui';
+import { makeSettingsRouter } from './routes/settings';
 
 // lib (CommonJS, allowJs)
 const { rebuildWebIndex } = require('../lib/vault/webindex');
@@ -57,6 +58,7 @@ app.use(makeInboxRouter(deps));
 app.use(makeFilesRouter(deps));
 app.use(makeLiveRouter(deps));
 app.use(makeUiRouter(deps));
+app.use(makeSettingsRouter(deps));
 
 // attachWebSocket only binds wss.on('connection') (verified — it does NOT touch
 // server.on('upgrade')), so under noServer we drive handleUpgrade ourselves below.
