@@ -22,7 +22,7 @@ test('add-feature uses the modal prompt, not window.prompt', async ({ page }) =>
     await page.waitForSelector('[data-testid="session-tree"]');
     await page.locator('[data-testid="rail-add-feature"]').click();
     await expect(page.locator('[data-testid="dialog"]')).toBeVisible();
-    await page.locator('[data-testid="dialog-input"]').fill('Billing');
+    await page.locator('[data-testid="dialog-prompt-input"]').fill('Billing');
     await page.locator('[data-testid="dialog-ok"]').click();
     await expect(page.locator('[data-testid="session-tree"]')).toContainText('Billing');
   } finally { await srv.stop(); }

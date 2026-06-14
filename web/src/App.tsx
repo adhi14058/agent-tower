@@ -434,6 +434,7 @@ export default function App() {
               onAddSession={(pseg) => spawnInFeature(pseg)}
               onCloseSession={closeSession}
               onOpenBoard={() => setBoardOpen(true)}
+              features={features}
             />
           </div>
 
