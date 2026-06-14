@@ -69,10 +69,12 @@ plans:
     wave: 2
     isolation: worktree
     branch: null
-    status: pending
+    status: done
+    branch: "worktree-agent-a2b68221acb5e0ff3 (merged)"
     depends_on: []
     progress_file: control-tower-v5-P5-progress.md
-    attempts: { spec_review: 0, e2e: 0 }
+    commits: ["4603694", "c36a457"]
+    attempts: { spec_review: 1, e2e: 1 }
   - id: P7
     title: "Theme 2c — command system"
     plan_file: docs/superpowers/plans/2026-06-13-v5-theme2c-command-system.md
@@ -80,10 +82,13 @@ plans:
     wave: 2
     isolation: worktree
     branch: null
-    status: pending
+    status: done
+    branch: "worktree-agent-ab2436dd8d3d76544 (merged)"
     depends_on: []
     progress_file: control-tower-v5-P7-progress.md
-    attempts: { spec_review: 0, e2e: 0 }
+    commits: ["58aa00a", "3575482"]
+    attempts: { spec_review: 1, e2e: 1 }
+    note: "gate caught smart-quote corruption in fleet-mcp.js (orchestrator fix 3575482→repaired) + out-of-lane mcp-facade tool-list assertion updated"
   - id: P6
     title: "Theme 2b — vault three-pane"
     plan_file: docs/superpowers/plans/2026-06-13-v5-theme2b-vault-three-pane.md
@@ -170,8 +175,8 @@ waves:
   - n: 2
     purpose: "Wave A — context-menu primitive + command system (disjoint, parallel)"
     plans: [P5, P7]
-    status: pending
-    integration_e2e: pending
+    status: done
+    integration_e2e: green        # 191 passed / 1 known-flake
   - n: 3
     purpose: "Wave B — vault three-pane + projects page + adddir/feature-menu (disjoint, parallel)"
     plans: [P6, P10, P8]
@@ -199,8 +204,8 @@ waves:
     integration_e2e: pending
 quarantined: []
 resume_pointer:
-  next_wave: 2
-  next_action: "advisor gate on Themes 2-5 wave structure, then run Wave A (P5 ∥ P7) in worktrees"
+  next_wave: 3
+  next_action: "run Wave B (P6 vault ∥ P10 projects ∥ P8 adddir+feature-menu) in 3 worktrees, then merge + gate"
 ```
 
 ## Lane reconciliation (advisor Gate 1 — lane sufficiency, not just disjointness)

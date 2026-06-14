@@ -24,9 +24,9 @@ the real tree before executing it. Commit after each task as the plans specify.
 | 2 | 1 · Artifacts v2 | `v5-artifacts-v2-preview-surfaces` | DONE | gate green (177 passed / 1 known-flake) | `9659ef7..a1d7012` |
 | 3 | 1 · Artifacts v2 | `v5-artifacts-v2-live-server` | DONE | gate green (183 passed / 1 known-flake) | `02c867e..3e8bc5d` |
 | 4 | 1 · Artifacts v2 | `v5-artifacts-v2-sharing` | DONE | gate green (187 passed / 1 known-flake) — **Theme 1 complete** | `9660b43..9d218c4` |
-| 5 | 2 · Vault/menu/cmds | `v5-theme2a-context-menu` | TODO | — | — |
+| 5 | 2 · Vault/menu/cmds | `v5-theme2a-context-menu` | DONE | Wave-2 gate green (191 passed / 1 known-flake) | `4603694..c36a457` (worktree, merged) |
 | 6 | 2 · Vault/menu/cmds | `v5-theme2b-vault-three-pane` | TODO | — | — |
-| 7 | 2 · Vault/menu/cmds | `v5-theme2c-command-system` | TODO | — | — |
+| 7 | 2 · Vault/menu/cmds | `v5-theme2c-command-system` | DONE | Wave-2 gate green (191 passed / 1 known-flake) | `58aa00a..3575482` (worktree, merged) |
 | 8 | 3 · Feat/Proj/Sess | `v5-theme3a-adddir-propagation` | TODO | — | — |
 | 9 | 3 · Feat/Proj/Sess | `v5-theme3b-ai-rename` | TODO | — | — |
 | 10 | 3 · Feat/Proj/Sess | `v5-theme3c-projects-page` | TODO | — | — |
@@ -211,6 +211,17 @@ pills; ⌘K "link artifact". Found+fixed a real `fuzzyScore` `-1` sentinel-colli
 palette items vanished) — verified correct (empirical score trace). Combined review: spec ✅,
 additive ✅ (no prior-plan clobber), quality APPROVED. Full gate (all 4 merged Theme-1 plans):
 **187 passed / 1 known-flake**. Theme 1 (Artifacts v2) shipped.
+
+**Wave 2 (P5 context-menu ∥ P7 command-system) — DONE.** First parallel wave: two Sonnet workers in
+isolated git worktrees (disjoint lanes), merged sequentially (clean), then orchestrator integration:
+wired `features={features}` on the App.tsx SessionTree render (deferred P5 step), aligned
+`dialog-prompt-input` (P5 renamed it; updated the one out-of-lane `dialogs.spec.js` ref). The
+integration gate **caught a P7 regression** the worker's own spec missed: smart-quote (`'`/`'`)
+corruption in `mcp/fleet-mcp.js` (a JS syntax error breaking every `require()` of the MCP module —
+`command-system.spec.js` doesn't require it, so only the full gate caught it) + the out-of-lane
+`mcp-facade.spec.js` tool-list assertion (now 5 tools incl. `open_picker`). Fixed both; both spec
+reviews SPEC_OK. Clean Wave-2 gate: **191 passed / 1 known-flake**. Worktree mechanism smoke-tested
+first (node_modules symlink + typecheck), per advisor.
 
 **→ Remaining work (Themes 2–5) now driven by the wave-execution skill.** Durable manifest:
 `docs/superpowers/runs/control-tower-v5/control-tower-v5-wave-execution.md`. This PROGRESS.md stays
