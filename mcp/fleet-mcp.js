@@ -55,6 +55,11 @@ const TOOLS = [
     description: 'Ask the Fleet tower UI to open an overlay for the human: kind "artifact" (link-artifact picker for this session), "gallery", or "vault". A pure UI callback — returns immediately.',
     inputSchema: { type: 'object', properties: { kind: { type: 'string', enum: ['artifact', 'gallery', 'vault'] } }, required: ['kind'] },
   },
+  {
+    name: 'rename',
+    description: 'Rename THIS session to a concise <=5-word label once you understand the task. The server clamps to 5 words. Does not override a name the user set manually.',
+    inputSchema: { type: 'object', properties: { name: { type: 'string', description: 'A <=5-word label.' } }, required: ['name'] },
+  },
 ];
 
 // PURE: map (toolName, args, env) -> { method, url, body? }. No I/O. Throws on a
@@ -80,6 +85,8 @@ function toRequest(name, args = {}, env = process.env) {
       return { method: 'GET', url: `${base}/api/sessions/${encodeURIComponent(session)}/siblings` };
     case 'open_picker':
       return { method: 'POST', url: `${base}/api/ui/open-picker`, body: { sessionId: session, kind: args.kind } };
+    case 'rename':
+      return { method: 'POST', url: `${base}/api/sessions/${encodeURIComponent(session)}/rename`, body: { name: args.name, source: 'agent' } };
     default:
       throw new Error(`unknown tool: ${name}`);
   }
