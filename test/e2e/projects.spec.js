@@ -87,3 +87,43 @@ test('projects: right-click a repo row offers New session here + Adopt transcrip
     await expect(page.getByTestId('context-menu')).toHaveCount(0);
   } finally { await srv.stop(); }
 });
+
+// Port of the adopt flow from projects-nav.spec (test 3) which is now removed — keep
+// coverage for adopt transcript via the context menu (right-click -> "Adopt transcript...").
+test('projects: context menu Adopt transcript... adopts a raw transcript (dormant session)', async ({ page }) => {
+  const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-home-'));
+  const encoded = CWD.replace(/\//g, '-');
+  const projDir = path.join(HOME, '.claude', 'projects', encoded);
+  fs.mkdirSync(projDir, { recursive: true });
+  const tid = path.join(projDir, 'abc-uuid.jsonl');
+  // Include `cwd` so cwdFromTranscript resolves this repo into GET /api/projects.
+  fs.writeFileSync(tid, JSON.stringify({ type: 'user', cwd: CWD, message: { role: 'user', content: 'fix the bug' } }) + '\n');
+
+  const srv = await startServer({ env: { HOME } });
+  try {
+    const s = (await post(srv.baseURL, '/api/sessions', { path: CWD, cmd: 'cat' })).json;
+    const pseg = s.project;
+    await post(srv.baseURL, '/api/features', { name: 'Adopted' });
+
+    await page.goto(srv.baseURL);
+    await page.waitForSelector('[data-testid="app-shell"]');
+    await page.locator('[data-testid="rail-global-projects"]').click();
+    await expect(page.locator('[data-testid="projects-page"]')).toBeVisible();
+
+    // Right-click the project row -> Adopt transcript...
+    await page.locator(`[data-testid="project-row-${pseg}"]`).click({ button: 'right' });
+    await expect(page.getByTestId('ctx-item-Adopt transcript...')).toBeVisible();
+    await page.getByTestId('ctx-item-Adopt transcript...').click();
+
+    // Pick the only transcript (first button in dialog-options), then the feature.
+    await page.locator('[data-testid="dialog-options"] button').first().click();
+    await page.locator('[data-testid="dialog-option-Adopted"]').click();
+
+    // A new dormant Fleet session bound to that transcript now exists.
+    await expect.poll(async () => {
+      const list = await (await fetch(`${srv.baseURL}/api/sessions`)).json();
+      const adopted = list.find((x) => x.transcriptId === tid);
+      return adopted ? `${adopted.running}:${adopted.feature}` : null;
+    }, { timeout: 8000 }).toBe('false:adopted');
+  } finally { await srv.stop(); fs.rmSync(HOME, { recursive: true, force: true }); }
+});
