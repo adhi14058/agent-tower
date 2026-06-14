@@ -4,14 +4,14 @@
 // project-scoped running log (each note tagged by its contributing session).
 // Artifacts = the union of the repo's sessions' artifacts via the shared viewer.
 //
-// §20 entry points: "+ session" offers (a) REASSIGN a Fleet session → moveSession(id,
-// fid) and (b) ADOPT a raw transcript (listTranscripts(pseg) → adoptTranscript). Both
-// endpoints are Plan-1-owned; this is the UI over them.
+// §20 entry points: "+ session" spawns a real PTY into a chosen feature (default
+// Unfiled). Project context menu offers "New session here" + "Adopt transcript...".
 import { useEffect, useMemo, useState } from 'react';
 import type { Artifact, Feature, MemoryNote, ProjectSummary, SessionSummary } from '../types';
 import { useDialog } from '../hooks/useDialog';
-import { adoptTranscript, getMemoryLog, listTranscripts, moveSession } from '../lib/api';
+import { adoptTranscript, getMemoryLog, listTranscripts, spawnSession } from '../lib/api';
 import { openArtifactDrawer } from '../lib/artifactDrawer';
+import { useContextMenu } from '../components/ContextMenu';
 
 const STATUS_RANK: Record<string, number> = { 'needs-you': 4, working: 3, active: 2, idle: 1, stopped: 0, exited: -1 };
 const STATUS_COLOR: Record<string, string> = {
@@ -50,6 +50,7 @@ interface Props {
 
 export default function ProjectsPage({ projects, sessions, features, selectedPseg, onJumpSession, onOpenFeature, onChanged }: Props) {
   const dialog = useDialog();
+  const openMenu = useContextMenu();
 
   // path → pseg (session-derived, then fallback). Keeps a stable pseg for each project.
   const psegOf = useMemo(() => {
@@ -60,7 +61,6 @@ export default function ProjectsPage({ projects, sessions, features, selectedPse
 
   const [sel, setSel] = useState<string | null>(null); // selected path
   const [tab, setTab] = useState<DetailTab>('overview');
-  const [addOpen, setAddOpen] = useState(false);
 
   // Pre-select from the AppView pseg (or the first project).
   useEffect(() => {
@@ -77,32 +77,61 @@ export default function ProjectsPage({ projects, sessions, features, selectedPse
   const projSessions = useMemo(() => (selProject ? sessions.filter((s) => s.projectPath === selProject.path || (selPseg && s.project === selPseg)) : []), [sessions, selProject, selPseg]);
   const projFeatures = useMemo(() => (selPseg ? features.filter((f) => (f.projects ?? []).includes(selPseg)) : []), [features, selPseg]);
 
-  async function doReassign() {
-    setAddOpen(false);
-    if (sessions.length === 0) { await dialog.alert('No Fleet sessions to reassign yet.', { title: 'Reassign' }); return; }
-    const sid = await dialog.pick({ title: 'Reassign which session?', options: sessions.map((s) => ({ value: s.id, label: s.name || s.label })) });
-    if (!sid) return;
-    const fid = await dialog.pick({ title: 'To which feature?', options: features.map((f) => ({ value: f.id, label: f.name })) });
-    if (!fid) return;
-    try { await moveSession(sid, fid); onChanged(); } catch (e) { await dialog.alert(`Reassign failed: ${e instanceof Error ? e.message : String(e)}`, { title: 'Error' }); }
+  // Spawn a new session in the selected project, picking a feature first.
+  async function spawnHere() {
+    if (!selProject || !selPseg) return;
+    const featureName = await dialog.pick({
+      title: `New session in ${selProject.name} — which feature?`,
+      options: features.map((f) => ({ value: f.name, label: f.name })),
+      allowCreate: true,
+    });
+    if (featureName === null) return;
+    try {
+      const s = await spawnSession({ path: selProject.path, name: selProject.name, feature: featureName || 'Unfiled' });
+      onChanged();
+      onJumpSession(s.id);
+    } catch (e) { await dialog.alert(`Spawn failed: ${e instanceof Error ? e.message : String(e)}`, { title: 'Error' }); }
   }
 
-  async function doAdopt() {
-    setAddOpen(false);
-    if (!selProject || !selPseg) return;
-    let candidates;
-    try { candidates = await listTranscripts(selPseg); }
-    catch (e) { await dialog.alert(`Could not list transcripts: ${e instanceof Error ? e.message : String(e)}`, { title: 'Adopt' }); return; }
-    if (!candidates.length) { await dialog.alert('No raw transcripts found for this repo.', { title: 'Adopt' }); return; }
-    const tid = await dialog.pick({
-      title: 'Adopt which transcript?',
-      options: candidates.map((t) => ({ value: t.transcriptId, label: (t.alreadyFleet ? '✓ ' : '') + (t.firstPrompt || t.transcriptId) })),
-    });
-    if (!tid) return;
-    const featureName = await dialog.pick({ title: 'Into which feature?', options: features.map((f) => ({ value: f.name, label: f.name })), allowCreate: true });
-    if (!featureName) return;
-    try { await adoptTranscript({ feature: featureName, project: selPseg, transcriptId: tid, cwd: selProject.path }); onChanged(); }
-    catch (e) { await dialog.alert(`Adopt failed: ${e instanceof Error ? e.message : String(e)}`, { title: 'Error' }); }
+  // Build a project context menu for any project row p.
+  function projectMenu(p: ProjectSummary) {
+    const pseg = psegOf(p);
+    return [
+      {
+        label: 'New session here',
+        onClick: async () => {
+          const featureName = await dialog.pick({
+            title: `New session in ${p.name} — which feature?`,
+            options: features.map((f) => ({ value: f.name, label: f.name })),
+            allowCreate: true,
+          });
+          if (featureName === null) return;
+          try {
+            const s = await spawnSession({ path: p.path, name: p.name, feature: featureName || 'Unfiled' });
+            onChanged();
+            onJumpSession(s.id);
+          } catch (e) { await dialog.alert(`Spawn failed: ${e instanceof Error ? e.message : String(e)}`, { title: 'Error' }); }
+        },
+      },
+      {
+        label: 'Adopt transcript...',
+        onClick: async () => {
+          let candidates;
+          try { candidates = await listTranscripts(pseg); }
+          catch (e) { await dialog.alert(`Could not list transcripts: ${e instanceof Error ? e.message : String(e)}`, { title: 'Adopt' }); return; }
+          if (!candidates.length) { await dialog.alert('No raw transcripts found for this repo.', { title: 'Adopt' }); return; }
+          const tid = await dialog.pick({
+            title: 'Adopt which transcript?',
+            options: candidates.map((t) => ({ value: t.transcriptId, label: (t.alreadyFleet ? '[done] ' : '') + (t.firstPrompt || t.transcriptId) })),
+          });
+          if (!tid) return;
+          const featureName = await dialog.pick({ title: 'Into which feature?', options: features.map((f) => ({ value: f.name, label: f.name })), allowCreate: true });
+          if (featureName === null) return;
+          try { await adoptTranscript({ feature: featureName || 'Unfiled', project: pseg, transcriptId: tid, cwd: p.path }); onChanged(); }
+          catch (e) { await dialog.alert(`Adopt failed: ${e instanceof Error ? e.message : String(e)}`, { title: 'Error' }); }
+        },
+      },
+    ];
   }
 
   return (
@@ -121,6 +150,7 @@ export default function ProjectsPage({ projects, sessions, features, selectedPse
               type="button"
               data-testid={`project-row-${psegOf(p)}`}
               onClick={() => { setSel(p.path); setTab('overview'); }}
+              onContextMenu={(e) => openMenu(e, projectMenu(p))}
               className={'w-full text-left px-3 py-2 border-b border-border-1 flex items-center gap-2 transition-colors ' + (isSel ? 'bg-bg-2 text-text-1' : 'text-text-2 hover:bg-bg-1')}
             >
               <span className="inline-block w-2 h-2 rounded-full shrink-0" style={{ background: STATUS_COLOR[status] }} />
@@ -147,15 +177,14 @@ export default function ProjectsPage({ projects, sessions, features, selectedPse
                 ))}
               </div>
               <div className="flex-1" />
-              <div className="relative">
-                <button type="button" data-testid="projdetail-add" onClick={() => setAddOpen((v) => !v)} className="px-2 py-0.5 rounded-sm border border-border-2 text-text-2 text-xs hover:border-accent hover:text-text-1 transition-colors">+ session</button>
-                {addOpen && (
-                  <div role="menu" className="absolute right-0 top-7 z-30 w-44 rounded-sm border border-border-2 bg-bg-1 py-1 shadow-xl">
-                    <button type="button" role="menuitem" data-testid="projdetail-reassign" onClick={doReassign} className="w-full text-left px-3 py-1 text-text-1 hover:bg-bg-2 text-xs">Reassign a session…</button>
-                    <button type="button" role="menuitem" data-testid="projdetail-adopt" onClick={doAdopt} className="w-full text-left px-3 py-1 text-text-1 hover:bg-bg-2 text-xs">Adopt a transcript…</button>
-                  </div>
-                )}
-              </div>
+              <button
+                type="button"
+                data-testid="project-add-session"
+                onClick={spawnHere}
+                className="font-mono text-xs px-2.5 py-1 rounded-sm border border-border-2 text-text-2 hover:border-accent hover:text-text-1 transition-colors"
+              >
+                + session
+              </button>
             </div>
 
             <div className="flex-1 min-h-0 overflow-auto">
