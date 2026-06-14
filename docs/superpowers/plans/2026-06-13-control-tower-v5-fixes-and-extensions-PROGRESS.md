@@ -13,6 +13,18 @@ the real tree before executing it. Commit after each task as the plans specify.
 
 ---
 
+## ✅ COMPLETE — all 13 plans shipped (2026-06-14)
+
+All 5 themes / 13 plans implemented, spec-reviewed, and green. **Final gate: 209 passed / 1 known
+pre-existing flake** (`artifacts-ui.spec.js:99` CSS opacity-fade under headless — reproduced on
+baseline, NOT introduced by v5). Execution: Theme 1 sequential (subagent-driven); Themes 2–5 via the
+**wave-execution skill** — 6 waves, two run in parallel worktrees (Wave 2: 2 plans; Wave 3: 3 plans),
+the rest sequential. Spec coverage confirmed by the Step-1 sync check + per-plan spec reviews + the
+final advisor pass. Honest deferrals (acknowledged, not bugs): live-server proxy root-asset rewriting
+/ framework HMR (#14b); 16 Settings knobs render `soon` until a consumer reads them (#13 — `perTurnCapture`
++ `aiAutoRename` + `railHoverExpand` are wired); the §2.2 context-menu table's memory-note/ops/terminal
+targets + artifact Unlink + feature Merge/Avatar (out of v5 scope). Memory (#7): no code — audited sound.
+
 ## Status legend
 `TODO` · `IN-PROGRESS` · `DONE` (record green-gate result + commit range) · `BLOCKED`
 
@@ -32,7 +44,7 @@ the real tree before executing it. Commit after each task as the plans specify.
 | 10 | 3 · Feat/Proj/Sess | `v5-theme3c-projects-page` | DONE | Wave-3 gate green (202 passed / 1 known-flake) | `0115ed5..c68e3d4` (worktree, merged) |
 | 11 | 4 · Settings/Dash | `v5-theme4a-settings` | DONE | Wave-5 gate green (207 passed / 1 known-flake) | `8f81713..06e3ab1` (sequential) |
 | 12 | 4 · Settings/Dash | `v5-theme4b-needs-you-drawer` | DONE | Wave-6 gate green (208 passed / 1 known-flake) | `85fa0c5..c3c336a` (sequential) |
-| 13 | 5 · Loose threads | `v5-theme5-rail-hover` (memory: no code) | TODO | — | — |
+| 13 | 5 · Loose threads | `v5-theme5-rail-hover` (memory: no code) | DONE | FINAL gate green (209 passed / 1 known-flake) | `2511bc3..1680260` (sequential) |
 
 ---
 

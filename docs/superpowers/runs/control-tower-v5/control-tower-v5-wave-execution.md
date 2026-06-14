@@ -12,7 +12,7 @@ Per-plan progress files live in this dir as `control-tower-v5-P<n>-progress.md`.
 feature: control-tower-v5
 spec: docs/superpowers/specs/2026-06-13-control-tower-v5-fixes-and-extensions-design.md
 created: 2026-06-14
-status: executing
+status: done                      # all 7 waves green; 13/13 plans shipped (209 passed / 1 pre-existing flake)
 review_pref: "no"                 # user: "go full autonomous"
 git: true
 baseline_commit: 9d218c4          # Theme 1 complete; gate green 187/1-known-flake
@@ -180,10 +180,13 @@ plans:
     wave: 7
     isolation: shared
     branch: null
-    status: pending
+    status: done
+    branch: null
     depends_on: [P11]
     progress_file: control-tower-v5-P13-progress.md
-    attempts: { spec_review: 0, e2e: 0 }
+    commits: ["2511bc3", "1680260"]
+    attempts: { spec_review: 1, e2e: 1 }
+    note: "overlay positioned BESIDE the nav (left-[52px] z-[55], not over it) so nav clicks survive; no layout shift (main-area is a sibling). App reads railHoverExpand → orchestrator graduated that Settings knob to wired. Memory #7 = zero code (audited sound)."
 waves:
   - n: 1
     purpose: "Theme 1 — Artifacts v2 (already shipped before skill adoption)"
@@ -218,12 +221,12 @@ waves:
   - n: 7
     purpose: "Wave F — rail hover-expand"
     plans: [P13]
-    status: pending
-    integration_e2e: pending
+    status: done
+    integration_e2e: green        # 209 passed / 1 known-flake — FINAL
 quarantined: []
 resume_pointer:
-  next_wave: 7
-  next_action: "run Wave F (P13 rail-hover, sequential/shared-dir) — the LAST plan. P13 adds an App /api/settings fetch → hoverExpand={settings?.railHoverExpand ?? true}; orchestrator then flips railHoverExpand to wired:true in SettingsPage (now has a consumer). Then final spec-vs-result review + finishing-a-development-branch. Memory (#7): no code (audited sound)."
+  next_wave: null
+  next_action: "COMPLETE — all 13 plans shipped + spec-reviewed; final gate 209 passed / 1 pre-existing flake. Remaining: whole-implementation spec-vs-result review + finishing-a-development-branch."
 ```
 
 ## Lane reconciliation (advisor Gate 1 — lane sufficiency, not just disjointness)
