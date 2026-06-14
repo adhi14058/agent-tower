@@ -143,11 +143,31 @@ stops meaning "your turn":
 (clean) is read from the PTY `onExit` code. Home dashboard (`HomePage.tsx`) and the rail/tree dots
 re-bucket to the new six states. Persisted dormant rows rehydrate as `inactive`.
 
-### 2b. Resume bypass-permissions `[S]` 🐛 *(confirmed)*
+### 2b. New-spawn / resume flag parity `[S]` 🐛 *(confirmed — verified in code)*
 
-`TOWER_RESUME_CMD` default becomes `claude --resume --dangerously-skip-permissions --ide` (today
-it's `claude --resume`, dropping the flag — `server/config.ts:16`). Resumed sessions then behave
-like fresh spawns.
+**Verified:** both paths funnel through `spawnSession` (`registry.ts:86`), which uniformly applies
+`withFleetConfig` (`--settings`/`--mcp-config`/`--plugin-dir`), the `--add-dir` loop over
+`meta.added_dirs` (`registry.ts:122`), and the full env (`FLEET_*`/`TOWER_*`, `TERM_PROGRAM`
+deletion, `ENABLE_TOOL_SEARCH`). So **add-dir, settings, MCP, plugin-dir, and env are already in
+sync on resume.** The *only* drift is the base command:
+- new → `DEFAULT_CMD` = `claude --dangerously-skip-permissions --ide` (`config.ts:7`)
+- resume → `RESUME_BASE` = `claude --resume` (`config.ts:16`) — **missing `--dangerously-skip-permissions` and `--ide`.**
+
+**Fix — derive, don't hardcode (so they can never drift):** make the resume base **inherit the
+spawn base** rather than restating flags:
+```
+RESUME_BASE = process.env.TOWER_RESUME_CMD || `${DEFAULT_CMD} --resume`
+```
+Resume then becomes `claude --dangerously-skip-permissions --ide --resume <tid>` + (withFleetConfig
++ add-dir, already applied in `spawnSession`). **Any flag added to `CMD`/`DEFAULT_CMD` later flows
+to resume automatically** — single source of truth, no per-flag list to maintain. The
+`TOWER_RESUME_CMD` env override is preserved (tests substitute a deterministic resume command).
+**Refinement:** prefer the session's **own persisted `cmd`** as the base when set (honors a
+per-project `cmd` override), falling back to `DEFAULT_CMD` — so reopen mirrors how that specific
+session was originally spawned.
+
+**Acceptance:** reopen a dormant session → its launch argv equals the fresh-spawn argv except for
+the added `--resume <tid>` (assert in an e2e).
 
 ### 2c. Two-phase AI naming `[M]`
 
