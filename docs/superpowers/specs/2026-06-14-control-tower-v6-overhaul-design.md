@@ -498,6 +498,35 @@ Today: feature avatar, session row, vault folder/file, project card. **Standardi
 - **Feature avatar** — rename · add repo · **archive feature** (§9) · star.
 Define the vocabulary once so every surface feels the same.
 
+### 5f. Session-page panel ⇄ terminal layout `[M]` (new — bug + suggestion)
+
+**5f-i. Bug — terminal doesn't reflow when the right panel collapses** 🐛 *(root-caused).*
+The terminal only `fit()`s on activation, `window.resize`, and **splitter drags** (which dispatch a
+synthetic resize, `App.tsx:404` → `Terminal.tsx:118`). Collapsing the right panel
+(`App.tsx:534`) just flips `panelCollapsed` → the container widens but **no resize is dispatched**,
+so the terminal doesn't reflow to full width until you jiggle the *left* splitter. (The
+programmatic expand-panel bus, `App.tsx:270`, has the same gap.) **Fix:** attach a
+**`ResizeObserver` on the terminal host** (rAF-debounced) that runs `fit()` + the resize-nudge on
+**any** width change — kills the whole "forgot to nudge" class. Keep the window/activation nudges
+as belt-and-suspenders.
+
+**5f-ii. Push-then-overlay** (the suggestion). As the right panel widens it pushes/shrinks the
+terminal **only until a min terminal width**; past that the **terminal width stays constant** and
+the panel **slides on top** of it as a **mild-glass overlay** (§6 overlay tokens, drop shadow at
+the seam). The terminal stays **live beneath** (no scrim) — you just see less of it. Below the
+floor the panel is a normal flex sibling; at/above it, it switches to a right-anchored
+`position:absolute` overlay.
+
+**5f-iii. Configurable min + on-page lock.**
+- **Min terminal width** = a **Settings value** (default ~60 cols) — the automatic floor below
+  which the terminal never shrinks (panel overlays past it), even unlocked. Plus a "panel overlays
+  past min" toggle.
+- **Corner lock (placement C, chosen):** a small **lock at the terminal's top-right** with a live
+  **column readout** (`120c 🔒`), subtle at rest, brightens on hover. **Unlocked (🔓)** → push
+  down to the configured min, then overlay. **Locked (🔒)** → pin the terminal at its *current*
+  width and overlay immediately. Toggling pins/unpins; the pinned width persists (localStorage
+  layout keys).
+
 ## §6 — Theming: Aurora Solid + token-driven theme system `[M]` (#17, #26)
 
 **Chosen theme: Aurora Solid + mild glass.** Visual source of truth:
