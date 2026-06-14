@@ -18,7 +18,7 @@ const CATEGORIES: { title: string; keys: Knob[] }[] = [
     { key: 'cmd', label: 'Default command (CMD)', type: 'text', restart: true },
     { key: 'autoTrackAddedDirs', label: 'Auto-track added dirs as projects', type: 'bool' },
     { key: 'aiAutoRename', label: 'AI auto-rename sessions', type: 'bool', wired: true },
-    { key: 'railHoverExpand', label: 'Rail expand on hover', type: 'bool' },
+    { key: 'railHoverExpand', label: 'Rail expand on hover', type: 'bool', wired: true },
   ] },
   { title: 'Memory', keys: [
     { key: 'perTurnCapture', label: 'Per-turn capture', type: 'bool', wired: true },
