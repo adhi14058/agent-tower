@@ -45,3 +45,46 @@ body {
   70% { opacity: 1; }
   100% { opacity: 0; }
 }
+
+/* Rendered markdown (the shared renderMarkdown output: artifact viewer + main pane).
+   On-theme typographic styling for the sanitized HTML — headings, lists, code, tables,
+   links. The Vault preview has its own .vault-preview rules. */
+.markdown { line-height: 1.6; }
+.markdown h1, .markdown h2, .markdown h3,
+.markdown h4, .markdown h5, .markdown h6 {
+  color: var(--text-1); font-weight: 600; margin: 0.8em 0 0.35em;
+}
+.markdown h1 { font-size: 1.25em; }
+.markdown h2 { font-size: 1.12em; }
+.markdown h3 { font-size: 1.02em; }
+.markdown p { margin: 0.5em 0; }
+.markdown ul, .markdown ol { margin: 0.4em 0; padding-left: 1.4em; }
+.markdown ul { list-style: disc; }
+.markdown ol { list-style: decimal; }
+.markdown li { margin: 0.15em 0; }
+.markdown a { color: var(--accent); text-decoration: underline; }
+.markdown code {
+  font-family: var(--font-mono); font-size: 0.92em;
+  background: color-mix(in srgb, var(--bg-0) 60%, transparent);
+  padding: 0.05em 0.3em; border-radius: var(--radius-sm);
+}
+.markdown pre {
+  font-family: var(--font-mono); font-size: 0.85em;
+  background: color-mix(in srgb, var(--bg-0) 60%, transparent);
+  border-radius: var(--radius-sm); padding: 0.6em 0.7em;
+  overflow: auto; margin: 0.6em 0;
+}
+.markdown pre code { background: transparent; padding: 0; }
+.markdown blockquote {
+  border-left: 2px solid var(--border-2); margin: 0.6em 0;
+  padding-left: 0.8em; color: var(--text-2);
+}
+.markdown table {
+  border-collapse: collapse; margin: 0.6em 0; font-size: 0.95em;
+}
+.markdown th, .markdown td {
+  border: 1px solid var(--border-2); padding: 0.3em 0.6em; text-align: left;
+}
+.markdown th { background: color-mix(in srgb, var(--bg-0) 50%, transparent); font-weight: 600; }
+.markdown hr { border: none; border-top: 1px solid var(--border-2); margin: 0.8em 0; }
+.markdown img { max-width: 100%; }

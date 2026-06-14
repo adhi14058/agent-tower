@@ -41,6 +41,14 @@ function seedArtifact(srv, s, slug, html) {
   fs.writeFileSync(path.join(dir, 'index.html'), html);
 }
 
+// Seed an arbitrary staging entry (slug/<name>) on disk (same body as artifacts-v2.spec.js).
+function seedStaging(vaultDir, id, slug, name, content = '<h1>fixture</h1>') {
+  const dir = path.join(vaultDir, 'sessions', id, 'artifacts', slug);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, name), content);
+  return dir;
+}
+
 // Open the app, wait for the seeded session to be the active one, click Artifacts.
 async function openArtifactsTab(page, srv, s) {
   await page.goto(srv.baseURL);
@@ -161,5 +169,22 @@ test('artifacts tab: a non-html (.md) artifact lists + renders inline by type (m
     // Rendered inline as markdown (a React text node, never an iframe).
     await expect(page.locator('[data-testid="artifact-md"]')).toContainText('Heading', { timeout: 8000 });
     await expect(page.locator('[data-testid="artifact-mode"]')).toHaveText('md');
+  } finally { await srv.stop(); }
+});
+
+// Task 1: the shared sanitized renderer (markdown-it + DOMPurify) replaces the hand-rolled
+// markdown. A GFM pipe table renders a real <table> (the hand-rolled renderer can't).
+test('artifacts tab: md renders via markdown-it (a GFM table becomes a <table>)', async ({ page }) => {
+  const srv = await startServer();
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    // seed + register an md artifact containing a pipe table
+    seedStaging(srv.vaultDir, s.id, 'tbl', 'note.md', '| a | b |\n|---|---|\n| 1 | 2 |\n');
+    await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'tbl', entry: 'note.md' });
+    await page.goto(`${srv.baseURL}/?session=${s.id}`);
+    await openArtifactsTab(page, srv, s);            // existing helper in this spec
+    await page.getByTestId('artifact-md').waitFor();
+    await expect(page.locator('[data-testid="artifact-md"] table')).toBeVisible();
+    await expect(page.locator('[data-testid="artifact-md"] td')).toContainText(['1', '2']);
   } finally { await srv.stop(); }
 });

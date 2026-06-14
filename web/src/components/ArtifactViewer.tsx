@@ -2,15 +2,17 @@
 // artifact INLINE by file type. Plan 4 reuses this exact component inside the gallery
 // overlay drawer and the feature/project Artifacts tabs (avoids two renderers).
 //
-// Types: .html → 2px-bordered light <iframe>; .md → rendered (XSS-safe preformatted —
-// no markdown lib / sanitizer is bundled, so artifact-authored markdown is shown as a
-// React text node, never innerHTML); .json/code → mono <pre>; .svg/image → inline <img>.
+// Types: .html → 2px-bordered light <iframe>; .md → rendered via the shared
+// renderMarkdown (markdown-it → DOMPurify-sanitized HTML); .json/code → mono <pre>;
+// .svg/image → inline <img>.
 //
-// SECURITY: artifact bytes are LLM/skill-authored. The ONLY HTML path is the sandboxed
-// iframe (its own document, served text/html from the artifacts route). Text modes are
-// React text nodes (escaped). We never set innerHTML.
+// SECURITY: artifact bytes are LLM/skill-authored. The HTML paths are (1) the sandboxed
+// iframe (its own document, served text/html from the artifacts route) and (2) the md
+// render, whose HTML is DOMPurify-sanitized before dangerouslySetInnerHTML. Other text
+// modes are React text nodes (escaped).
 import { useEffect, useRef, useState } from 'react';
 import type { Artifact } from '../types';
+import { renderMarkdown } from '../lib/markdown';
 
 type RenderMode = 'html' | 'md' | 'json' | 'image' | 'svg' | 'code';
 
@@ -45,54 +47,16 @@ const MODE_LABEL: Record<RenderMode, string> = {
   html: 'html', md: 'md', json: 'json', image: 'image', svg: 'svg', code: 'code',
 };
 
-// Minimal, XSS-SAFE markdown render — headings, fenced code, bullet lists, and
-// paragraphs with inline `code`/**bold**/*italic*. Every piece is a React text node
-// or element (never innerHTML), so artifact-authored markdown can't execute. No
-// markdown lib / sanitizer is bundled, so this stays deliberately small.
-function inlineMd(text: string): React.ReactNode[] {
-  const out: React.ReactNode[] = [];
-  const re = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*)/g;
-  let last = 0; let m: RegExpExecArray | null; let i = 0;
-  while ((m = re.exec(text)) !== null) {
-    if (m.index > last) out.push(text.slice(last, m.index));
-    const t = m[0];
-    if (t.startsWith('`')) out.push(<code key={i++} className="font-mono bg-bg-0/60 px-1 rounded-sm">{t.slice(1, -1)}</code>);
-    else if (t.startsWith('**')) out.push(<strong key={i++}>{t.slice(2, -2)}</strong>);
-    else out.push(<em key={i++}>{t.slice(1, -1)}</em>);
-    last = m.index + t.length;
-  }
-  if (last < text.length) out.push(text.slice(last));
-  return out;
-}
-
+// Markdown render via the single shared renderer (markdown-it → DOMPurify). The HTML
+// is sanitized, so dangerouslySetInnerHTML is safe here (security note above).
 function Markdown({ text }: { text: string }) {
-  const lines = text.replace(/\r\n/g, '\n').split('\n');
-  const blocks: React.ReactNode[] = [];
-  let i = 0; let key = 0;
-  const HSIZE = ['text-lg', 'text-base', 'text-sm', 'text-sm', 'text-xs', 'text-xs'];
-  while (i < lines.length) {
-    const line = lines[i];
-    if (line.trim().startsWith('```')) {
-      const buf: string[] = []; i++;
-      while (i < lines.length && !lines[i].trim().startsWith('```')) { buf.push(lines[i]); i++; }
-      i++;
-      blocks.push(<pre key={key++} className="font-mono text-[11px] bg-bg-0/60 rounded-sm p-2 overflow-auto my-2">{buf.join('\n')}</pre>);
-      continue;
-    }
-    const h = line.match(/^(#{1,6})\s+(.*)$/);
-    if (h) { blocks.push(<div key={key++} className={`font-semibold text-text-1 mt-3 mb-1 ${HSIZE[h[1].length - 1]}`}>{inlineMd(h[2])}</div>); i++; continue; }
-    if (/^\s*[-*+]\s+/.test(line)) {
-      const items: string[] = [];
-      while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) { items.push(lines[i].replace(/^\s*[-*+]\s+/, '')); i++; }
-      blocks.push(<ul key={key++} className="list-disc ml-5 my-1">{items.map((it, j) => <li key={j}>{inlineMd(it)}</li>)}</ul>);
-      continue;
-    }
-    if (line.trim() === '') { i++; continue; }
-    const para: string[] = [];
-    while (i < lines.length && lines[i].trim() !== '' && !lines[i].trim().startsWith('```') && !/^(#{1,6})\s/.test(lines[i]) && !/^\s*[-*+]\s+/.test(lines[i])) { para.push(lines[i]); i++; }
-    blocks.push(<p key={key++} className="my-1.5 leading-relaxed">{inlineMd(para.join(' '))}</p>);
-  }
-  return <div data-testid="artifact-md" className="text-text-1 text-xs p-3 font-ui">{blocks}</div>;
+  return (
+    <div
+      data-testid="artifact-md"
+      className="markdown text-text-1 text-xs p-3 font-ui"
+      dangerouslySetInnerHTML={{ __html: renderMarkdown(text) }}
+    />
+  );
 }
 
 export default function ArtifactViewer({ artifact }: { artifact: Artifact }) {
