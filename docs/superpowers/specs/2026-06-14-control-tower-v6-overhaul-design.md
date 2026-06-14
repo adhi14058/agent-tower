@@ -529,6 +529,17 @@ tree+content two-pane:
   selection clears it (§3b).
 This frames the §3b / §3c / §8a / §8b / §8d behaviors inside one coherent layout.
 
+### 8f. File-type & folder icons (VS Code-style) `[S]`
+Every row in the adaptive tree (and any file list) gets a **per-type icon on the left**, like a
+VS Code icon theme:
+- **Folders** — a distinct folder icon with **open/closed** states; optional special icons for
+  known dirs (`artifacts/`, `memory/`, `_archive/`).
+- **Files** — a **per-extension icon** (ts · js · json · md · html · css · png · svg · pdf · csv · …),
+  from a VS Code-style icon set (e.g. `material-icon-theme` / `seti` / `react-file-icon` — adding
+  the package is sanctioned, §8d), with a generic glyph fallback for unknown types.
+Applied **consistently anywhere files appear** (vault tree, artifact bundles), so the vault reads
+like a familiar file explorer.
+
 ## §9 — Projects & features management `[M]`
 
 **Items:** "add repo as a project" (#10), archive a feature (#12).
