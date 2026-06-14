@@ -501,6 +501,34 @@ No bulk delete exists today. Add **Settings → Danger Zone**, behind a **type-t
   only these explicit danger-zone actions hard-delete. (Rebrand already yields a fresh vault via
   the new path; this is the reusable reset without renaming.)
 
+### 8d. Universal type-aware file viewer `[M]` (new — "show content no matter the file type")
+The vault viewer must render **every** file by extension, not just md/json/text. A
+**renderer registry keyed by extension** drives the right pane:
+- **md** → rendered markdown (existing `renderMarkdown` + `[[wikilinks]]`)
+- **json** → the JSON editor (§8b: highlight · validate · format · tree⇄raw)
+- **images** (png/jpg/gif/webp/avif) → `<img>`; **svg** → sanitized inline render + source toggle
+- **html** → sandboxed iframe preview + source toggle
+- **pdf** → embedded viewer
+- **csv/tsv** → table view
+- **code** (ts/js/py/sh/css/yaml/toml/…) → syntax-highlighted view (+ inline edit)
+- **binary / unknown** → metadata + raw/hex peek + **download**
+- **Dependencies:** *adding UI packages is explicitly sanctioned* (syntax highlighter, PDF viewer,
+  CSV parser, etc.). Keep them **lazy-loaded** by type so the base bundle stays lean, and **degrade
+  to download** when a renderer is missing. Every file is viewable; nothing is a dead end.
+
+### 8e. Page layout (chosen): scope rail → adaptive tree → universal viewer `[M]`
+The vault page becomes a **three-pane scope browser** (mock B, refined) — replacing today's
+tree+content two-pane:
+- **Scope rail** (far left): `Sessions · Features · Memory · Projects · Preferences · Archived`.
+  Picks what the middle pane shows; abstracts the flat on-disk vault into meaning.
+- **Adaptive tree** (middle): the selected scope's entries with **readable names** (no UUIDs — §3c)
+  and **plumbing hidden** (§8a). **Flat when entries are shallow, an expandable tree when they
+  nest** — a session's `artifacts/<slug>/…`, a feature's `memory/` + `_archive/`. One pane handles
+  both; a `⌕` filters within the scope.
+- **Universal viewer** (right): the §8d type-aware renderer/editor for the selected file; folder
+  selection clears it (§3b).
+This frames the §3b / §3c / §8a / §8b / §8d behaviors inside one coherent layout.
+
 ## §9 — Projects & features management `[M]`
 
 **Items:** "add repo as a project" (#10), archive a feature (#12).
