@@ -76,6 +76,7 @@ export default function SessionTree({
         const name = await dialog.prompt('New name:', { title: 'Rename session', default: s.name || s.label });
         if (name) await fetch(`/api/sessions/${s.id}/rename`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
       } },
+    { label: 'Rename with AI', onClick: () => fetch(`/api/sessions/${s.id}/rename-with-ai`, { method: 'POST' }) },
     { label: 'Move to feature…', onClick: async () => {
         const fid = await dialog.pick({ title: 'Move to feature', options: (features ?? []).map((f) => ({ value: f.id, label: f.name })) });
         if (fid) await fetch(`/api/sessions/${s.id}/move`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ feature: fid }) });
