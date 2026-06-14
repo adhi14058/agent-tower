@@ -177,3 +177,25 @@ test('gallery: an LLM-derived title is escaped — no script execution (§16)', 
     expect(await page.evaluate(() => window.__pwned)).toBeUndefined();
   } finally { await srv.stop(); }
 });
+
+// Task 4 (v5 artifacts-v2): the fullscreen home — the drawer's ⤢ expand toggle widens the
+// panel to the full window (w-screen), not the old 92vw.
+test('gallery: drawer ⤢ expands to full-window (w-screen)', async ({ page }) => {
+  const srv = await startServer();
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    seedFile(srv.vaultDir, s.id, 'g', 'index.html', '<h1>g</h1>');
+    await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'g' });
+    await openGallery(page, srv);
+    await page.locator(`[data-testid="gallery-card-${s.id}/g"]`).click(); // opens the shared drawer
+    const panel = page.getByTestId('artifact-drawer-panel');
+    await expect(panel).toHaveAttribute('data-expanded', 'false');
+    await page.getByTestId('artifact-drawer-expand').click();
+    await expect(panel).toHaveAttribute('data-expanded', 'true');
+    // Poll the box so the 150ms transition-[width] animation settles before asserting.
+    await expect.poll(async () => {
+      const b = await panel.boundingBox();
+      return b ? b.width : 0;
+    }).toBeGreaterThan(page.viewportSize().width * 0.98); // ~full window
+  } finally { await srv.stop(); }
+});

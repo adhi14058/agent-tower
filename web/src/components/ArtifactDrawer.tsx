@@ -41,7 +41,7 @@ export default function ArtifactDrawer({
 
       {/* panel */}
       <div
-        className={`relative h-full bg-bg-1 border-l border-border-1 shadow-2xl flex flex-col min-w-0 transition-[width] duration-150 ${expanded ? 'w-[92vw]' : 'w-[640px] max-w-[92vw]'}`}
+        className={`relative h-full bg-bg-1 border-l border-border-1 shadow-2xl flex flex-col min-w-0 transition-[width] duration-150 ${expanded ? 'w-screen' : 'w-[640px] max-w-[92vw]'}`}
         data-testid="artifact-drawer-panel"
         data-expanded={expanded ? 'true' : 'false'}
       >
