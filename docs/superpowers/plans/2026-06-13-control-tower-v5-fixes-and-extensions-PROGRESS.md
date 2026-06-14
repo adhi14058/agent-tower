@@ -21,7 +21,7 @@ the real tree before executing it. Commit after each task as the plans specify.
 | # | Theme | Plan | Status | Green gate | Commits |
 |---|-------|------|--------|-----------|---------|
 | 1 | 1 · Artifacts v2 | `v5-artifacts-v2-identity` (keystone) | DONE | server tsc ✓, web tsc ✓, build ✓, e2e **173 passed / 1 known-flake** | `92c3300..62b68a4` |
-| 2 | 1 · Artifacts v2 | `v5-artifacts-v2-preview-surfaces` | TODO | — | — |
+| 2 | 1 · Artifacts v2 | `v5-artifacts-v2-preview-surfaces` | DONE | gate green (177 passed / 1 known-flake) | `9659ef7..a1d7012` |
 | 3 | 1 · Artifacts v2 | `v5-artifacts-v2-live-server` | TODO | — | — |
 | 4 | 1 · Artifacts v2 | `v5-artifacts-v2-sharing` | TODO | — | — |
 | 5 | 2 · Vault/menu/cmds | `v5-theme2a-context-menu` | TODO | — | — |
@@ -174,3 +174,15 @@ drop retargeted to the promoted store entry), `artifacts.spec.js` §7.2/§7.5/§
 registration-fixed; thumbnail seeded into store; meta-is-truth idempotency). Residual dead JS:
 `listFiles` in webindex.js (orphaned when `pickEntry` was removed) — harmless, left for a future
 sweep.
+
+**Plan 2 — preview-surfaces — DONE.** Opus subagent, sequential on-branch, 4 commits
+`9659ef7..a1d7012`. markdown-it+DOMPurify renderer (`markdown.ts`) used in viewer + vault preview;
+4 viewer homes (inline/open-in-main-overlay/fullscreen/expand) via `previewHome.ts` +
+`MainArtifactOverlay.tsx`; deps installed at **root** (not split web/). Combined review: spec ✅,
+quality APPROVED, all 3 divergences faithful (3-arg `openArtifactsTab`, vault seed path to an
+auto-expanding depth-0 dir, `expect.poll` for the width transition). Implementer ran the full gate:
+177 passed / 1 known-flake. Two noted non-blocking nits (not fixed): `.vault-preview`/`.markdown`
+h3 CSS cascade (cosmetic) and `persist(PANEL_KEY, 560)` in App.tsx:212 hardcodes 560 even when the
+panel was wider (spec-faithful latent UX bug; fix = `Math.max(panelW, 560)`). Also committed
+`dfa0708` — a pre-existing out-of-band `HOST` env feature (optional LAN bind, default-safe
+127.0.0.1) — scoped separately to keep `server/index.ts` clean for the parallel waves.
