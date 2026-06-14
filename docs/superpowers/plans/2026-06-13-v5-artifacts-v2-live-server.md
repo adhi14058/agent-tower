@@ -92,7 +92,7 @@ const { artifactId } = require('./id');
 const { writeArtifactMeta, readArtifactMeta } = require('./meta');
 const { artifactStoreDir } = require('../vault/layout');
 const { reindexArtifact, getWebIndex } = require('../vault/webindex');
-const { readSessionMeta } = require('../vault/notes'); // same helper registerArtifact uses
+const { readSessionMeta } = require('../vault/meta'); // same helper registerArtifact uses (verified: lib/vault/meta.js)
 
 function registerUrlArtifact({ session, port }) {
   const p = Number(port);
@@ -130,7 +130,7 @@ function livePorts() {
 
 module.exports = { registerUrlArtifact, livePorts };
 ```
-(Confirm `readSessionMeta`'s module during execution — `registerArtifact` already imports it; reuse the same source. `getWebIndex` is exported from `lib/vault/webindex`. Ensure `reindexArtifact` writes `type/url/port/live` into the index — extend `reindexArtifact` from the identity plan to copy `url/port/live` when `meta.type === 'url'`.)
+(`readSessionMeta` lives in `lib/vault/meta.js` — verified: `registerArtifact` imports it from `../vault/meta`. `getWebIndex` is exported from `lib/vault/webindex`. Ensure `reindexArtifact` writes `type/url/port/live` into the index — extend `reindexArtifact` from the identity plan to copy `url/port/live` when `meta.type === 'url'`.)
 
 - [ ] **Step 4: Extend `reindexArtifact`/`indexArtifactStore`** (identity plan, `lib/vault/webindex.js`) to carry url fields:
 

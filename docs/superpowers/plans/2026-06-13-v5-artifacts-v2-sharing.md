@@ -67,7 +67,7 @@ Expected: FAIL — route is 404.
 - [ ] **Step 3: Add `addRef` to `lib/artifacts/meta.js`**
 
 ```javascript
-const { readSessionMeta } = require('../vault/notes');     // same source registerArtifact uses
+const { readSessionMeta } = require('../vault/meta');     // same source registerArtifact uses (verified: lib/vault/meta.js)
 const { reindexArtifact } = require('../vault/webindex');
 
 // Append a session (+ its feature) or a bare feature to an artifact's refs/features.

@@ -38,7 +38,7 @@ High-traffic files (expect each to be touched by multiple plans — reconcile, d
 | `mcp/fleet-mcp.js` | command-system (open_picker), ai-rename (rename) |
 | `web/src/components/ArtifactViewer.tsx` | identity, preview-surfaces, live-server |
 | `web/src/components/SessionTree.tsx` | context-menu (session menu), ai-rename ("Rename with AI") |
-| `web/src/components/Rail.tsx` | needs-you-drawer (⚑ test-id), rail-hover |
+| `web/src/components/Rail.tsx` | adddir-propagation (feature-avatar context menu, Task 4), needs-you-drawer (⚑ test-id), rail-hover |
 | `web/src/pages/ProjectsPage.tsx` | projects-page (×2 tasks) |
 | `skills/fleet-user/**` | command-system (creates it), ai-rename (adds `/rename`) |
 

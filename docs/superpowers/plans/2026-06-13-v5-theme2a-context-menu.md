@@ -238,7 +238,7 @@ git commit -m "test(web): session-row rename via context menu (end-to-end)"
 
 ## Self-Review
 
-**Spec coverage (§2.2, session-row slice):** the reusable `<ContextMenu>` primitive (Task 1) + the session-row target with Open/Rename/Move/Duplicate/Restart/Close (Tasks 1–2). The other targets reuse this primitive in their own plans: **vault tree → 2b**, **feature avatar → Theme 3**, **artifact pill (Unlink/Archive) → Theme 1 sharing already added the ref/unlink API**, **memory note / ops / project → their themes**.
+**Spec coverage (§2.2, session-row slice):** the reusable `<ContextMenu>` primitive (Task 1) + the session-row target with Open/Rename/Move/Duplicate/Restart/Close (Tasks 1–2). The other targets reuse this primitive in their own plans: **vault tree → 2b**, **feature avatar (Add repo… / Rename feature) → Theme 3a (adddir plan, Task 4)**, **project (New session here / Adopt transcript) → Theme 3c**, **artifact "＋ Use in" / borrowed pills → Theme 1 sharing** (sharing adds the `addRef` *link* API only — an `Unlink`/`Archive` artifact context action is **deferred**, no `DELETE …/ref` API ships in this pass). **memory note / ops / terminal-selection menus → deferred** (the §2.2 table is the design surface; these consumers are out of scope for the v5 plan set — see the progress file's deferral list).
 
 **Placeholder scan:** none. Execution-time confirmations flagged: the `useCallback` import typo to fix, whether `SessionTree` already receives `features`, and the real `DialogProvider` prompt test-ids.
 

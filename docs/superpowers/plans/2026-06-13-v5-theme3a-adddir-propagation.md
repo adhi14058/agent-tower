@@ -16,9 +16,12 @@
 
 **Modify:**
 - `server/registry.ts` — `spawnSession` appends `--add-dir` for `meta.added_dirs`.
-- `server/routes/features.ts` — `POST /api/features/:fid/repos`, `DELETE /api/features/:fid/repos/:pseg`.
+- `server/routes/features.ts` — `POST /api/features/:fid/repos`, `DELETE /api/features/:fid/repos/:pseg`, **`POST /api/features/:fid/rename`** (Task 4, #8).
 - `server/routes/sessions.ts:196-206` — the existing add-dir route also injects `/add-dir` into a running PTY.
-- Test: `test/e2e/add-dir.spec.js` (new).
+- `web/src/components/Rail.tsx` — feature-avatar context menu (Add repo… / Rename feature) via the Theme-2a `useContextMenu` primitive (Task 4). *(Theme 2 is built before Theme 3, so `useContextMenu`/`useDialog` exist.)*
+- Test: `test/e2e/add-dir.spec.js` (new) + `test/e2e/feature-menu.spec.js` (new, Task 4).
+
+> **Why Task 4 exists (sync-check addition):** the v5 spec §2.2 lists a feature context menu and obs #8 (rename feature) / #9 (add repos to a feature) are headline Theme-3 items, but Theme 2a deferred the feature-avatar menu "to Theme 3" and no Theme-3 plan picked it up. Verified against the tree: **no UI calls `/api/features/` mutations**, and **no feature-rename route exists** (features.ts has only GET + POST-create). Without Task 4, the repos REST this plan builds (#9) has zero callers and #8 has no path at all. Task 4 closes both end-to-end.
 
 ---
 
@@ -244,6 +247,110 @@ git commit -m "feat(sessions): per-session add-dir injects /add-dir into a runni
 
 ---
 
+## Task 4: Feature context menu — Add repo… + Rename feature (#8/#9 UI path)
+
+**Files:**
+- Modify: `server/routes/features.ts` (add `POST /api/features/:fid/rename`)
+- Modify: `web/src/components/Rail.tsx` (feature-avatar context menu)
+- Test: `test/e2e/feature-menu.spec.js` (new)
+
+> Depends on Theme 2a (`useContextMenu`) + an existing `useDialog`. Reuses this plan's `POST /api/features/:fid/repos` (Task 2) for "Add repo…".
+
+- [ ] **Step 1: Write the failing test** (new `test/e2e/feature-menu.spec.js`) — right-click a feature avatar → menu; Rename updates the feature; Add repo… pins + propagates
+
+```javascript
+const { test, expect } = require('@playwright/test');
+const fs = require('fs');
+const path = require('path');
+const { startServer } = require('../helpers/server');
+const CWD = process.cwd();
+async function post(b, p, body) { const r = await fetch(`${b}${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) }); return { status: r.status, json: await r.json().catch(() => null) }; }
+async function newSession(b, extra) { const r = await post(b, '/api/sessions', { path: CWD, cmd: 'cat', ...(extra || {}) }); expect(r.status).toBe(201); return r.json; }
+
+test('feature menu: rename route renames the feature (#8)', async () => {
+  const srv = await startServer();
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    const fid = s.feature;
+    const r = await post(srv.baseURL, `/api/features/${fid}/rename`, { name: 'Authentication' });
+    expect(r.status).toBe(200);
+    const fmeta = JSON.parse(fs.readFileSync(path.join(srv.vaultDir, 'features', fid, 'meta.json'), 'utf8'));
+    expect(fmeta.name).toBe('Authentication');           // slug unchanged (links survive)
+  } finally { await srv.stop(); }
+});
+
+test('feature menu: right-click a feature avatar offers Add repo… + Rename feature (#9/#8)', async ({ page }) => {
+  const srv = await startServer();
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    await page.goto(`${srv.baseURL}/?session=${s.id}`);
+    await page.getByTestId(`rail-feature-${s.feature}`).click({ button: 'right' });
+    await expect(page.getByTestId('context-menu')).toBeVisible();
+    await expect(page.getByTestId('ctx-item-Add repo…')).toBeVisible();
+    await expect(page.getByTestId('ctx-item-Rename feature')).toBeVisible();
+    await page.keyboard.press('Escape');
+  } finally { await srv.stop(); }
+});
+```
+
+- [ ] **Step 2: Run it to confirm it fails**
+
+Run: `npx playwright test test/e2e/feature-menu.spec.js`
+Expected: FAIL — `POST /api/features/:fid/rename` is 404; right-click on a feature avatar does nothing.
+
+- [ ] **Step 3: Add the rename route** in `server/routes/features.ts` (reuses the `readFeatureMeta`/`writeFeatureMeta`/`rebuildWebIndex` requires Task 2 added)
+
+```typescript
+  r.post('/api/features/:fid/rename', (req, res) => {
+    const { fid } = req.params;
+    const name = String((req.body || {}).name || '').trim();
+    if (!name) return res.status(400).json({ error: 'name is required' });
+    const fmeta = readFeatureMeta(fid);
+    if (!fmeta) return res.status(404).json({ error: 'no such feature' });
+    fmeta.name = name;                        // slug is left untouched so existing links survive
+    writeFeatureMeta(fid, fmeta);
+    rebuildWebIndex();
+    deps.broadcastAll({ type: 'tree', sessionId: fid } as any);
+    res.json({ ok: true, name });
+  });
+```
+(If the Task-2 requires for `readFeatureMeta`/`writeFeatureMeta`/`rebuildWebIndex` are scoped inside the repos handler, hoist them to the router factory body so this route can reuse them.)
+
+- [ ] **Step 4: Wire the feature-avatar context menu** in `web/src/components/Rail.tsx` — import `useContextMenu` (Theme 2a) + `useDialog`, then attach `onContextMenu` to the existing `rail-feature-${f.id}` button:
+
+```typescript
+import { useContextMenu } from './ContextMenu';
+import { useDialog } from './DialogProvider';
+// inside the component:
+const openMenu = useContextMenu();
+const dialog = useDialog();
+const featureMenu = (f: Feature) => [
+  { label: 'Rename feature', onClick: async () => {
+      const name = await dialog.prompt('New feature name:', { title: 'Rename feature', default: f.name });
+      if (name) await fetch(`/api/features/${f.id}/rename`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
+    } },
+  { label: 'Add repo…', onClick: async () => {
+      const repo = await dialog.prompt('Repo path to add to this feature:', { title: `Add repo to ${f.name}` });
+      if (repo) await fetch(`/api/features/${f.id}/repos`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: repo }) });
+    } },
+];
+```
+On the `rail-feature-${f.id}` `<button>` add `onContextMenu={(e) => openMenu(e, featureMenu(f))}`. (Confirm `Feature`'s field names — `id`/`name` — against `web/src/types.ts` during execution; `features` is already a `Rail` prop.) **Additive note:** Theme 5 (rail-hover) later adds a hover overlay to this same file — keep both; the `onContextMenu` lives on the collapsed avatar button and does not conflict with the overlay.
+
+- [ ] **Step 5: Run the test + full gate**
+
+Run: `npm run typecheck && (cd web && npx tsc -p tsconfig.json --noEmit) && npm run build && npm test`
+Expected: PASS.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add server/routes/features.ts web/src/components/Rail.tsx test/e2e/feature-menu.spec.js
+git commit -m "feat(features): feature-avatar context menu (Add repo… + Rename feature) + rename route (#8/#9)"
+```
+
+---
+
 ## Self-Review
 
 **Spec coverage (§3.1):**
@@ -251,6 +358,7 @@ git commit -m "feat(sessions): per-session add-dir injects /add-dir into a runni
 - effective dirs = feature repos ∪ session added_dirs − cwd → Task 1 (cwd excluded) + Task 2 (feature repos appended to `added_dirs`). ✓
 - propagation: dormant/new at spawn, running idle via live `/add-dir`, queued semantics (guarded on `status !== 'working'`) → Tasks 2, 3. ✓
 - removal = next-spawn only (no live un-add-dir) → Task 2 `DELETE` (un-pin + rebuild, no injection). ✓
+- **feature UI path (§2.2 feature menu, obs #8/#9):** Task 4 wires the feature-avatar context menu ("Add repo…" → Task 2's `POST …/repos`; "Rename feature" → the new `POST …/rename`), so #9's repos REST has a real caller and #8 gains a backend + UI. ✓ *(Merge into… / Avatar-color / Archive remain deferred — see the progress file's deferral list.)*
 
 **Placeholder scan:** none. Execution-time confirmations: the exact module for `readSessionMeta`/`writeSessionMeta` (meta.js vs notes.js), and that `psegForPath`/`trackProject` signatures match.
 
