@@ -166,10 +166,13 @@ plans:
     wave: 6
     isolation: shared
     branch: null
-    status: pending
+    status: done
+    branch: null
     depends_on: [P11]
     progress_file: control-tower-v5-P12-progress.md
-    attempts: { spec_review: 0, e2e: 0 }
+    commits: ["85fa0c5", "3aeb73e", "c3c336a"]
+    attempts: { spec_review: 1, e2e: 2 }
+    note: "drawer + auto-peek-on-Home. Integration fixes: auto-peek once-per-Home-visit (3aeb73e); close-drawer-on-navigation + Rail nav relative z-50 so the scrim never blocks other views/the rail (c3c336a, caught by ops-ui:121 at the gate). Out-of-lane home-inbox Test 1 updated for the auto-peek."
   - id: P13
     title: "Theme 5 — rail hover-expand (memory: no code)"
     plan_file: docs/superpowers/plans/2026-06-13-v5-theme5-rail-hover.md
@@ -210,8 +213,8 @@ waves:
   - n: 6
     purpose: "Wave E — needs-you drawer"
     plans: [P12]
-    status: pending
-    integration_e2e: pending
+    status: done
+    integration_e2e: green        # 208 passed / 1 known-flake (after the close-on-nav + Rail z-50 fix)
   - n: 7
     purpose: "Wave F — rail hover-expand"
     plans: [P13]
@@ -219,8 +222,8 @@ waves:
     integration_e2e: pending
 quarantined: []
 resume_pointer:
-  next_wave: 6
-  next_action: "run Wave E (P12 needs-you drawer, sequential/shared-dir). Then Wave F (P13 rail-hover) — P13 reads settings.railHoverExpand; P11 did NOT add an App-level settings fetch, so P13 adds its own /api/settings fetch or defaults true."
+  next_wave: 7
+  next_action: "run Wave F (P13 rail-hover, sequential/shared-dir) — the LAST plan. P13 adds an App /api/settings fetch → hoverExpand={settings?.railHoverExpand ?? true}; orchestrator then flips railHoverExpand to wired:true in SettingsPage (now has a consumer). Then final spec-vs-result review + finishing-a-development-branch. Memory (#7): no code (audited sound)."
 ```
 
 ## Lane reconciliation (advisor Gate 1 — lane sufficiency, not just disjointness)
