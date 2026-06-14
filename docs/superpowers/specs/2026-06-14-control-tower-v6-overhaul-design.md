@@ -474,6 +474,23 @@ setting (like `perTurnCapture`); kept short for token budget.
 > (`consolidateThreshold`, default 40); reconcile = conflict resolved with AI flag; rebuild-graph =
 > vault idle ~60s with no working sessions.
 
+### 7d. Ops page: reliable command submission + view-only terminals `[S]` 🐛 *(new, root-caused)*
+Two coupled bugs on the ops watch surface:
+- **Op command lands in the input box, unsubmitted.** `rebuild-graph` (and the semantic ops) write
+  the slash command **+ trailing `\r` in one shot, immediately after spawning the PTY**
+  (`lib/rebuildGraph.js:75`, `lib/ops/handlers/semantic.js:38`). `\r` is the *correct* submit key,
+  but it fires before Claude's TUI is ready, so the text sits in the input unsubmitted (exactly the
+  report). **Fix:** decouple text from submit — **wait for the TUI to be ready** (poll the session
+  output buffer for the input prompt, or a bounded readiness delay), write the prompt, then send
+  `\r` as a **separate, slightly-delayed** write so it registers as a discrete submit. Apply to
+  **all** op handlers, not just rebuild-graph.
+- **Ops terminals must be view-only.** `OpsWatchTerminals` reuses the interactive `<Terminal>`,
+  which wires `onData`/paste/keys → `input` (`Terminal.tsx:105`), so you can type into an ops PTY.
+  **Fix:** a **`readOnly` prop** on `<Terminal>` — set `term.options.disableStdin`, skip the
+  input/paste/key→`input` wiring, keep output + resize. `OpsWatchTerminals` renders
+  `<Terminal readOnly />`. You observe ops, never drive them. (This is also why the submit fix
+  matters: with input disabled, the server is the only thing that can submit.)
+
 ## §8 — Vault page UX & hygiene `[M]`
 
 **Items:** hide plumbing files (#5), JSON editor (#31), clear-the-vault (#7/#22). *(The vault bug
