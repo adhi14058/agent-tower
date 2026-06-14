@@ -18,8 +18,8 @@ git: true
 baseline_commit: 9d218c4          # Theme 1 complete; gate green 187/1-known-flake
 known_flake: "test/e2e/artifacts-ui.spec.js — auto-open badge CSS fade opacity stays 1 under headless; pre-existing, baseline-reproduced. 'N passed / 1 failed (this)' == GREEN."
 advisor_gate:
-  loops_used: 0                   # run on the remaining (Themes 2-5) wave structure before Wave A
-  outcome: pending
+  loops_used: 1
+  outcome: passed                 # 1 major finding (lane sufficiency) fixed below; coverage/ordering/deps confirmed sound
 plans:
   - id: P1
     title: "Artifacts v2 — identity (keystone)"
@@ -202,6 +202,26 @@ resume_pointer:
   next_wave: 2
   next_action: "advisor gate on Themes 2-5 wave structure, then run Wave A (P5 ∥ P7) in worktrees"
 ```
+
+## Lane reconciliation (advisor Gate 1 — lane sufficiency, not just disjointness)
+
+The advisor flagged that disjointness ≠ *sufficiency* (can each plan finish entirely within its
+lane?). Two parallel plans would otherwise need out-of-lane `App.tsx` edits. Verified against the
+real tree and resolved so the parallel waves stay disjoint:
+
+- **P5 (context-menu):** `SessionTree` (App.tsx:419) does NOT receive `features` (the `features=`
+  at App.tsx:436 is `SessionMenuBar`). P5's "Move to feature…" needs it. **Resolution:** P5 makes
+  `SessionTree.features?` an **optional** prop (compiles unpassed; menu uses `features ?? []`) and
+  does **NOT** edit App.tsx. The orchestrator adds `features={features}` to the App.tsx SessionTree
+  render during the **Wave-2 merge** (App.tsx stays a P7-only edit in Wave 2). Logged here as the
+  Wave-2 integration step.
+- **P10 (projects-page):** the plan invented an `onActivateSession` prop, but ProjectsPage already
+  receives **`onJumpSession={activate}`** (App.tsx:365/373). **Resolution:** P10 reuses the existing
+  `onJumpSession` prop for activate-after-spawn — **no App.tsx edit**. Lane is sufficient as declared.
+
+Coverage (§2–§5 + §3.1 feature-menu), cross-wave hot-file ordering, and dependency edges were all
+confirmed sound by the advisor (incl. the deliberate choice that **P13 does NOT depend on P12** so a
+P12 quarantine doesn't take down rail-hover).
 
 ## Notes (prose, outside the yaml)
 
