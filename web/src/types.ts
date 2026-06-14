@@ -218,6 +218,14 @@ export interface OpMessage {
   type: 'op';
   op: OpRecord;
 }
+// Live-server (Artifacts v2): the PTY sniffer detected a localhost server. One frame per
+// port per session; live-only (not replayed on attach). Drives the terminal chip.
+export interface PortDetectedMessage {
+  type: 'port-detected';
+  sessionId: string;
+  port: number;
+  url: string;
+}
 
 export type ServerMessage =
   | OutputMessage
@@ -227,7 +235,8 @@ export type ServerMessage =
   | TreeMessage
   | MemoryMessage
   | ArtifactMessage
-  | OpMessage;
+  | OpMessage
+  | PortDetectedMessage;
 
 export type ServerMessageType = ServerMessage['type'];
 

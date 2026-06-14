@@ -94,6 +94,24 @@ export default function ArtifactViewer({
     return () => { cancelled = true; };
   }, [src, isText]);
 
+  // Live-server (Artifacts v2): a `url` artifact is meta-only (entry:null) — render it as a
+  // proxied <iframe src="/api/live/<port>/"> with a LIVE badge. Placed AFTER the hooks (so
+  // hook order stays stable when this same instance switches between file and url artifacts)
+  // but BEFORE the file-mode JSX. The text effect is a no-op for url (isText is false).
+  if (artifact.type === 'url' && artifact.url) {
+    const port = artifact.url.replace(/^https?:\/\/(?:localhost|127\.0\.0\.1):/, '').replace(/\/.*$/, '');
+    return (
+      <div className="h-full flex flex-col" data-testid="artifact-viewer" data-mode="url" data-slug={artifact.slug}>
+        <div className="flex items-center gap-2 px-2 py-1 border-b border-border-1 text-[11px]">
+          <span className="text-ok">●</span><span className="text-text-2">LIVE</span>
+          <span className="font-mono text-text-3">{artifact.url}</span>
+        </div>
+        <iframe data-testid="artifact-live-iframe" title={artifact.title} src={`/api/live/${port}/`}
+          className="flex-1 w-full bg-white" style={{ border: '2px solid var(--border-2)' }} />
+      </div>
+    );
+  }
+
   return (
     <div className="h-full flex flex-col min-w-0" data-testid="artifact-viewer" data-mode={mode} data-slug={artifact.slug}>
       {/* viewer bar: filename + (optional toolbar) + render mode */}
