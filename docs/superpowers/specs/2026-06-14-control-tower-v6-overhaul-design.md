@@ -364,6 +364,36 @@ with the Gallery's thumbnail cards (the #18 wording conflates the two). **Resolu
 a type-badge card when no thumb) **everywhere artifacts are listed** — projects page, feature
 board, and optionally the session panel — so artifacts look the same wherever they appear.
 
+### 4e. Live-server detection & preview (localhost URLs) `[M]` 🐛 *(new — root-caused)*
+
+The plumbing all exists and works: `registry.ts:25` sniffs `http(s)://(localhost|127.0.0.1):PORT`
+from PTY output → broadcasts `port-detected`; `Terminals.tsx` shows an "open as artifact" chip →
+`POST /api/artifacts/url` registers a live `url` artifact rendered through the `/api/live/<port>`
+reverse proxy with a LIVE badge. **What's broken is the *surfacing*, not the proxy:**
+- **The signal is transient + lossy.** `port-detected` is a live frame that's **only handled for
+  the active session** (`Terminals.tsx:24`), **not replayed on attach**, **not persisted**, and
+  the server dedupes via `_seenPorts`. So a **page reload / session switch / background session**
+  loses the chip **permanently** (event already fired, client missed it, never re-fires). *This is
+  the main "it doesn't work".*
+- **Detection edges.** The scan runs on **each raw `data` chunk in isolation**, so a URL split
+  across two PTY reads is missed; `0.0.0.0` isn't matched.
+- **Manual + easy to miss.** It requires clicking the chip; the user expects it to just open.
+
+**Fix:**
+1. **Durable detection state.** Persist detected live ports on the session and include them in
+   `summarize()`, so the chip / live pane **re-appears on reload/attach** for *any* session (not
+   just active). Scan an **ANSI-stripped sliding tail** of the buffer (catches chunk-split / colored
+   URLs); add `0.0.0.0`.
+2. **Auto-open (gated by the existing `liveServer` setting).** When **on**, auto-register the live
+   url artifact and **surface it** in the **Artifacts panel** *and* a dedicated **"Live" pane/tab**
+   ("Live server :PORT" — the proxied iframe). When off, show the (now-durable) chip.
+3. **Clickable terminal URLs.** Add the **xterm web-links addon** so any URL in the terminal is
+   clickable — a `localhost` link opens the **live preview pane** (through the proxy); external URLs
+   open normally.
+
+**Acceptance:** start a Vite-style dev server in a session → reload the page → the live preview is
+still offered/open; clicking the URL in the terminal opens the live pane.
+
 ## §5 — Navigation & shell IA `[L]`
 
 **Items:** top-bar/rail split (#27 + #13), hover-expand animation (#3 + #8), star sessions (#14),
