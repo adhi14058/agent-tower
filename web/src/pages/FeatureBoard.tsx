@@ -77,13 +77,18 @@ function Card({ s, onJump }: { s: SessionSummary; onJump: (id: string) => void }
 }
 
 export default function FeatureBoard({
-  feature, sessions, projects, onJumpSession, onClose,
+  feature, sessions, projects, onJumpSession, onClose, onNewSession, onAddProject,
 }: {
   feature: Feature;
   sessions: SessionSummary[];
   projects: { pseg: string; name: string }[];
   onJumpSession: (id: string) => void;
   onClose: () => void;
+  // Spawn a session in this feature (App opens its project picker). Surfaced as a header
+  // button + the empty-state CTA so an empty board isn't a dead end.
+  onNewSession?: () => void;
+  // Configure this feature's linked projects (App opens the ProjectsModal multi-select).
+  onAddProject?: () => void;
 }) {
   const [tab, setTab] = useState<BoardTab>('board');
   const nameFor = useMemo(() => {
@@ -118,6 +123,12 @@ export default function FeatureBoard({
           ))}
         </div>
         <div className="flex-1" />
+        {onAddProject && (
+          <button type="button" onClick={onAddProject} aria-label="Add project" data-testid="board-add-project" className="px-2 py-0.5 rounded-sm border border-border-2 text-text-1 hover:border-accent hover:text-accent transition-colors font-mono text-xs">+ project</button>
+        )}
+        {onNewSession && (
+          <button type="button" onClick={onNewSession} aria-label="New session" data-testid="board-new-session" className="px-2 py-0.5 rounded-sm border border-border-2 text-text-1 hover:border-accent hover:text-accent transition-colors font-mono text-xs">+ session</button>
+        )}
         <button type="button" onClick={onClose} aria-label="Close board" data-testid="board-close" className="px-1.5 py-0.5 rounded-sm border border-border-2 text-text-2 hover:border-accent hover:text-text-1 transition-colors font-mono text-xs">× close</button>
       </div>
 
@@ -131,7 +142,19 @@ export default function FeatureBoard({
                 <div key={c.key} className="font-mono text-[10px] text-text-3 px-1" data-testid={`board-col-${c.key}`}># {c.label}</div>
               ))}
             </div>
-            {repos.length === 0 && <div className="font-mono text-text-3 text-xs italic"># no sessions in this feature yet</div>}
+            {repos.length === 0 && (
+              <div className="flex flex-col items-start gap-2 py-6" data-testid="board-empty">
+                <div className="font-mono text-text-3 text-xs italic"># no sessions in this feature yet — link a project, then start a session</div>
+                <div className="flex items-center gap-2">
+                  {onAddProject && (
+                    <button type="button" onClick={onAddProject} data-testid="board-empty-add-project" className="px-3 py-1 rounded-sm border border-border-2 text-text-1 hover:border-accent hover:text-accent transition-colors font-mono text-xs">+ project</button>
+                  )}
+                  {onNewSession && (
+                    <button type="button" onClick={onNewSession} data-testid="board-empty-new-session" className="px-3 py-1 rounded-sm border border-border-2 text-text-1 hover:border-accent hover:text-accent transition-colors font-mono text-xs">+ session</button>
+                  )}
+                </div>
+              </div>
+            )}
             {repos.map((pseg) => {
               const repoSessions = sessions.filter((s) => s.project === pseg);
               return (

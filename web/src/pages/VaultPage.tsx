@@ -20,7 +20,7 @@ import VaultFileViewer from '../components/VaultFileViewer';
 // Infer which scope owns a vault-rel path (so a deep-link / [[link]] selects the right
 // rail tab). Most specific first; an unrecognized root falls back to `memory`.
 function scopeForPath(rel: string): VaultScope {
-  if (rel.startsWith('features/_archive')) return 'archived';
+  if (rel.startsWith('archived')) return 'archived';
   if (rel.startsWith('features')) return 'features';
   if (rel.startsWith('memory/project')) return 'projects';
   if (rel.startsWith('memory')) return 'memory';

@@ -119,6 +119,10 @@ export interface MemoryLogResult {
 export interface VaultEntry {
   name: string;
   type: 'file' | 'dir';
+  // Optional explicit vault-rel path. The Archived scope aggregates entries from TWO roots
+  // (archived/<fid> features + sessions/<id> archived sessions), so a session row carries its
+  // real `sessions/<id>` path here rather than being derived from the scope's single root.
+  rel?: string;
 }
 
 // --- Ops (Plan 4) ------------------------------------------------------------

@@ -56,6 +56,13 @@ const EDITABLE = new Set<Kind>(['md', 'json', 'code', 'html']);
 const TEXT_FETCH = new Set<Kind>(['md', 'json', 'code', 'html']); // need raw text in JS
 
 function rawUrl(rel: string): string { return `/api/vault/${rel}?raw=1`; }
+// Path-based raw passthrough — used by the HTML preview iframe so a multi-file page's
+// RELATIVE sub-resources (assets/x.css, x.js) resolve against the document URL and are
+// served raw with the right Content-Type (the `?raw=1` query can't survive relative
+// resolution; see lib/vault/files-router.js#/api/vault-raw). Segments are encoded.
+function vaultRawUrl(rel: string): string {
+  return '/api/vault-raw/' + rel.split('/').map(encodeURIComponent).join('/');
+}
 async function getText(rel: string): Promise<string> {
   const r = await fetch(`/api/vault/${rel}`);
   if (!r.ok) throw new Error(`GET ${rel} → ${r.status}`);
@@ -329,7 +336,10 @@ export default function VaultFileViewer({ relPath, onLink, onSaved }: VaultFileV
                 Preview shows the last saved version — Save to update.
               </div>
             )}
-            <iframe data-testid="vault-html-iframe" title={relPath} src={rawUrl(relPath)} sandbox=""
+            {/* Path-based raw src so external CSS/JS sub-resources load with correct MIME;
+                sandbox=allow-scripts runs the artifact's JS as an opaque origin (no
+                allow-same-origin → it can't reach the app's REST APIs or storage). */}
+            <iframe data-testid="vault-html-iframe" title={relPath} src={vaultRawUrl(relPath)} sandbox="allow-scripts"
               className="w-full flex-1 bg-white" style={{ border: '2px solid var(--border-2)' }} />
           </div>
         )}

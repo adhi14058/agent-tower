@@ -185,6 +185,16 @@ export default function App() {
     return proj?.path ?? null;
   }, [sessions, projects]);
 
+  // §4 — the "+ session" picker shows ONLY this feature's LINKED projects (its `projects` psegs
+  // ∪ the psegs its sessions already live in). An empty set → an empty picker whose "Link new
+  // project…" is the way in, so a session always starts in a project that belongs to the feature.
+  const pickerProjects = useMemo(() => {
+    const f = spawnPickerFeature;
+    if (!f) return [] as ProjectSummary[];
+    const linked = new Set<string>([...(f.projects ?? []), ...sessions.filter((s) => s.feature === f.id).map((s) => s.project)]);
+    return projects.filter((p) => linked.has(p.pseg ?? psegFromPath(p.path)));
+  }, [spawnPickerFeature, projects, sessions]);
+
   const localNeedsYou = useMemo(() => sessions.filter((s) => s.status === 'needs-you').length, [sessions]);
   const needsYouCount = inboxCount || localNeedsYou;
 
@@ -449,7 +459,12 @@ export default function App() {
       const r = await createFeature(name);
       const { ff } = await refresh();
       const fid = r.fid ?? ff.find((f) => f.name === name)?.id ?? null;
-      if (fid) { setSelectedFid(fid); setSelection({ kind: 'feature', id: fid }); setView({ kind: 'feature', fid }); setActiveId(null); }
+      if (fid) {
+        setSelectedFid(fid); setSelection({ kind: 'feature', id: fid }); setView({ kind: 'feature', fid }); setActiveId(null);
+        // Next dialog: choose this feature's projects (the §5 ProjectsModal multi-select).
+        const created = ff.find((f) => f.id === fid);
+        if (created) setProjectsFeature(created);
+      }
     } catch (e) {
       await dialog.alert(`Could not create feature: ${e instanceof Error ? e.message : String(e)}`, { title: 'Error' });
     }
@@ -580,14 +595,26 @@ export default function App() {
   // §5f — measure the main area so the push-then-overlay decision (below) reflows on any
   // container resize. The Terminal's own ResizeObserver handles the fit() when its host width
   // actually changes; this just feeds the layout math.
+  // DEPS: [loading] — the main-area div is NOT mounted during the loading early-return, so a
+  // mount-only ([]) effect finds mainAreaRef.current === null, bails, and never re-runs — leaving
+  // mainW pegged at 0, which disables the ENTIRE §5f overlay math (panelOverlay needs mainW > 0).
+  // Re-running when loading flips to false attaches the observer once the node actually exists.
   useEffect(() => {
     const el = mainAreaRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setMainW(el.clientWidth));
+    // Prefer the fractional layout width (getBoundingClientRect) over clientWidth, and re-measure
+    // across the next two frames: the first post-mount paint can catch the main area mid-settle
+    // (fonts/rail/flex), yielding a too-small width that would set the §5f floor too low (the
+    // terminal then shrinks past where it should before the drawer takes over). rAF convergence +
+    // the ResizeObserver keep mainW pinned to the real width.
+    const measure = () => setMainW(Math.round(el.getBoundingClientRect().width));
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
-    setMainW(el.clientWidth);
-    return () => ro.disconnect();
-  }, []);
+    measure();
+    const r1 = requestAnimationFrame(() => { measure(); });
+    const r2 = requestAnimationFrame(() => requestAnimationFrame(measure));
+    return () => { ro.disconnect(); cancelAnimationFrame(r1); cancelAnimationFrame(r2); };
+  }, [loading]);
 
   // --- render ------------------------------------------------------------------
   if (loading) {
@@ -750,8 +777,10 @@ export default function App() {
         />
 
         <div ref={mainAreaRef} className="flex-1 min-w-0 h-full relative" data-testid="main-area">
-          {/* feature shell — ALWAYS mounted so every terminal stays alive. */}
-          <div className="absolute inset-0 flex">
+          {/* feature shell — ALWAYS mounted so every terminal stays alive. `isolate` makes this an
+              own stacking context so an inner z (e.g. the panel-seam handle at z-30 in drawer mode)
+              can't paint OVER the global/board overlays (z-20/z-10) that sit at the main-area level. */}
+          <div className="absolute inset-0 flex isolate">
             <div style={{ width: treeW }} className="shrink-0 h-full">
               <SessionColumn
                 feature={selectedFeature}
@@ -785,6 +814,10 @@ export default function App() {
                 onRenamed={(id, name) => setSessions((prev) => prev.map((s) => s.id === id ? { ...s, name, name_source: 'manual', label: name } : s))}
                 onClose={closeSession}
                 onChanged={() => refresh().catch(() => {})}
+                termLocked={termLocked}
+                liveCols={liveCols}
+                showLock={!showOverlay && !boardOpen && !!activeSession}
+                onToggleLock={toggleTermLock}
               />
               <div className="flex-1 min-h-0 relative">
                 <Terminals
@@ -795,36 +828,15 @@ export default function App() {
                   liveServer={railSettings != null ? !!railSettings.liveServer : false}
                 />
 
-                {/* §5f-iii corner lock (placement C): top-right of the terminal, subtle at rest,
-                    brightens on hover. Live column readout + 🔒/🔓. Unlocked → push to min then
-                    overlay; locked → pin at current width + overlay immediately. Hidden behind a
-                    global/board overlay (no live terminal to lock against). */}
-                {!showOverlay && !boardOpen && activeSession && (
-                  <button
-                    type="button"
-                    data-testid="term-corner-lock"
-                    aria-pressed={termLocked}
-                    aria-label={termLocked ? `Terminal width locked at ${liveCols} columns — click to unlock` : `Terminal width unlocked (${liveCols} columns) — click to lock`}
-                    title={termLocked ? 'Unlock terminal width' : 'Lock terminal width (panel overlays)'}
-                    onClick={toggleTermLock}
-                    className={'absolute top-1.5 right-1.5 z-20 flex items-center gap-1 rounded-sm px-1.5 py-0.5 font-mono text-[10px] border transition-colors '
-                      + (termLocked
-                        ? 'border-accent/60 text-accent bg-bg-1/70 opacity-90 hover:opacity-100'
-                        : 'border-border-2/50 text-text-3 bg-bg-1/40 opacity-40 hover:opacity-100 hover:text-text-1 hover:border-accent/60')}
-                  >
-                    <span data-testid="term-cols-readout">{liveCols}c</span>
-                    <span aria-hidden>{termLocked ? '🔒' : '🔓'}</span>
-                  </button>
-                )}
+                {/* §5f-iii terminal-width lock moved into the SessionMenuBar (between the live pill
+                    and the ⋯ menu) — see <SessionMenuBar showLock …/> above. */}
 
                 {/* open-in-main artifact overlay (over the terminals; terminals stay mounted) */}
                 {mainArtifact && <MainArtifactOverlay artifact={mainArtifact} />}
 
-                {/* feature board overlay (over the terminals; terminals stay mounted) */}
-                {boardOpen && selectedFeature && (
-                  <FeatureBoard feature={selectedFeature} sessions={treeSessions} projects={projectNames}
-                    onJumpSession={activate} onClose={() => { if (activeId) setSelection({ kind: 'session', id: activeId }); }} />
-                )}
+                {/* feature board renders at MAIN-AREA level (full width), not here — see below.
+                    (Its root is absolute inset-0; nested in the §5f-constrained terminal column it
+                    inherited the terminal's width, so it lived narrow. Hoisted to span rail→edge.) */}
 
                 {!showOverlay && !boardOpen && treeSessions.length === 0 && selectedFeature && (
                   <Empty
@@ -874,6 +886,17 @@ export default function App() {
               </div>
             )}
           </div>
+
+          {/* §5a feature board — a FULL main-area overlay (rail→edge), above the feature shell.
+              Hoisted out of the terminal column so the §5f terminal width never constrains it; the
+              terminals stay mounted behind it (attach-once). Mutually exclusive with showOverlay
+              (boardOpen requires !showOverlay), so it never collides with the global overlay. */}
+          {boardOpen && selectedFeature && (
+            <FeatureBoard feature={selectedFeature} sessions={treeSessions} projects={projectNames}
+              onJumpSession={activate} onNewSession={() => spawnInFeature()}
+              onAddProject={() => setProjectsFeature(selectedFeature)}
+              onClose={() => { if (activeId) setSelection({ kind: 'session', id: activeId }); }} />
+          )}
 
           {/* opaque global/project overlay (rail→edge, below the top bar) */}
           {showOverlay && (
@@ -925,7 +948,7 @@ export default function App() {
       {spawnPickerFeature && (
         <ProjectPickerModal
           title={`New session in “${spawnPickerFeature.name}” — which project?`}
-          projects={projects}
+          projects={pickerProjects}
           onPick={(path) => doSpawn(spawnPickerFeature, path)}
           onClose={() => setSpawnPickerFeature(null)}
         />

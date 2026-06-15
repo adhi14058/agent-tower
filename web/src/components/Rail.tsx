@@ -3,12 +3,13 @@
 // the TopBar; the rail is now just the feature spine.
 //
 // §5b hover-expand: on hover-INTENT (a configurable dwell, default 700ms), the rail opens
-// as a LEFT OVERLAY DRAWER — it widens OVER the content (it does NOT push the content right)
-// and a light backdrop blur falls over the background behind it. A fixed-width spacer holds
-// the collapsed slot so the layout never shifts. Leaving collapses it. Three settings govern it:
+// as a LEFT OVERLAY DRAWER — it widens OVER the content (no shift) and a light backdrop blur
+// falls behind it. The spacer stays collapsed so the layout never moves. PINNING is different:
+// a pinned rail is a permanent part of the layout, so the spacer grows to EXPANDED_W and PUSHES
+// the content right (no overlay, no blur). Leaving collapses a hover-expansion. Three settings:
 //   • railHoverExpand   — enable the hover behavior at all
 //   • railHoverDelayMs  — the hover-intent dwell (ms) before it opens
-//   • railExpandPinned  — persist it open (the existing `tower.rail.pinned`)
+//   • railExpandPinned  — persist it open + push content (the existing `tower.rail.pinned`)
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AppView, Feature, SessionSummary } from '../types';
 import { useContextMenu } from './ContextMenu';
@@ -178,9 +179,16 @@ export default function Rail({
   const blurActive = expanded && !pinned;
   return (
     <>
-      {/* Layout spacer — reserves the collapsed 52px slot so the expanded rail OVERLAYS the
-          content (a left drawer) instead of pushing it right. */}
-      <div className="shrink-0 h-full" style={{ width: COLLAPSED_W }} aria-hidden data-testid="rail-spacer" />
+      {/* Layout spacer — reserves the rail's slot in flow. COLLAPSED_W normally, so a HOVER
+          expansion OVERLAYS the content (a left drawer, no shift). When PINNED, the rail is a
+          permanent part of the layout, so the spacer grows to EXPANDED_W and PUSHES the content
+          right (the rail then sits exactly over its own reserved slot, never over content). */}
+      <div
+        className="shrink-0 h-full transition-[width] duration-150 ease-out"
+        style={{ width: pinned ? EXPANDED_W : COLLAPSED_W }}
+        aria-hidden
+        data-testid="rail-spacer"
+      />
 
       {/* Light backdrop blur over the content while the hover-drawer is open (visual only —
           the drawer closes on mouse-leave, so the scrim never needs to capture clicks). */}
@@ -199,7 +207,7 @@ export default function Rail({
         data-testid="rail"
         data-expanded={expanded ? 'true' : 'false'}
         className={'absolute left-0 top-0 bottom-0 z-50 flex flex-col items-stretch py-2 bg-bg-1 border-r border-border-1 select-none overflow-hidden transition-[width] duration-150 ease-out'
-          + (expanded ? ' shadow-overlay' : '')}
+          + (expanded && !pinned ? ' shadow-overlay' : '')}
         style={{ width: expanded ? EXPANDED_W : COLLAPSED_W }}
         onMouseEnter={onEnter}
         onMouseLeave={onLeave}

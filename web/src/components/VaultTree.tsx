@@ -39,7 +39,7 @@ const SCOPE_ROOT: Record<VaultScope, string> = {
   projects: 'memory/project',
   preferences: 'preferences',
   artifacts: 'artifacts',
-  archived: 'features/_archive',
+  archived: 'archived',   // archived features live at archived/<fid> (sessions folded in via entry.rel)
 };
 
 // --- REST helpers -------------------------------------------------------------
@@ -86,7 +86,9 @@ interface NodeProps {
 }
 
 function TreeNode({ entry, parentRel, depth, ctx }: NodeProps) {
-  const rel = parentRel ? `${parentRel}/${entry.name}` : entry.name;
+  // `entry.rel` (Archived scope) overrides the derived path so a folded-in archived session
+  // resolves to its real sessions/<id> dir rather than archived/<name>.
+  const rel = entry.rel ?? (parentRel ? `${parentRel}/${entry.name}` : entry.name);
   const isDir = entry.type === 'dir';
   const [open, setOpen] = useState(false);
   const [children, setChildren] = useState<VaultEntry[] | null>(null);
@@ -396,7 +398,7 @@ export default function VaultTree({
           // mutations all hit the correct path. The key is scope-qualified so a same-named
           // root entry in two scopes (e.g. a `demo` feature vs a `demo` project) doesn't
           // reconcile to the same TreeNode and carry stale open/children across a switch.
-          <TreeNode key={`${scope}/${e.name}`} entry={e} parentRel={SCOPE_ROOT[scope]} depth={0} ctx={ctx} />
+          <TreeNode key={`${scope}/${e.rel ?? e.name}`} entry={e} parentRel={SCOPE_ROOT[scope]} depth={0} ctx={ctx} />
         ))}
       </div>
     </div>

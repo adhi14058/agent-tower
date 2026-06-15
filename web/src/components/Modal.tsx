@@ -1,6 +1,12 @@
 // A Phosphor-themed modal: centered card, opaque backdrop, Esc-cancel + initial-focus
 // (no Tab trap). No filled buttons. Rendered by DialogProvider, not used directly.
+//
+// PORTAL: the backdrop is `fixed z-50`, but `position:fixed` still stacks INSIDE the nearest
+// ancestor stacking context. Callers like the TopBar (`.glass-bar` → backdrop-filter, which
+// creates a stacking context) would otherwise trap the modal BEHIND the page content. Rendering
+// into document.body lifts it out of every ancestor context so it always centers on top.
 import { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 
 interface ModalProps {
   title?: string;
@@ -31,7 +37,7 @@ export default function Modal({ title, onCancel, children, testid = 'modal', wid
     return () => document.removeEventListener('keydown', onKey, true);
   }, [onCancel]);
 
-  return (
+  return createPortal(
     <div
       data-testid={`${testid}-backdrop`}
       className="glass-scrim fixed inset-0 z-50 grid place-items-center"
@@ -51,6 +57,7 @@ export default function Modal({ title, onCancel, children, testid = 'modal', wid
         )}
         <div className="px-4 py-3 text-text-2 text-sm">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

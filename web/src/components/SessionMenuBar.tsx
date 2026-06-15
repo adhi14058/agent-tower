@@ -27,9 +27,15 @@ interface SessionMenuBarProps {
   onRenamed?: (id: string, name: string) => void;
   onClose?: (id: string) => void;
   onChanged?: () => void;
+  // §5f terminal-width lock, relocated into the bar (sits between the live pill and the ⋯ menu).
+  // App owns the layout math; the bar just renders the toggle + the live column readout.
+  termLocked?: boolean;
+  liveCols?: number;
+  showLock?: boolean;
+  onToggleLock?: () => void;
 }
 
-export default function SessionMenuBar({ session, features, onRenamed, onClose, onChanged }: SessionMenuBarProps) {
+export default function SessionMenuBar({ session, features, onRenamed, onClose, onChanged, termLocked, liveCols, showLock, onToggleLock }: SessionMenuBarProps) {
   const dialog = useDialog();
   const { status } = useTowerSocket();
   const [editing, setEditing] = useState(false);
@@ -157,6 +163,24 @@ export default function SessionMenuBar({ session, features, onRenamed, onClose, 
         <span className={'inline-block w-1.5 h-1.5 rounded-full ' + (pillLive ? 'bg-ok' : 'bg-warn animate-pulse')} aria-hidden />
         {pillLive ? 'live' : 'reconnecting'}
       </span>
+
+      {/* §5f terminal-width lock — between the live pill and the ⋯ menu. Live column readout +
+          🔒/🔓; locked pins the width so the right panel overlays as a drawer instead of shrinking it. */}
+      {showLock && onToggleLock && (
+        <button
+          type="button"
+          data-testid="term-corner-lock"
+          aria-pressed={!!termLocked}
+          aria-label={termLocked ? `Terminal width locked at ${liveCols} columns — click to unlock` : `Terminal width unlocked (${liveCols} columns) — click to lock`}
+          title={termLocked ? 'Unlock terminal width' : 'Lock terminal width (panel overlays as a drawer)'}
+          onClick={onToggleLock}
+          className={'flex items-center gap-1 px-1.5 py-0.5 rounded-sm border transition-colors '
+            + (termLocked ? 'border-accent/60 text-accent' : 'border-border-2 text-text-2 hover:border-accent hover:text-text-1')}
+        >
+          <span data-testid="term-cols-readout">{liveCols}c</span>
+          <span aria-hidden>{termLocked ? '🔒' : '🔓'}</span>
+        </button>
+      )}
 
       <div className="relative" ref={menuRef}>
         <button type="button" onClick={() => setMenuOpen((v) => !v)} aria-haspopup="menu" aria-expanded={menuOpen} title="Session actions" data-testid="session-menu" className="px-1.5 py-0.5 rounded-sm border border-border-2 text-text-2 hover:border-accent hover:text-text-1 transition-colors">
