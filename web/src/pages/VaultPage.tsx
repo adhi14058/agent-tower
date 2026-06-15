@@ -45,10 +45,22 @@ export default function VaultPage({ openPath }: { openPath?: string | null }) {
   }, []);
 
   // §3b — Select a FOLDER → clear the selected file so the viewer empties (don't leave
-  // the previously-opened file rendered on the right).
+  // the previously-opened file rendered on the right). EXCEPTION: an artifact BUNDLE
+  // (`artifacts/<id>`) is a folder, but selecting it means "open the artifact" (like the
+  // gallery) — so auto-open its entry file (from the bundle's meta.json) in the viewer.
   const selectDir = useCallback((rel: string) => {
     setSelectedDir(rel);
     setSelected(null);
+    const m = rel.match(/^artifacts\/([^/]+)$/);
+    if (!m) return;
+    fetch(`/api/vault/${rel}/meta.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        let entry = 'index.html';
+        try { entry = JSON.parse(d?.content || '{}').entry || 'index.html'; } catch { /* default */ }
+        setSelected(`${rel}/${entry}`);
+      })
+      .catch(() => { /* leave the viewer empty if the bundle has no readable meta */ });
   }, []);
 
   // Switching scope clears the current selection (the tree shows a different root).
