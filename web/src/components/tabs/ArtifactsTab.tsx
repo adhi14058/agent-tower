@@ -51,7 +51,12 @@ export default function ArtifactsTab({ session }: { session: SessionSummary }) {
     return () => { cancelled = true; };
   }, [load, sessionId]);
 
-  // Live auto-open for THIS session.
+  // Live auto-open for THIS session. The transient "auto-opened" badge unmounts off the
+  // CSS `animationend` (deterministic — fires when the fade completes), NOT a parallel
+  // timer that can drift from the animation timeline. A repeated `artifact` frame for the
+  // SAME id is a no-op for the badge (it never restarts the animation mid-fade); only a
+  // genuinely new id re-shows it. A generous fallback timer covers the
+  // prefers-reduced-motion case where `animationend` never fires.
   useEffect(() => {
     const off = onMessage('artifact', (msg) => {
       if (msg.sessionId !== idRef.current) return;
@@ -60,9 +65,12 @@ export default function ArtifactsTab({ session }: { session: SessionSummary }) {
           const artifacts = await load();
           setState({ kind: 'ready', artifacts });
           setSelected(msg.id);
-          setAutoOpened(msg.id);
+          // Only (re)show + restart the fade when the announced id differs from the one
+          // already flashing — a same-id re-broadcast must not reset the animation.
+          setAutoOpened((cur) => (cur === msg.id ? cur : msg.id));
           if (fadeTimer.current) clearTimeout(fadeTimer.current);
-          fadeTimer.current = setTimeout(() => setAutoOpened(null), 3000);
+          // Safety net only (reduced-motion → no animationend): well past the ~3s fade.
+          fadeTimer.current = setTimeout(() => setAutoOpened(null), 8000);
         } catch { /* keep the prior list on a transient refetch failure */ }
       })();
     });
@@ -89,9 +97,18 @@ export default function ArtifactsTab({ session }: { session: SessionSummary }) {
         <span className="font-mono text-text-3 text-[10px]"># artifacts</span>
         {autoOpened && (
           <span
+            // key by id: a NEW announced id remounts the node → restarts the fade; a
+            // same-id re-render reuses it (animation keeps running, never resets).
+            key={autoOpened}
             data-testid="artifacts-autoopened"
             className="ml-auto font-mono text-[10px] text-accent border border-accent/50 rounded-sm px-1.5 py-0.5 animate-[fadeOut_3s_ease-in-out_forwards]"
             title={`auto-opened ${autoOpened}`}
+            // Deterministic unmount: when the fade animation finishes, drop the badge —
+            // the visual fade and the unmount are the same event, so they can't drift.
+            onAnimationEnd={() => {
+              if (fadeTimer.current) { clearTimeout(fadeTimer.current); fadeTimer.current = null; }
+              setAutoOpened(null);
+            }}
           >
             ↳ auto-opened
           </span>

@@ -10,6 +10,7 @@
 const { test, expect } = require('@playwright/test');
 const { execFileSync } = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { startServer, REPO_ROOT } = require('../helpers/server');
 
@@ -235,4 +236,46 @@ test('artifacts tab: a borrowed artifact shows a dashed "↗ from <creator>" pil
     await page.waitForSelector('[data-testid="artifacts-tab"]', { timeout: 8000 });
     await expect(page.getByTestId('pill-borrowed')).toContainText('↗ from');
   } finally { await srv.stop(); }
+});
+
+test('§4b: a multi-file HTML artifact loads co-located + root-relative CSS in the preview iframe', async ({ page }) => {
+  // Own the vault so it survives the first server's stop() (createdVault stays false), then
+  // restart against the same dir to prove the preview works on a cold rehydrate too.
+  const vaultDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tower-multi-'));
+  const srv = await startServer({ cmd: 'cat', vaultDir });
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    // A bundle whose index.html references (a) a RELATIVE sheet, (b) a ROOT-relative sheet
+    // (the §4b bug: `/root.css` otherwise hits the SERVER root → 404), and (c) a nested
+    // asset. The relative sheet sets the <h1> color; the root-relative sheet sets the body
+    // background — both must apply for the fix to be proven.
+    const dir = path.join(artifactsDir(srv, s), 'multi');
+    fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'index.html'),
+      '<!doctype html><html><head>'
+      + '<link rel="stylesheet" href="style.css">'
+      + '<link rel="stylesheet" href="/root.css">'
+      + '</head><body><h1>multi-styled</h1><img src="assets/x.svg"></body></html>');
+    fs.writeFileSync(path.join(dir, 'style.css'), 'h1{color:rgb(10,20,30)}');
+    fs.writeFileSync(path.join(dir, 'root.css'), 'body{background-color:rgb(40,50,60)}');
+    fs.writeFileSync(path.join(dir, 'assets', 'x.svg'), '<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+    await post(srv.baseURL, '/api/artifacts', { session: s.id, slug: 'multi', title: 'Multi', entry: 'index.html' });
+
+    // Restart against the SAME vault so we prove the preview after a cold rehydrate too.
+    await srv.stop();
+    const srv2 = await startServer({ cmd: 'cat', vaultDir });
+    try {
+      await openArtifactsTab(page, srv2, s);
+      const iframe = page.locator('[data-testid="artifact-iframe"]');
+      await expect(iframe).toBeVisible({ timeout: 8000 });
+      const frame = page.frameLocator('[data-testid="artifact-iframe"]');
+      await expect(frame.locator('h1')).toContainText('multi-styled', { timeout: 8000 });
+      // (a) the RELATIVE sheet applied (h1 color)
+      await expect(frame.locator('h1')).toHaveCSS('color', 'rgb(10, 20, 30)', { timeout: 8000 });
+      // (b) the ROOT-relative sheet applied (body background) — the §4b leading-slash rewrite
+      await expect(frame.locator('body')).toHaveCSS('background-color', 'rgb(40, 50, 60)', { timeout: 8000 });
+    } finally { await srv2.stop(); }
+  } finally {
+    fs.rmSync(vaultDir, { recursive: true, force: true });
+  }
 });

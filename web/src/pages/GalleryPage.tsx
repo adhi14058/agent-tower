@@ -8,7 +8,7 @@
 // (escaped) — never innerHTML (spec §16).
 import { useEffect, useMemo, useState } from 'react';
 import type { Artifact, Feature, ProjectSummary, SessionSummary } from '../types';
-import { artifactThumbSrc } from '../components/ArtifactViewer';
+import ArtifactCard, { cardKeyOf } from '../components/ArtifactCard';
 import { openArtifactDrawer } from '../lib/artifactDrawer';
 
 type FacetGroup = 'type' | 'feature' | 'project' | 'session' | 'tag';
@@ -19,9 +19,10 @@ function psegFromPath(p: string): string {
   return base.replace(/[/\\]/g, '-').replace(/\.{2,}/g, '.').trim() || 'unknown';
 }
 
-// Display key for the card (React key + testid). Pinned to session/slug (stable, unique,
-// and survives sharing) — NOT a.key, which is now the artifact id (v2 store scan).
-const keyOf = (a: Artifact) => `${a.session}/${a.slug}`;
+// Display key for the React key + sort tiebreak. Pinned to session/slug (stable, unique,
+// and survives sharing) — NOT a.key, which is now the artifact id (v2 store scan). The
+// shared <ArtifactCard> derives the same key for its testids (cardKeyOf).
+const keyOf = cardKeyOf;
 
 export default function GalleryPage({
   features, projects, sessions,
@@ -35,7 +36,6 @@ export default function GalleryPage({
   const [filters, setFilters] = useState<Filters>({});
   const [search, setSearch] = useState('');
   const [sortDesc, setSortDesc] = useState(true);
-  const [failedThumb, setFailedThumb] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     let cancelled = false;
@@ -179,41 +179,14 @@ export default function GalleryPage({
         )}
         {!error && artifacts !== null && all.length > 0 && (
           <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }} data-testid="gallery-grid">
-            {filtered.map((a) => {
-              const k = keyOf(a);
-              const showImg = !!a.thumb && !failedThumb.has(k);
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  data-testid={`gallery-card-${k}`}
-                  onClick={() => openArtifactDrawer(a)}
-                  className="group text-left rounded border border-border-1 bg-bg-1 overflow-hidden hover:border-accent transition-colors"
-                >
-                  <div className="aspect-[10/7] bg-white grid place-items-center overflow-hidden" style={{ borderBottom: '2px solid var(--border-2)' }}>
-                    {showImg ? (
-                      <img
-                        data-testid={`gallery-thumb-${k}`}
-                        src={artifactThumbSrc(a)}
-                        alt={a.title}
-                        className="w-full h-full object-cover object-top"
-                        onError={() => setFailedThumb((s) => new Set(s).add(k))}
-                      />
-                    ) : (
-                      <div data-testid={`gallery-badge-${k}`} className="font-mono text-text-3 text-xs uppercase tracking-widest">
-                        {a.type || 'html'}
-                      </div>
-                    )}
-                  </div>
-                  <div className="p-2 min-w-0">
-                    <div className="font-mono text-text-1 text-[12px] truncate" title={a.title}>{a.title || a.slug}</div>
-                    <div className="font-mono text-text-3 text-[10px] truncate mt-0.5">
-                      {featName(a.feature)} · {projName(a.project)}
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
+            {filtered.map((a) => (
+              <ArtifactCard
+                key={keyOf(a)}
+                artifact={a}
+                onOpen={openArtifactDrawer}
+                scopeLine={`${featName(a.feature)} · ${projName(a.project)}`}
+              />
+            ))}
           </div>
         )}
       </div>

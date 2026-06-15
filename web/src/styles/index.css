@@ -39,10 +39,16 @@ body {
 /* The xterm viewport should bleed the phosphor terminal background. */
 .xterm .xterm-viewport { background: var(--bg-terminal) !important; }
 
-/* Plan 3 Artifacts tab: the transient "auto-opened" indicator fades after ~3s. */
+/* Plan 3 Artifacts tab: the transient "auto-opened" indicator fades, then HOLDS at 0
+   for the back half of the animation (v6 §4d hardening). Reaching opacity 0 by ~50% of
+   the duration and holding it gives a wide low-opacity window — so any observer landing
+   anywhere in the back half sees it faded, independent of poll/backoff timing. The
+   component drives unmount off `animationend` (not a parallel timer), so the visual fade
+   and the unmount can't drift apart. */
 @keyframes fadeOut {
   0% { opacity: 1; }
-  70% { opacity: 1; }
+  25% { opacity: 1; }
+  50% { opacity: 0; }
   100% { opacity: 0; }
 }
 
