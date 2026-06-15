@@ -31,7 +31,7 @@
       "title": "§2 Lifecycle & status (+§4e backend)",
       "wave": 3,
       "isolation": "shared",
-      "status": "pending",
+      "status": "done",
       "depends_on": [
         "P2"
       ],
@@ -216,8 +216,8 @@
       "plans": [
         "P3"
       ],
-      "status": "pending",
-      "integration_e2e": "pending"
+      "status": "done",
+      "integration_e2e": "green"
     },
     {
       "n": 4,
@@ -226,7 +226,7 @@
         "P5",
         "P6"
       ],
-      "status": "pending",
+      "status": "active",
       "integration_e2e": "pending"
     },
     {
@@ -269,7 +269,7 @@
   ],
   "quarantined": [],
   "resume_pointer": {
-    "next_wave": 3,
-    "next_action": "Dispatch P3 (Wave 3, solo)."
+    "next_wave": 4,
+    "next_action": "Wave 4 PARALLEL: P4+P5+P6 dispatched."
   }
 }

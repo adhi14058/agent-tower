@@ -80,11 +80,11 @@ plans:
     wave: 3
     isolation: shared
     branch: null
-    status: pending
+    status: done
     depends_on: [P2]
     progress_file: control-tower-v6-P3-progress.md
     status_file: P3-status.json
-    commits: []
+    commits: [05ebbf2]
     attempts: { spec_review: 0, code_review: 0, e2e: 0 }
     steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
     note: "Owns the SessionStatus enum change (6-state) + web/src/lib/status.ts + ALL status consumers (sole wave-3 editor of types.ts/registry/Rail/Tree/Home — no parallel collision). Status derivation refactor, resume-flag parity, manual override (state-gated, server-enforced lock), feature add-dir propagation, durable live-port persistence in summarize()."
@@ -279,8 +279,8 @@ waves:
     integration_e2e: green
   - n: 3
     plans: [P3]            # P3 SOLO (advisor Gate-1 insurance): the status enum + dependency-root
-    status: pending        # lands and self-verifies before P4/P5/P6 build on it.
-    integration_e2e: pending
+    status: done           # lands and self-verifies before P4/P5/P6 build on it.
+    integration_e2e: green
   - n: 4
     plans: [P4, P5, P6]
     status: pending
@@ -303,6 +303,15 @@ waves:
     integration_e2e: pending
 quarantined: []
 resume_pointer:
-  next_wave: 3
-  next_action: "P1+P2 done. Dispatch P3 (Wave 3, SOLO — status model + dependency root)."
+  next_wave: 4
+  next_action: "P1+P2+P3 done. Dispatch P4+P5+P6 (Wave 4, PARALLEL). Carry-forward notes below."
+
+# Carry-forward notes (from completed waves):
+# - P3 (05ebbf2) made minimal DOCUMENTED out-of-lane edits to web/src/App.tsx (Rail now needs a
+#   `sessions` prop to compute the feature dot client-side) and web/src/pages/ProjectsPage.tsx (stale
+#   status maps the enum broke). Safe (P3 solo; those files are edited by later sequential waves P11/P14).
+#   → Tell P11 (App.tsx/Rail) and P14 (ProjectsPage) these already carry P3's six-state edits.
+# - P5 MUST also fix lib/vault/webindex.js's stale STATUS_RANK/worstStatus (~line 94) to the six-state
+#   enum (P3 left webindex to P5). Rail/ProjectsPage compute status client-side so it's not a runtime
+#   break, but the server Feature.status rollup is wrong until P5 fixes it.
 ```
