@@ -1,10 +1,13 @@
 import express from 'express';
+import fs from 'fs';
+import path from 'path';
 import type { Deps } from '../types';
 // psegForPath wraps lib/vault/paths#psegFor with the web-index taken-map (registry is in lane;
 // no cycle — registry imports neither routes nor index).
 import { psegForPath } from '../registry';
 
 const { listFeatures, listProjects, trackProject } = require('../../lib/projects');
+const { sessionDir } = require('../../lib/vault/layout');
 const {
   allocateFid, ensureFeature,
   readFeatureMeta, writeFeatureMeta, readSessionMeta, writeSessionMeta,
@@ -204,6 +207,28 @@ export function makeFeaturesRouter(deps: Deps): express.Router {
     try { rebuildWebIndex(); } catch { /* derived — non-fatal */ }
     deps.broadcastAll({ type: 'tree', sessionId: fid } as any);
     res.json({ ok: true, archived: false });
+  });
+
+  // GET /api/features/:fid/notes — the board "notes" pill (§8). Aggregates every member session's
+  // USER notes.md (sessions/<id>/notes.md), newest-edited first. (Distinct from the agent-authored
+  // feature memory at memory/feature/<fid>/, which the "memory" pill shows.)
+  r.get('/api/features/:fid/notes', (req: express.Request, res: express.Response) => {
+    const { fid } = req.params;
+    if (!readFeatureMeta(fid)) return res.status(404).json({ error: 'no such feature' });
+    const members = (Object.values(getWebIndex().sessions) as any[]).filter((s) => s && s.feature === fid && !s.archived);
+    const notes: any[] = [];
+    for (const s of members) {
+      let content = ''; let mtime = 0;
+      try {
+        const p = path.join(sessionDir(s.id), 'notes.md');
+        content = fs.readFileSync(p, 'utf8');
+        mtime = fs.statSync(p).mtimeMs;
+      } catch { continue; } // no notes.md for this session
+      if (!content.trim()) continue;
+      notes.push({ sessionId: s.id, name: s.name || s.label || s.id, project: s.project, content, mtime });
+    }
+    notes.sort((a, b) => b.mtime - a.mtime);
+    res.json({ notes });
   });
 
   return r;

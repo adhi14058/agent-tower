@@ -47,6 +47,11 @@ export const setFeatureProjects = (fid: string, psegs: string[]) =>
     method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ psegs }),
   });
 
+// §8 — the board "notes" pill: every member session's USER notes.md, newest-edited first.
+export interface FeatureNote { sessionId: string; name: string; project: string; content: string; mtime: number }
+export const getFeatureNotes = (fid: string) =>
+  rest<{ notes: FeatureNote[] }>(`/api/features/${fid}/notes`);
+
 // Resume (focus-or-spawn) a dormant session.
 export const resumeSession = (id: string, body: { transcriptId?: string | null; path?: string }) =>
   postJSON<SessionSummary & { resumed: 'spawn' | 'focus' }>(`/api/sessions/${id}/resume`, body);

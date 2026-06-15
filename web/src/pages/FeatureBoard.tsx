@@ -13,12 +13,18 @@
 // (panelScope.kind === 'feature') — one source of truth for the feature-scoped view.
 import { useEffect, useMemo, useState } from 'react';
 import type { Artifact, Feature, MemoryLogResult, MemoryNote, SessionSummary } from '../types';
-import { getMemoryLog } from '../lib/api';
+import { getMemoryLog, getFeatureNotes } from '../lib/api';
+import type { FeatureNote } from '../lib/api';
 import { openArtifactDrawer } from '../lib/artifactDrawer';
 import { useTowerSocket } from '../hooks/useTowerSocket';
 import ArtifactCard from '../components/ArtifactCard';
 
-type BoardTab = 'board' | 'memory' | 'artifacts';
+type BoardTab = 'board' | 'memory' | 'notes' | 'artifacts';
+// §8 board pills. memory = agent-authored (remember() feature log); notes = user-authored
+// (each session's notes.md, aggregated). Two distinct surfaces.
+const BOARD_TABS: { key: BoardTab; who?: 'agent' | 'you' }[] = [
+  { key: 'board' }, { key: 'memory', who: 'agent' }, { key: 'notes', who: 'you' }, { key: 'artifacts' },
+];
 type Col = 'needs-you' | 'working' | 'idle';
 const COLS: { key: Col; label: string }[] = [
   { key: 'needs-you', label: 'needs you' },
@@ -96,16 +102,18 @@ export default function FeatureBoard({
       <div className="flex items-center gap-3 px-3 h-9 border-b border-border-1 shrink-0">
         <span className="font-mono text-text-1 text-xs"># {feature.name}</span>
         <div className="flex items-center gap-1" role="tablist" aria-label="Feature board">
-          {(['board', 'memory', 'artifacts'] as BoardTab[]).map((t) => (
+          {BOARD_TABS.map(({ key: t, who }) => (
             <button
               key={t}
               role="tab"
               aria-selected={tab === t}
               data-testid={`board-tab-${t}`}
               onClick={() => setTab(t)}
-              className={'px-2 py-0.5 rounded-sm border font-mono text-[11px] transition-colors ' + (tab === t ? 'border-accent text-text-1' : 'border-border-2 text-text-2 hover:border-accent')}
+              title={who === 'agent' ? 'Agent-written feature memory' : who === 'you' ? 'Your notes across this feature' : undefined}
+              className={'relative px-2 py-0.5 rounded-sm border font-mono text-[11px] transition-colors ' + (tab === t ? 'border-accent text-text-1' : 'border-border-2 text-text-2 hover:border-accent')}
             >
               {t}
+              {who && <span className={'ml-1 text-[8px] px-1 rounded-pill ' + (who === 'agent' ? 'bg-ok/20 text-ok' : 'bg-accent/20 text-accent')}>{who}</span>}
             </button>
           ))}
         </div>
@@ -144,8 +152,46 @@ export default function FeatureBoard({
         )}
 
         {tab === 'memory' && <FeatureMemory fid={feature.id} />}
+        {tab === 'notes' && <FeatureNotes fid={feature.id} onJump={onJumpSession} />}
         {tab === 'artifacts' && <FeatureArtifacts fid={feature.id} />}
       </div>
+    </div>
+  );
+}
+
+// §8 notes pill — USER notes: every member session's notes.md, aggregated, newest-edited first,
+// read-only (the per-session Notes tab stays the source of truth). "edit ↗" jumps to the session.
+export function FeatureNotes({ fid, onJump }: { fid: string; onJump: (id: string) => void }) {
+  const [state, setState] = useState<{ kind: 'loading' } | { kind: 'ready'; notes: FeatureNote[] } | { kind: 'error'; message: string }>({ kind: 'loading' });
+  useEffect(() => {
+    let cancelled = false;
+    setState({ kind: 'loading' });
+    getFeatureNotes(fid)
+      .then((r) => { if (!cancelled) setState({ kind: 'ready', notes: r.notes ?? [] }); })
+      .catch((e) => { if (!cancelled) setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) }); });
+    return () => { cancelled = true; };
+  }, [fid]);
+
+  return (
+    <div className="p-3" data-testid="board-notes">
+      <div className="font-mono text-text-3 text-[10px] mb-2"># your notes across this feature’s sessions · most-recently-edited first</div>
+      {state.kind === 'loading' && <div className="font-mono text-text-3 text-xs">loading…</div>}
+      {state.kind === 'error' && <div className="font-mono text-err text-xs">load failed: {state.message}</div>}
+      {state.kind === 'ready' && state.notes.length === 0 && <div className="font-mono text-text-3 text-xs italic">no notes yet — write some in a session’s Notes tab</div>}
+      {state.kind === 'ready' && state.notes.length > 0 && (
+        <ul className="flex flex-col gap-2 max-w-[820px]">
+          {state.notes.map((n) => (
+            <li key={n.sessionId} data-testid="board-note" className="rounded-sm border border-border-1 bg-bg-1 px-3 py-2">
+              <div className="flex items-center gap-2 mb-1.5">
+                <span className="text-accent text-[11px] font-mono truncate">{n.name}</span>
+                <span className="text-text-3 text-[10px] font-mono">· {n.project}</span>
+                <button type="button" data-testid={`board-note-edit-${n.sessionId}`} onClick={() => onJump(n.sessionId)} className="ml-auto text-text-3 text-[10px] font-mono border border-border-2 rounded-sm px-1.5 hover:text-accent hover:border-accent transition-colors">edit ↗</button>
+              </div>
+              <pre className="text-text-1 text-[12px] font-ui whitespace-pre-wrap break-words m-0">{n.content}</pre>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

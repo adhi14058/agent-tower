@@ -814,28 +814,26 @@ export default function App() {
               </div>
             </div>
 
-            {/* §5f — the seam splitter only exists when the panel is a FLEX sibling; in overlay
-                mode the panel floats over the live terminal (drag-resize isn't meaningful). */}
-            {!panelOverlay && <Splitter onResize={onPanelResize} ariaLabel="Resize panel" />}
-
-            {/* right panel region — data-panel-scope is the §13 pre-wire (feature vs session).
-                §5f-ii: when the terminal would shrink past its floor, the panel becomes a
-                right-anchored absolute OVERLAY (mild-glass + drop shadow at the seam) sliding
-                over the still-live terminal beneath (no scrim) — otherwise a normal flex sibling. */}
-            <div
-              style={{ width: panelPx }}
-              // §6c — this panel is TEXT-DENSE content (Artifacts/Notes/Memory), so it stays
-              // SOLID even as an overlay (glass is only for floating chrome). The seam drop
-              // shadow conveys the §5f-ii overlay depth; routed through the elevation token.
-              className={'h-full ' + (panelOverlay
-                ? 'absolute right-0 top-0 z-10 bg-bg-1 shadow-overlay border-l border-border-1'
-                : 'shrink-0')}
-              data-testid="panel-region"
-              data-panel-scope={panelScope.kind}
-              data-panel-overlay={panelOverlay ? 'true' : 'false'}
-            >
-              <TabbedPanel session={activeSession} collapsed={panelCollapsed} onToggleCollapse={() => setPanelCollapsed((v) => !v)} scope={panelScope} />
-            </div>
+            {/* §8 — the right panel is HIDDEN when the feature board is open (the board is
+                self-contained: board · memory · notes · artifacts). Drilling into a session
+                brings it back, session-scoped. §5f: the seam splitter only exists when the panel
+                is a FLEX sibling; in overlay mode the panel floats over the live terminal. */}
+            {!boardOpen && !panelOverlay && <Splitter onResize={onPanelResize} ariaLabel="Resize panel" />}
+            {!boardOpen && (
+              <div
+                style={{ width: panelPx }}
+                // §6c — this panel is TEXT-DENSE content, so it stays SOLID even as an overlay
+                // (glass is only for floating chrome). The seam drop shadow conveys §5f-ii depth.
+                className={'h-full ' + (panelOverlay
+                  ? 'absolute right-0 top-0 z-10 bg-bg-1 shadow-overlay border-l border-border-1'
+                  : 'shrink-0')}
+                data-testid="panel-region"
+                data-panel-scope={panelScope.kind}
+                data-panel-overlay={panelOverlay ? 'true' : 'false'}
+              >
+                <TabbedPanel session={activeSession} collapsed={panelCollapsed} onToggleCollapse={() => setPanelCollapsed((v) => !v)} scope={panelScope} />
+              </div>
+            )}
           </div>
 
           {/* opaque global/project overlay (rail→edge, below the top bar) */}
