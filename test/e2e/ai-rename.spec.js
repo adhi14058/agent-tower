@@ -54,7 +54,7 @@ test('rename-with-ai: unlocks a manual name to auto and injects /rename into the
     ws.send({ type: 'attach', sessionId: s.id });
     const r = await post(srv.baseURL, `/api/sessions/${s.id}/rename-with-ai`, {});
     expect(r.status).toBe(200);
-    await ws.waitForOutput(s.id, '/rename');                    // cat echoed the injected command
+    await ws.waitForOutput(s.id, '/tower-rename');                    // cat echoed the injected command
     expect(meta(srv.vaultDir, s.id).name_source).toBe('auto'); // unlocked
     await ws.close();
   } finally { await srv.stop(); }

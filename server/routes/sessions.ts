@@ -220,14 +220,16 @@ export function makeSessionsRouter(deps: Deps): express.Router {
     res.json({ ok: true, name });
   });
 
-  // POST /api/sessions/:id/rename-with-ai — unlock name_source to 'auto' and inject /rename
+  // POST /api/sessions/:id/rename-with-ai — unlock name_source to 'auto' and inject the
+  // /tower-rename slash command (the tower-user plugin skill that's actually loaded; the
+  // un-namespaced /rename is not on a Claude command path).
   r.post('/api/sessions/:id/rename-with-ai', (req: express.Request, res: express.Response) => {
     const session = deps.sessions.get(req.params.id);
     const persisted = session ? session.meta : readSessionMeta(req.params.id);
     if (!persisted) return res.status(404).json({ error: 'no such session' });
     persisted.name_source = 'auto';                     // unlock so the agent rename applies
     writeSessionMeta(req.params.id, persisted);
-    if (session) { try { session.pty.write('/rename\r'); } catch { /* ignore */ } }
+    if (session) { try { session.pty.write('/tower-rename\r'); } catch { /* ignore */ } }
     res.json({ ok: true });
   });
 
