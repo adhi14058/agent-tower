@@ -7,6 +7,7 @@
 // feature avatars + `+`. Testids preserved from the rail (`rail-global-*`,
 // `rail-settings`, `needs-you-badge`) so out-of-lane specs that click them stay green.
 import type { GlobalViewKey } from '../types';
+import { useDialog } from '../hooks/useDialog';
 
 // One view-pill spec. `glyph` is an inline SVG line-icon (a small JSX element), keeping
 // the icon set self-contained (no lucide/phosphor dependency).
@@ -29,6 +30,8 @@ const HOME_VIEWS: ViewPill[] = [
   { key: 'ops', label: 'Ops', icon: I(<><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" /><circle cx="12" cy="12" r="3.2" /></>) },
 ];
 
+// "Add repo" — a folder with a small plus (local-path project registration, §9a).
+const AddRepoIcon = I(<><path d="M3 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v3" /><path d="M3 7v10a2 2 0 0 0 2 2h7" /><path d="M16 16h6M19 13v6" /></>);
 const SearchIcon = I(<><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></>);
 const InboxIcon = I(<><path d="M22 12h-6l-2 3h-4l-2-3H2" /><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11Z" /></>);
 const GearIcon = I(<><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" /></>);
@@ -40,13 +43,43 @@ interface TopBarProps {
   inboxCount: number;
   onOpenInbox: () => void;
   onOpenSettings: () => void;
+  /** §9a — optional refresh hook fired after a repo is registered, so the new project
+   *  surfaces without a manual reload. Defaults to a no-op (App may wire its refresh). */
+  onAddedRepo?: () => void;
 }
 
 export default function TopBar({
-  view, onView, onOpenPalette, inboxCount, onOpenInbox, onOpenSettings,
+  view, onView, onOpenPalette, inboxCount, onOpenInbox, onOpenSettings, onAddedRepo,
 }: TopBarProps) {
+  const dialog = useDialog();
   const isActive = (key: GlobalViewKey) => view.kind === 'global' && view.key === key;
   const hasInbox = inboxCount > 0;
+
+  // §9a — register an existing LOCAL repo path as a first-class Project. A small modal
+  // prompts for the path; POST /api/projects validates + trackProject()s it. On success we
+  // land the user on the Projects page (where it now appears + is attachable to any feature)
+  // and fire the optional refresh hook. No git clone / remote — local-path registration only.
+  async function addRepo() {
+    const repoPath = await dialog.prompt('Local repo path to add as a Project:', {
+      title: 'Add repo', placeholder: '/absolute/path/to/repo',
+    });
+    if (!repoPath) return;
+    try {
+      const res = await fetch('/api/projects', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: repoPath }),
+      });
+      if (!res.ok) {
+        const msg = await res.json().catch(() => ({}));
+        await dialog.alert(`Could not add repo: ${msg.error || res.statusText}`, { title: 'Add repo' });
+        return;
+      }
+      onAddedRepo?.();
+      onView('projects');
+    } catch (e) {
+      await dialog.alert(`Could not add repo: ${e instanceof Error ? e.message : String(e)}`, { title: 'Add repo' });
+    }
+  }
 
   return (
     <header
@@ -88,8 +121,20 @@ export default function TopBar({
       {/* spacer pushes the utilities cluster to the right */}
       <div className="flex-1 min-w-0" />
 
-      {/* RIGHT: utilities — search → Inbox → settings */}
+      {/* RIGHT: utilities — add-repo → search → Inbox → settings */}
       <div className="flex items-center gap-2 shrink-0" data-testid="topbar-utils">
+        <button
+          type="button"
+          onClick={addRepo}
+          data-testid="topbar-add-repo"
+          aria-label="Add repo as project"
+          title="Add a local repo as a Project"
+          className="flex items-center gap-1.5 px-2 py-1 rounded-md border border-border-2 text-text-3 hover:text-text-1 hover:border-accent transition-colors"
+        >
+          {AddRepoIcon}
+          <span className="text-[11px] font-mono hidden lg:inline">Add repo</span>
+        </button>
+
         <button
           type="button"
           onClick={onOpenPalette}

@@ -61,6 +61,11 @@ export default function Rail({
   const openMenu = useContextMenu();
   const dialog = useDialog();
 
+  // §9b — archived features leave the ACTIVE rail (they live on the Archived view; their
+  // sessions stay attached). Filter them out of the avatar spine. Done as a memo so the
+  // downstream rollup/render keys off the active set only.
+  const activeFeatures = useMemo(() => features.filter((f) => !f.archived), [features]);
+
   // fid → its rolled-up worst status (the avatar dot).
   const statusByFid = useMemo(() => {
     const byFid = new Map<string, SessionSummary[]>();
@@ -69,9 +74,9 @@ export default function Rail({
       byFid.get(s.feature)!.push(s);
     }
     const out = new Map<string, ReturnType<typeof worstStatus>>();
-    for (const f of features) out.set(f.id, worstStatus(byFid.get(f.id) ?? []));
+    for (const f of activeFeatures) out.set(f.id, worstStatus(byFid.get(f.id) ?? []));
     return out;
-  }, [sessions, features]);
+  }, [sessions, activeFeatures]);
 
   // Hover-expand state: hovered is committed only after the hover-intent dwell.
   const [hovered, setHovered] = useState(false);
@@ -153,10 +158,10 @@ export default function Rail({
       >
       {/* feature avatars */}
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col items-stretch gap-1.5 px-1.5" data-testid="rail-features">
-        {features.length === 0 && (
+        {activeFeatures.length === 0 && (
           <span className="text-text-3 text-[9px] font-mono text-center px-1 py-2">no features</span>
         )}
-        {features.map((f) => {
+        {activeFeatures.map((f) => {
           const isActive = (view.kind === 'feature' && view.fid === f.id) || activeFid === f.id;
           const roll = statusByFid.get(f.id) ?? 'inactive';
           const dot = STATUS_VAR[roll];

@@ -10,6 +10,7 @@ const {
   readFeatureMeta, writeFeatureMeta, readSessionMeta, writeSessionMeta,
 } = require('../../lib/vault/meta');
 const { rebuildWebIndex, getWebIndex } = require('../../lib/vault/webindex');
+const { archiveFeature, unarchiveFeature } = require('../../lib/vault/archive');
 
 export function makeFeaturesRouter(deps: Deps): express.Router {
   const r = express.Router();
@@ -112,6 +113,38 @@ export function makeFeaturesRouter(deps: Deps): express.Router {
     rebuildWebIndex();
     deps.broadcastAll({ type: 'tree', sessionId: fid } as any);
     res.json({ ok: true, name });
+  });
+
+  // POST /api/features/:fid/archive — archive a feature non-destructively (§9b). Moves the
+  // feature dir (meta.json + digest.md) + its memory notes into the flat `archived/<fid>/`
+  // bundle, stamps `archived:true` + `archivedAt`, and re-derives web.json (so active views
+  // filter it out and the Archived view lists it). Sessions' `feature` field is UNTOUCHED —
+  // they stay attached; artifacts are NOT moved (first-class, id-keyed, possibly shared).
+  r.post('/api/features/:fid/archive', (req: express.Request, res: express.Response) => {
+    const { fid } = req.params;
+    if (!readFeatureMeta(fid)) return res.status(404).json({ error: 'no such feature' });
+    try { archiveFeature(fid); } catch (e) {
+      return res.status(500).json({ error: `archive failed: ${(e as any).message}` });
+    }
+    try { rebuildWebIndex(); } catch { /* derived — non-fatal */ }
+    deps.broadcastAll({ type: 'tree', sessionId: fid } as any);
+    res.json({ ok: true, archived: true });
+  });
+
+  // POST /api/features/:fid/unarchive — reverse the archive: move the `archived/<fid>/`
+  // bundle back to features/<fid>/ + memory/feature/<fid>/, clear the flags, re-derive. The
+  // feature returns to the active rail. (readFeatureMeta would 404 here since the live dir is
+  // gone, so we DON'T pre-check it — unarchiveFeature validates the bundle exists itself.)
+  r.post('/api/features/:fid/unarchive', (req: express.Request, res: express.Response) => {
+    const { fid } = req.params;
+    try { unarchiveFeature(fid); } catch (e) {
+      // 409 when the fid is already taken by an active feature (don't clobber); else 404.
+      const status = (e as any)?.conflict ? 409 : 404;
+      return res.status(status).json({ error: `unarchive failed: ${(e as any).message}` });
+    }
+    try { rebuildWebIndex(); } catch { /* derived — non-fatal */ }
+    deps.broadcastAll({ type: 'tree', sessionId: fid } as any);
+    res.json({ ok: true, archived: false });
   });
 
   return r;

@@ -12,6 +12,7 @@ import { useDialog } from '../hooks/useDialog';
 import { adoptTranscript, getMemoryLog, listTranscripts, spawnSession } from '../lib/api';
 import { openArtifactDrawer } from '../lib/artifactDrawer';
 import { useContextMenu } from '../components/ContextMenu';
+import ArtifactCard from '../components/ArtifactCard';
 import { STATUS_VAR, worstStatus } from '../lib/status';
 
 // Status presentation comes from the single source (web/src/lib/status.ts) under the
@@ -95,6 +96,33 @@ export default function ProjectsPage({ projects, sessions, features, selectedPse
     } catch (e) { await dialog.alert(`Spawn failed: ${e instanceof Error ? e.message : String(e)}`, { title: 'Error' }); }
   }
 
+  // §9a — register an existing LOCAL repo path as a first-class Project (no clone/remote).
+  // A small modal prompts for the path; POST /api/projects validates + trackProject()s it.
+  // On success the project appears in the list (onChanged → App refresh) and is attachable
+  // to any feature.
+  async function addRepo() {
+    const repoPath = await dialog.prompt('Local repo path to add as a Project:', {
+      title: 'Add repo', placeholder: '/absolute/path/to/repo',
+    });
+    if (!repoPath) return;
+    try {
+      const res = await fetch('/api/projects', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: repoPath }),
+      });
+      if (!res.ok) {
+        const msg = await res.json().catch(() => ({}));
+        await dialog.alert(`Could not add repo: ${msg.error || res.statusText}`, { title: 'Add repo' });
+        return;
+      }
+      const added = (await res.json().catch(() => null)) as ProjectSummary | null;
+      onChanged();
+      if (added?.path) setSel(added.path); // select the freshly-added project once it lands
+    } catch (e) {
+      await dialog.alert(`Could not add repo: ${e instanceof Error ? e.message : String(e)}`, { title: 'Add repo' });
+    }
+  }
+
   // Build a project context menu for any project row p.
   function projectMenu(p: ProjectSummary) {
     const pseg = psegOf(p);
@@ -140,7 +168,18 @@ export default function ProjectsPage({ projects, sessions, features, selectedPse
     <div className="h-full w-full flex bg-bg-0 font-mono" data-testid="projects-page">
       {/* master: repo list */}
       <div className="w-64 shrink-0 border-r border-border-1 overflow-y-auto" data-testid="projects-list">
-        <div className="px-3 py-2 text-text-3 text-[11px] border-b border-border-1"># projects</div>
+        <div className="px-3 py-2 flex items-center gap-2 border-b border-border-1">
+          <span className="text-text-3 text-[11px] flex-1"># projects</span>
+          <button
+            type="button"
+            data-testid="projects-add-repo"
+            onClick={addRepo}
+            title="Add a local repo as a Project"
+            className="px-2 py-0.5 rounded-sm border border-border-2 text-text-2 text-[11px] hover:border-accent hover:text-text-1 transition-colors"
+          >
+            + add repo
+          </button>
+        </div>
         {projects.length === 0 && <div className="px-3 py-2 text-text-3 text-xs italic">no projects yet</div>}
         {projects.map((p) => {
           const ss = sessions.filter((s) => s.projectPath === p.path);
@@ -264,29 +303,40 @@ function ProjectMemory({ pseg }: { pseg: string }) {
   );
 }
 
-// The repo's artifacts (union across its sessions) → pills that open the SHARED drawer.
+// The repo's artifacts (union across its sessions) → the SHARED <ArtifactCard> thumbnail
+// grid (§4d) — same tile as the Gallery and the feature board, degrading to a type-badge
+// card when there's no thumb. Cards open the SHARED artifact drawer. Deduped by artifact id
+// (a shared artifact can surface from multiple sessions); the card's own key is session/slug.
 function ProjectArtifacts({ sessions }: { sessions: SessionSummary[] }) {
-  const [artifacts, setArtifacts] = useState<Artifact[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [artifacts, setArtifacts] = useState<Artifact[] | null>(null);
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
+    setArtifacts(null);
     Promise.all(sessions.map(async (s) => {
       try { const res = await fetch(`/api/artifacts?session=${encodeURIComponent(s.id)}`); if (!res.ok) return []; const d = (await res.json()) as { artifacts: Artifact[] }; return d.artifacts ?? []; }
       catch { return []; }
-    })).then((lists) => { if (cancelled) return; setArtifacts(lists.flat()); setLoading(false); });
+    })).then((lists) => {
+      if (cancelled) return;
+      // Dedupe by id (or session/slug fallback) so a shared artifact isn't tiled twice.
+      const seen = new Map<string, Artifact>();
+      for (const a of lists.flat()) seen.set(a.id || `${a.session}/${a.slug}`, a);
+      setArtifacts([...seen.values()]);
+    });
     return () => { cancelled = true; };
   }, [sessions]);
   return (
-    <div className="h-full flex flex-col p-2 overflow-auto" data-testid="projdetail-artifacts">
-      {loading && <span className="text-text-3 text-[11px]">loading…</span>}
-      {!loading && artifacts.length === 0 && <span className="text-text-3 text-[11px] italic"># no artifacts in this repo</span>}
-      {!loading && artifacts.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
+    <div className="h-full flex flex-col p-3 overflow-auto" data-testid="projdetail-artifacts">
+      {artifacts === null && <span className="text-text-3 text-[11px]">loading…</span>}
+      {artifacts !== null && artifacts.length === 0 && <span className="text-text-3 text-[11px] italic"># no artifacts in this repo</span>}
+      {artifacts !== null && artifacts.length > 0 && (
+        <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))' }} data-testid="projdetail-artifact-grid">
           {artifacts.map((a) => (
-            <button key={`${a.session}:${a.slug}`} type="button" data-testid={`projdetail-artifact-pill-${a.slug}`} onClick={() => openArtifactDrawer(a)} title="Open artifact" className="px-2.5 py-1 rounded-pill border text-[11px] transition-colors shrink-0 border-border-2 text-text-2 hover:border-accent hover:text-text-1">
-              {a.title || a.slug} <span className="text-text-3">· {a.type || 'html'}</span>
-            </button>
+            <ArtifactCard
+              key={`${a.session}/${a.slug}`}
+              artifact={a}
+              onOpen={openArtifactDrawer}
+              scopeLine={a.createdByName || (a.session ? a.session.slice(0, 8) : undefined)}
+            />
           ))}
         </div>
       )}
