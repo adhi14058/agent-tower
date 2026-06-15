@@ -69,6 +69,8 @@ export interface ProjectSummary {
   name: string;
   path: string;
   cmd?: string;
+  pseg?: string;   // the project segment (server-resolved, honors collision suffixing)
+  isGit?: boolean;
 }
 
 // A raw transcript candidate for adoption (GET /api/projects/:pseg/transcripts, §20b).

@@ -16,18 +16,22 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Terminal from './Terminal';
 import Empty from './states/Empty';
 import { useTowerSocket } from '../hooks/useTowerSocket';
-import type { SessionSummary } from '../types';
+import { sessionViewOnly } from '../lib/projectState';
+import type { Feature, SessionSummary } from '../types';
 
 interface TerminalsProps {
   sessions: SessionSummary[];
   activeId: string | null;
   onNewSession?: () => void;
+  // §7 — features drive the view-only derivation: a session whose project was removed from its
+  // feature (disabled lane) gets a read-only terminal.
+  features?: Feature[];
   // §4e — gates auto-open of the live url artifact + Live pane (the `liveServer` setting). When
   // false, a detected port surfaces the durable chip only.
   liveServer?: boolean;
 }
 
-export default function Terminals({ sessions, activeId, onNewSession, liveServer = false }: TerminalsProps) {
+export default function Terminals({ sessions, activeId, onNewSession, features = [], liveServer = false }: TerminalsProps) {
   const { onMessage } = useTowerSocket();
   const activeSession = sessions.find((s) => s.id === activeId) ?? null;
 
@@ -88,9 +92,19 @@ export default function Terminals({ sessions, activeId, onNewSession, liveServer
 
   return (
     <div className="relative h-full w-full bg-bg-terminal" data-testid="terminals">
-      {sessions.filter((s) => s.running !== false).map((s) => (
-        <Terminal key={s.id} session={s} active={s.id === activeId} onLocalLink={s.id === activeId ? onLocalLink : undefined} />
-      ))}
+      {sessions.filter((s) => s.running !== false).map((s) => {
+        const vo = sessionViewOnly(s, features);
+        return (
+          <Terminal
+            key={s.id}
+            session={s}
+            active={s.id === activeId}
+            readOnly={vo.readOnly}
+            readOnlyLabel={vo.label}
+            onLocalLink={s.id === activeId ? onLocalLink : undefined}
+          />
+        );
+      })}
       {sessions.length === 0 && (
         <Empty
           label="# no session"

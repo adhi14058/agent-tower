@@ -766,6 +766,7 @@ export default function App() {
                 <Terminals
                   sessions={sessions}
                   activeId={activeId}
+                  features={features}
                   onNewSession={() => spawnInFeature()}
                   liveServer={railSettings != null ? !!railSettings.liveServer : false}
                 />

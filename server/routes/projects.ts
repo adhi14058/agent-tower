@@ -2,6 +2,7 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import type { Deps } from '../types';
+import { psegForPath } from '../registry';
 
 const { listProjects, trackProject } = require('../../lib/projects');
 const { isInternalPath } = require('../../lib/ops/internalProject');
@@ -10,8 +11,12 @@ export function makeProjectsRouter(_deps: Deps): express.Router {
   const r = express.Router();
 
   r.get('/api/projects', (_req: express.Request, res: express.Response) => {
-    // Hide the `internal` reserved project from the normal picker (ops surface only).
-    res.json(listProjects().filter((p: any) => !isInternalPath(p.path)));
+    // Hide the `internal` reserved project from the normal picker (ops surface only). Resolve
+    // each project's PSEG server-side (honors collision suffixing) so the projects modal can
+    // match a project against a feature's active set without re-deriving psegs client-side.
+    res.json(listProjects()
+      .filter((p: any) => !isInternalPath(p.path))
+      .map((p: any) => ({ ...p, pseg: psegForPath(p.path) })));
   });
 
   // POST /api/projects { path } — register an existing LOCAL repo path as a first-class,
@@ -40,7 +45,7 @@ export function makeProjectsRouter(_deps: Deps): express.Router {
       return res.status(500).json({ error: `register failed: ${(e as any).message}` });
     }
     const name = path.basename(abs) || abs;
-    return res.status(201).json({ name, path: abs, isGit });
+    return res.status(201).json({ name, path: abs, isGit, pseg: psegForPath(abs) });
   });
 
   return r;

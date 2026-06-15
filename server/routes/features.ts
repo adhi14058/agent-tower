@@ -4,7 +4,7 @@ import type { Deps } from '../types';
 // no cycle — registry imports neither routes nor index).
 import { psegForPath } from '../registry';
 
-const { listFeatures, trackProject } = require('../../lib/projects');
+const { listFeatures, listProjects, trackProject } = require('../../lib/projects');
 const {
   allocateFid, ensureFeature,
   readFeatureMeta, writeFeatureMeta, readSessionMeta, writeSessionMeta,
@@ -98,6 +98,65 @@ export function makeFeaturesRouter(deps: Deps): express.Router {
     }
     deps.broadcastAll({ type: 'tree', sessionId: fid } as any);
     res.json({ ok: true });
+  });
+
+  // PUT /api/features/:fid/projects { psegs: [...] } — SET the feature's whole project set (the
+  // §5 projects modal "Save"). Diffs against the current pinnedProjects: ADDED projects pin +
+  // propagate add-dir to every member session (live /add-dir into running idle PTYs); REMOVED
+  // projects un-pin + strip the add-dir. A removed project that still has sessions becomes a
+  // DERIVED "disabled" lane (sessions kept + view-only, computed in the UI) — nothing is deleted.
+  r.put('/api/features/:fid/projects', (req: express.Request, res: express.Response) => {
+    const { fid } = req.params;
+    const fmeta = readFeatureMeta(fid);
+    if (!fmeta) return res.status(404).json({ error: 'no such feature' });
+    const wanted = Array.isArray((req.body || {}).psegs) ? (req.body as any).psegs : null;
+    if (!wanted) return res.status(400).json({ error: 'psegs[] is required' });
+
+    const projIdx = (getWebIndex().projects || {}) as Record<string, { path?: string }>;
+    const next: string[] = [...new Set<string>((wanted as any[]).filter((p): p is string => typeof p === 'string' && !!p))];
+    const current: string[] = Array.isArray(fmeta.pinnedProjects) ? fmeta.pinnedProjects : [];
+    const added = next.filter((p) => !current.includes(p));
+    const removed = current.filter((p) => !next.includes(p));
+
+    fmeta.pinnedProjects = next;
+    writeFeatureMeta(fid, fmeta);
+    rebuildWebIndex();
+
+    // Resolve a pseg → absolute path. web.json.projects only has session-bearing projects, so an
+    // empty (just-linked) project falls back to projects.json — otherwise adding it wouldn't
+    // propagate its add-dir to the feature's existing sessions.
+    const absOf = (pseg: string): string | null => {
+      if (projIdx[pseg] && projIdx[pseg].path) return projIdx[pseg].path;
+      const tracked = listProjects().find((p: any) => psegForPath(p.path) === pseg);
+      return (tracked && tracked.path) || null;
+    };
+    const members = (Object.values(getWebIndex().sessions) as any[]).filter((s) => s && s.feature === fid);
+
+    for (const pseg of added) {
+      const abs = absOf(pseg);
+      if (!abs) continue;
+      for (const sess of members) {
+        const sm = readSessionMeta(sess.id) || {};
+        sm.added_dirs = Array.isArray(sm.added_dirs) ? sm.added_dirs : [];
+        if (!sm.added_dirs.includes(abs)) { sm.added_dirs.push(abs); writeSessionMeta(sess.id, sm); }
+        const live = deps.sessions.get(sess.id);
+        if (live) { live.meta.added_dirs = sm.added_dirs; if (live.status !== 'working') { try { live.pty.write(`/add-dir ${abs}\r`); } catch { /* ignore */ } } }
+      }
+    }
+    for (const pseg of removed) {
+      const abs = absOf(pseg);
+      if (!abs) continue;
+      for (const sess of members) {
+        const sm = readSessionMeta(sess.id);
+        if (!sm || !Array.isArray(sm.added_dirs) || !sm.added_dirs.includes(abs)) continue;
+        sm.added_dirs = sm.added_dirs.filter((d: string) => d !== abs);
+        writeSessionMeta(sess.id, sm);
+        const live = deps.sessions.get(sess.id);
+        if (live) live.meta.added_dirs = sm.added_dirs;
+      }
+    }
+    deps.broadcastAll({ type: 'tree', sessionId: fid } as any);
+    res.json({ ok: true, projects: next, added, removed });
   });
 
   // POST /api/features/:fid/rename { name } — rename a feature (#8). The slug is left

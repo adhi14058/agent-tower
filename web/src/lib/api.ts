@@ -39,6 +39,14 @@ export const spawnSession = (body: { path: string; name?: string; feature?: stri
 export const moveSession = (id: string, fid: string) =>
   postJSON<{ ok: true; feature: string }>(`/api/sessions/${id}/move`, { feature: fid });
 
+// §5 — SET a feature's whole active project set (psegs). The server diffs vs the current set:
+// adds pin + propagate add-dir to member sessions; removes un-pin + strip add-dir (removed-with-
+// sessions becomes a derived "disabled" lane). Returns the new set + the diff.
+export const setFeatureProjects = (fid: string, psegs: string[]) =>
+  rest<{ ok: true; projects: string[]; added: string[]; removed: string[] }>(`/api/features/${fid}/projects`, {
+    method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ psegs }),
+  });
+
 // Resume (focus-or-spawn) a dormant session.
 export const resumeSession = (id: string, body: { transcriptId?: string | null; path?: string }) =>
   postJSON<SessionSummary & { resumed: 'spawn' | 'focus' }>(`/api/sessions/${id}/resume`, body);

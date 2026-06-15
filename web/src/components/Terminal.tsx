@@ -29,13 +29,16 @@ interface TerminalProps {
   // server is then the only thing that can submit (which is why the §7d submit fix
   // matters). Copy-selection is kept (it sends no input frame).
   readOnly?: boolean;
+  // §7 — when set, an amber "View only — <label>" banner explains WHY input is blocked (e.g. a
+  // disabled-project session). Absent → no banner (the ops-watch readOnly keeps its own chrome).
+  readOnlyLabel?: string;
   // §4e — a localhost link was clicked in the terminal; open the Live preview pane for that
   // port (through the proxy). External links open normally (handled inside). Output-only, so
   // this is unaffected by readOnly.
   onLocalLink?: (port: number) => void;
 }
 
-export default function Terminal({ session, active, readOnly = false, onLocalLink }: TerminalProps) {
+export default function Terminal({ session, active, readOnly = false, readOnlyLabel, onLocalLink }: TerminalProps) {
   const sessionId = session.id;
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Xterm | null>(null);
@@ -49,6 +52,13 @@ export default function Terminal({ session, active, readOnly = false, onLocalLin
   // always calls the current handler without re-mounting the xterm (which would re-attach).
   const onLocalLinkRef = useRef<((port: number) => void) | undefined>(onLocalLink);
   onLocalLinkRef.current = onLocalLink;
+
+  // §7 view-only: `readOnly` is consulted via a REF at event time (not the closure), so toggling
+  // it (a project gets disabled/re-added) flips view-only LIVE without re-mounting the xterm —
+  // re-mounting would re-attach and double-replay scrollback (attach-once invariant). A separate
+  // effect below flips `disableStdin`; the input wiring is mount-once and reads this ref.
+  const readOnlyRef = useRef(readOnly);
+  readOnlyRef.current = readOnly;
 
   const nudgeRef = useRef<() => void>(() => {});
   nudgeRef.current = () => {
@@ -81,8 +91,9 @@ export default function Terminal({ session, active, readOnly = false, onLocalLin
       },
       scrollback: 10000,
     });
-    // §7d view-only: block xterm's own stdin so keystrokes never reach the PTY.
-    if (readOnly) term.options.disableStdin = true;
+    // §7d/§7 view-only: block xterm's own stdin so keystrokes never reach the PTY. Initial value
+    // from the ref; the live effect below keeps it in sync when readOnly toggles.
+    term.options.disableStdin = readOnlyRef.current;
     const fit = new FitAddon();
     term.loadAddon(fit);
     // §4e — clickable terminal URLs. A localhost/127.0.0.1/0.0.0.0 link opens the Live preview
@@ -104,8 +115,8 @@ export default function Terminal({ session, active, readOnly = false, onLocalLin
       if (ev.type !== 'keydown') return true;
 
       // Shift+Enter: literal newline for Claude (ESC+CR). §7d: skip in readOnly —
-      // an ops watch terminal must never emit an `input` frame.
-      if (!readOnly && ev.key === 'Enter' && ev.shiftKey) {
+      // an ops watch / disabled-project terminal must never emit an `input` frame.
+      if (!readOnlyRef.current && ev.key === 'Enter' && ev.shiftKey) {
         ev.preventDefault();
         send({ type: 'input', sessionId, data: '\x1b\r' });
         return false;
@@ -126,7 +137,7 @@ export default function Terminal({ session, active, readOnly = false, onLocalLin
       }
 
       // Ctrl/Cmd+Shift+V -> paste from clipboard. §7d: skip in readOnly (sends input).
-      if (!readOnly && mod && ev.shiftKey && key === 'v') {
+      if (!readOnlyRef.current && mod && ev.shiftKey && key === 'v') {
         navigator.clipboard?.readText().then((text) => {
           if (text) send({ type: 'input', sessionId, data: text });
         }).catch(() => {});
@@ -136,9 +147,10 @@ export default function Terminal({ session, active, readOnly = false, onLocalLin
 
       return true;
     });
-    // §7d: in readOnly, never wire onData → `input`. (disableStdin already blocks
-    // xterm's own echo path; skipping this is what guarantees zero `input` frames.)
-    if (!readOnly) term.onData((data: string) => send({ type: 'input', sessionId, data }));
+    // §7d/§7: onData is wired once (mount), but gated on the LIVE readOnly ref so a view-only
+    // terminal never emits an `input` frame. (disableStdin already blocks xterm's own input path
+    // when readOnly; this ref-gate is the belt-and-suspenders that also covers a live toggle.)
+    term.onData((data: string) => { if (readOnlyRef.current) return; send({ type: 'input', sessionId, data }); });
 
     termRef.current = term;
     fitRef.current = fit;
@@ -178,24 +190,34 @@ export default function Terminal({ session, active, readOnly = false, onLocalLin
     const host = hostRef.current!;
     const onContextMenu = (ev: MouseEvent) => {
       ev.preventDefault();
+      if (readOnlyRef.current) return; // §7 view-only: right-click paste also emits input
       navigator.clipboard?.readText().then((text) => {
         if (text) send({ type: 'input', sessionId, data: text });
       }).catch(() => {});
     };
-    if (!readOnly) host.addEventListener('contextmenu', onContextMenu);
+    host.addEventListener('contextmenu', onContextMenu);
 
     return () => {
       off();
       ro.disconnect();
       if (roFrame) cancelAnimationFrame(roFrame);
       window.removeEventListener('resize', onWinResize);
-      if (!readOnly) host.removeEventListener('contextmenu', onContextMenu);
+      host.removeEventListener('contextmenu', onContextMenu);
       term.dispose();
       termRef.current = null;
       fitRef.current = null;
     };
+    // Keyed on sessionId ONLY — NOT readOnly — so toggling view-only never re-mounts/re-attaches
+    // (that would double-replay scrollback). readOnly is applied live by the effect below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId, readOnly]);
+  }, [sessionId]);
+
+  // §7 — apply view-only LIVE when readOnly toggles (project disabled/re-added): flip xterm's
+  // stdin block on the already-mounted instance. No re-attach (attach-once preserved).
+  useEffect(() => {
+    const term = termRef.current;
+    if (term) term.options.disableStdin = readOnly;
+  }, [readOnly]);
 
   // Activation is a pure show/hide toggle — NEVER a re-attach (that would
   // double-replay scrollback). On becoming active, run the resize-nudge.
@@ -205,11 +227,22 @@ export default function Terminal({ session, active, readOnly = false, onLocalLin
   }, [active]);
 
   return (
-    <div
-      ref={hostRef}
-      data-session-id={sessionId}
-      data-testid={`terminal-${sessionId}`}
-      className={`absolute inset-0 p-1.5 ${active ? '' : 'term-hidden'}`}
-    />
+    <>
+      <div
+        ref={hostRef}
+        data-session-id={sessionId}
+        data-testid={`terminal-${sessionId}`}
+        className={`absolute inset-0 p-1.5 ${active ? '' : 'term-hidden'}`}
+      />
+      {active && readOnly && readOnlyLabel && (
+        <div
+          data-testid={`terminal-viewonly-${sessionId}`}
+          className="absolute top-0 inset-x-0 z-10 flex items-center gap-2 px-3 py-1 text-[11px] font-mono"
+          style={{ background: 'rgba(255,155,90,.14)', borderBottom: '1px solid rgba(255,155,90,.4)', color: '#ffb27a' }}
+        >
+          <span aria-hidden>⊘</span><span>View only — {readOnlyLabel}</span>
+        </div>
+      )}
+    </>
   );
 }

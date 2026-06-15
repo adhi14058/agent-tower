@@ -10,7 +10,7 @@ import type { Session, SpawnInput, SessionStatus } from './types';
 // lib (CommonJS, allowJs → typed `any` across this boundary).
 const { sanitizeSeg, slugify, psegFor } = require('../lib/vault/paths');
 const { sessionDir, artifactsDir } = require('../lib/vault/layout');
-const { writeSessionMeta, defaultSessionMeta, ensureFeature, bumpNextIndex, readFeatureMeta } = require('../lib/vault/meta');
+const { writeSessionMeta, defaultSessionMeta, ensureFeature, bumpNextIndex, readFeatureMeta, writeFeatureMeta } = require('../lib/vault/meta');
 const { reindexSession, getWebIndex } = require('../lib/vault/webindex');
 const { isInternalPath } = require('../lib/ops/internalProject');
 const { trackProject } = require('../lib/projects');
@@ -118,6 +118,13 @@ function spawnSession(project: SpawnInput): Session {
       feat = ensureFeature('Untracked', 'untracked');
     }
     pseg = psegForPath(project.path);
+    // Keep the feature's ACTIVE project set in sync: spawning into a project makes it active
+    // (pinned). Disabling a project is only ever an explicit modal removal — never a spawn
+    // side-effect. (Untracked has no pinned set — every project it touches is active.)
+    if (fid !== 'untracked') {
+      feat.pinnedProjects = Array.isArray(feat.pinnedProjects) ? feat.pinnedProjects : [];
+      if (!feat.pinnedProjects.includes(pseg)) { feat.pinnedProjects.push(pseg); writeFeatureMeta(fid, feat); }
+    }
     const n = bumpNextIndex(fid);
     const name = `${feat.slug || slugify(feat.name)}-${n}`;
     meta = defaultSessionMeta({

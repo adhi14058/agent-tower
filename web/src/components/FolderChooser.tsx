@@ -8,7 +8,7 @@ import Modal from './Modal';
 
 interface FsEntry { name: string; path: string; isGit: boolean }
 interface FsList { path: string; parent: string | null; home: string; entries: FsEntry[] }
-interface LinkedProject { name: string; path: string; isGit?: boolean }
+interface LinkedProject { name: string; path: string; isGit?: boolean; pseg?: string }
 
 export default function FolderChooser({
   onClose, onLinked,
