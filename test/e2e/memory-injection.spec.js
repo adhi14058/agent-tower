@@ -74,7 +74,9 @@ test('7: SessionStart context = standing instruction + 3 stacked digests (no ses
     seedDigest(srv, 'features/auth/digest.md', 'FEAT: JWT chosen');
     const r = await post(srv.baseURL, `/api/sessions/${s.id}/transcript`, { transcriptId: 't1', source: 'startup' });
     const ctx = r.json.context;
-    expect(ctx).toContain('capture once per turn');     // standing instruction (§1.3)
+    expect(ctx).toContain('Capture once per turn');     // standing instruction (§7a PREAMBLE)
+    expect(ctx).toContain('never write the same fact to two scopes'); // §7a routing rule
+    expect(ctx).toContain('## about this workspace (Agent Tower)');   // §7b self-awareness primer (default on)
     expect(ctx).toContain('## preferences');
     expect(ctx).toContain(`## project · ${s.project}`);
     expect(ctx).toContain('## feature · auth');
@@ -117,6 +119,24 @@ test('8: §17 backstop — startup/resume folds + clears pending into the Sessio
     expect(r.json.context).toContain('pending memory updates');
     expect(r.json.context).toContain('backstop fact');
     expect(fs.readFileSync(pendingFile(srv, s.id), 'utf8')).toBe(''); // cleared after folding
+  } finally { await srv.stop(); }
+});
+
+test('8b: §7b self-awareness primer is injected by default and omitted when selfAwareness off', async () => {
+  const srv = await startServer();
+  try {
+    const s = await newSession(srv.baseURL, { feature: 'Auth' });
+    // default on → primer present (key on a primer-UNIQUE phrase; list_siblings/open_picker are
+    // not in the PREAMBLE, so they discriminate the primer from the capture preamble).
+    const on = await post(srv.baseURL, `/api/sessions/${s.id}/transcript`, { transcriptId: 'sa1', source: 'startup' });
+    expect(on.json.context).toContain('## about this workspace (Agent Tower)');
+    expect(on.json.context).toContain('list_siblings');
+    expect(on.json.context).toContain('open_picker');
+    // toggle off → primer omitted; the capture preamble (gated separately) is unaffected
+    await api(srv.baseURL, 'PATCH', '/api/settings', { selfAwareness: false });
+    const off = await post(srv.baseURL, `/api/sessions/${s.id}/transcript`, { transcriptId: 'sa2', source: 'startup' });
+    expect(off.json.context).not.toContain('## about this workspace (Agent Tower)');
+    expect(off.json.context).toContain('Capture once per turn'); // PREAMBLE still present (perTurnCapture on)
   } finally { await srv.stop(); }
 });
 

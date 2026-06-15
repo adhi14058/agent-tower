@@ -50,7 +50,7 @@ test('session-start.sh reconciles transcript+status and emits additionalContext'
     // The hook emitted the SessionStart additionalContext JSON (3-layer + standing instruction).
     const parsed = JSON.parse(out);
     expect(parsed.hookSpecificOutput.hookEventName).toBe('SessionStart');
-    expect(parsed.hookSpecificOutput.additionalContext).toContain('capture once per turn');
+    expect(parsed.hookSpecificOutput.additionalContext).toContain('Capture once per turn');
     expect(parsed.hookSpecificOutput.additionalContext).toContain('STANDING-FACT');
 
     // The server received the transcript reconcile (transcriptId mapped). A `session-start`

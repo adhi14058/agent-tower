@@ -5,6 +5,7 @@
 // `wired:true` and render an interactive control; the rest render a disabled `soon`
 // badge so a saved-but-inert toggle never looks functional. Wired today:
 //   - perTurnCapture: lib/vault/context.js gates the SessionStart preamble on it (this plan).
+//   - selfAwareness:  lib/vault/context.js gates the §7b self-awareness primer on it.
 //   - aiAutoRename:   rendered interactive so the page can flip it; its real consumer
 //                     (the first-Stop auto-rename in server/registry.ts) is a follow-on
 //                     and currently ungated — saved-but-inert until then.
@@ -22,6 +23,7 @@ const CATEGORIES: { title: string; keys: Knob[] }[] = [
   ] },
   { title: 'Memory', keys: [
     { key: 'perTurnCapture', label: 'Per-turn capture', type: 'bool', wired: true },
+    { key: 'selfAwareness', label: 'Inject a short self-awareness primer at session start', type: 'bool', wired: true },
     { key: 'crossProjectSharing', label: 'Cross-project sharing (default)', type: 'bool' },
     { key: 'consolidateThreshold', label: 'Consolidate threshold', type: 'number' },
     { key: 'nightlyConsolidate', label: 'Nightly consolidate', type: 'bool' },
