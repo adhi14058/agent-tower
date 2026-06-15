@@ -40,7 +40,9 @@ export default function ArtifactCard({
       data-selected={selected ? 'true' : 'false'}
       onClick={() => onOpen?.(a)}
       className={
-        'group text-left rounded border bg-bg-1 overflow-hidden transition-colors '
+        // §6b card surface (--surface) + §6c elevation: cards lift on hover (translate-y +
+        // shadow + accent-tinted border). transition-all so the lift + border animate together.
+        'group text-left rounded border bg-surface shadow-card overflow-hidden transition-all hover:-translate-y-0.5 hover:shadow-overlay '
         + (selected ? 'border-accent' : 'border-border-1 hover:border-accent')
       }
     >

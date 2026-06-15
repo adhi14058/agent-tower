@@ -11,11 +11,14 @@ html, body, #root {
 }
 
 body {
-  background: var(--bg-0);
+  /* §6b — the app backdrop is a per-theme gradient (Aurora's aurora wash; Slate Pro's flat
+     wash). Token-driven so a theme swap re-points it. fixed so it doesn't scroll/tile. */
+  background: var(--app-backdrop, var(--bg-0));
+  background-attachment: fixed;
   color: var(--text-1);
   font-family: var(--font-ui);
-  font-size: 15px;          /* Slate: larger type scale (the old theme read too compact) */
-  line-height: 1.6;         /* looser UI line-height (Appendix A) */
+  font-size: 15px;          /* larger type scale (the old theme read too compact) */
+  line-height: 1.6;         /* looser UI line-height */
   -webkit-font-smoothing: antialiased;
 }
 
@@ -94,3 +97,90 @@ body {
 .markdown th { background: color-mix(in srgb, var(--bg-0) 50%, transparent); font-weight: 600; }
 .markdown hr { border: none; border-top: 1px solid var(--border-2); margin: 0.8em 0; }
 .markdown img { max-width: 100%; }
+
+/* ════════════════════════════════════════════════════════════════════════════════
+   GLASS DISCIPLINE (§6c) — mild glass ONLY on floating layers, driven by the overlay
+   TOKENS so a theme opts in/out (Slate Pro → opaque bg + --overlay-blur:0 = no glass).
+   NEVER applied to text-dense content or the always-mounted terminal layer.
+   ════════════════════════════════════════════════════════════════════════════════ */
+
+/* Top bar — barely glass (blur ~6px). */
+.glass-bar {
+  background: var(--topbar-bg);
+  backdrop-filter: blur(var(--topbar-blur));
+  -webkit-backdrop-filter: blur(var(--topbar-blur));
+}
+
+/* Drawers / modals / ⌘K palette / context menu / toast / rail-hover — mild glass. */
+.glass-overlay {
+  background: var(--overlay-bg);
+  backdrop-filter: blur(var(--overlay-blur));
+  -webkit-backdrop-filter: blur(var(--overlay-blur));
+}
+
+/* The dim scrim behind modals & drawers. */
+.glass-scrim {
+  background: var(--scrim-bg);
+  backdrop-filter: blur(var(--scrim-blur));
+  -webkit-backdrop-filter: blur(var(--scrim-blur));
+}
+
+/* Active/selected row (§6b): tinted gradient + an inset accent bar. */
+.active-row {
+  background: var(--row-active-bg);
+  box-shadow: var(--row-active-bar);
+}
+
+/* Primary button (§6b): accent gradient + glow + contrast fg. */
+.btn-primary {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-fg);
+  box-shadow: var(--accent-glow);
+}
+
+/* The working-status dot pulse (§6d / §6e). Disabled under reduced-motion. */
+@keyframes statusPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+.status-pulse { animation: statusPulse 1.4s ease-in-out infinite; }
+
+/* Shared overlay motion (§6c). Used by modals/drawers/palette; the keyframes live in the
+   Tailwind config (animate-modalIn / animate-drawerIn / animate-panelFade). */
+
+/* ── §6e GUARDRAILS ──────────────────────────────────────────────────────────────
+   1) prefers-reduced-motion → disable scale/slide transitions and the working-dot pulse
+      (state changes become instant). */
+@media (prefers-reduced-motion: reduce) {
+  .status-pulse { animation: none; }
+  .animate-modalIn,
+  .animate-drawerIn,
+  .animate-panelFade { animation: none !important; }
+  /* Neutralize the overlay motion variables so any duration-token consumer is instant. */
+  :root {
+    --motion-modal: 0ms;
+    --motion-drawer: 0ms;
+    --motion-panel: 0ms;
+  }
+}
+
+/* 2) backdrop-filter unsupported → drop to a solid (opaque) overlay surface so text on
+      glass never sits on a translucent-only background (legibility). We bump the alpha to
+      full by layering an opaque fallback under the token bg. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-bar,
+  .glass-overlay { background-color: var(--bg-1); }
+  .glass-scrim { background-color: var(--scrim-bg); }
+}
+
+/* 3) "reduce transparency" SETTING (§6e) — when on, <html data-reduce-transparency="true">
+      forces every floating layer fully opaque + blur 0 (an accessibility / perf escape
+      hatch, independent of the OS preference). */
+:root[data-reduce-transparency="true"] {
+  --overlay-bg: var(--bg-1);
+  --overlay-blur: 0px;
+  --topbar-bg: var(--bg-1);
+  --topbar-blur: 0px;
+  --scrim-bg: rgba(0, 0, 0, 0.6);
+  --scrim-blur: 0px;
+}

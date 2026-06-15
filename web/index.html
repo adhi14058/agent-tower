@@ -1,9 +1,27 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="aurora-solid">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Agent Control Tower</title>
+    <!-- Pre-paint theme stamp (v6 §6a/§6e) — re-point data-theme + reduce-transparency
+         from the persisted client choice BEFORE first paint, so a non-default theme never
+         flashes Aurora on load. The React side keeps these in sync with the server's
+         settings.json afterwards. Wrapped in try/catch so a locked-down storage never
+         blanks the page. -->
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('tower.theme');
+          if (t === 'aurora-solid' || t === 'slate-pro') {
+            document.documentElement.setAttribute('data-theme', t);
+          }
+          if (localStorage.getItem('tower.reduceTransparency') === '1') {
+            document.documentElement.setAttribute('data-reduce-transparency', 'true');
+          }
+        } catch (e) { /* storage blocked — keep the default Aurora Solid */ }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

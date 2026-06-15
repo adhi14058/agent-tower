@@ -140,7 +140,7 @@ export default function Rail({
         data-testid="rail-scrim"
         aria-hidden
         className={'absolute inset-0 z-40 transition-opacity duration-200 pointer-events-none '
-          + (blurActive ? 'opacity-100 backdrop-blur-[3px] bg-[rgba(8,6,26,0.18)]' : 'opacity-0')}
+          + (blurActive ? 'opacity-100 glass-scrim' : 'opacity-0')}
       />
 
       {/* The rail — an absolute LEFT drawer. At rest it is COLLAPSED_W and looks like a normal
@@ -151,7 +151,7 @@ export default function Rail({
         data-testid="rail"
         data-expanded={expanded ? 'true' : 'false'}
         className={'absolute left-0 top-0 bottom-0 z-50 flex flex-col items-stretch py-2 bg-bg-1 border-r border-border-1 select-none overflow-hidden transition-[width] duration-150 ease-out'
-          + (expanded ? ' shadow-[6px_0_22px_rgba(6,4,24,0.45)]' : '')}
+          + (expanded ? ' shadow-overlay' : '')}
         style={{ width: expanded ? EXPANDED_W : COLLAPSED_W }}
         onMouseEnter={onEnter}
         onMouseLeave={onLeave}
@@ -188,8 +188,8 @@ export default function Rail({
                 <span
                   data-testid={`rail-feature-dot-${f.id}`}
                   data-status={roll}
-                  className={'absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-bg-1 ' + (roll === 'working' ? 'animate-pulse' : '')}
-                  style={{ background: dot, boxShadow: STATUS_GLOW[roll] ? `0 0 4px ${dot}` : undefined }}
+                  className={'absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-bg-1 ' + (roll === 'working' ? 'status-pulse' : '')}
+                  style={{ background: dot, boxShadow: STATUS_GLOW[roll] ? `0 0 8px ${dot}` : undefined }}
                 />
                 {needs && (
                   <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-warn" data-testid={`rail-feature-needs-${f.id}`} aria-hidden />

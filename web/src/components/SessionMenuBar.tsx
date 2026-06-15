@@ -163,7 +163,7 @@ export default function SessionMenuBar({ session, features, onRenamed, onClose, 
           ⋯
         </button>
         {menuOpen && (
-          <div role="menu" className="absolute right-0 top-7 z-30 w-40 rounded-sm border border-border-2 bg-bg-1 py-1 shadow-xl">
+          <div role="menu" className="glass-overlay animate-panelFade absolute right-0 top-7 z-30 w-40 rounded-md border border-border-hairline py-1 shadow-overlay">
             {([
               ['rename', 'Rename'],
               ['duplicate', 'Duplicate'],
@@ -185,8 +185,8 @@ export default function SessionMenuBar({ session, features, onRenamed, onClose, 
       {/* git-diff drawer (moved here from the removed Diff tab) */}
       {diffOpen && (
         <div className="fixed inset-0 z-50 flex justify-end" data-testid="diff-drawer">
-          <div className="absolute inset-0 bg-black/50" onClick={() => setDiffOpen(false)} aria-hidden />
-          <div role="dialog" aria-label="Git diff" className="relative w-[min(720px,90vw)] h-full bg-bg-1 border-l border-border-2 shadow-2xl flex flex-col">
+          <div className="glass-scrim absolute inset-0" onClick={() => setDiffOpen(false)} aria-hidden />
+          <div role="dialog" aria-label="Git diff" className="glass-overlay animate-drawerIn relative w-[min(720px,90vw)] h-full border-l border-border-hairline shadow-overlay flex flex-col">
             <div className="flex items-center justify-between px-3 h-9 border-b border-border-1 shrink-0">
               <span className="font-mono text-text-2 text-xs"># git diff · {title}</span>
               <button type="button" onClick={() => setDiffOpen(false)} aria-label="Close diff" className="px-1.5 py-0.5 rounded-sm border border-border-2 text-text-2 hover:border-accent hover:text-text-1 transition-colors">×</button>

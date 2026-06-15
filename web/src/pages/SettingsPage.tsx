@@ -12,6 +12,7 @@
 // Restart (`restart:true`) knobs are persisted and take effect next spawn/boot.
 import { useEffect, useState } from 'react';
 import Modal from '../components/Modal';
+import { applyTheme, applyReduceTransparency } from '../lib/theme';
 
 type Settings = Record<string, any>;
 interface Knob { key: string; label: string; type: 'bool' | 'number' | 'text' | 'select'; opts?: string[]; restart?: boolean; wired?: boolean }
@@ -48,7 +49,11 @@ const CATEGORIES: { title: string; keys: Knob[] }[] = [
     { key: 'newArtifactAutoOpen', label: 'New-artifact auto-open', type: 'select', opts: ['pill', 'inline', 'main'] },
   ] },
   { title: 'Appearance', keys: [
-    { key: 'theme', label: 'Theme', type: 'select', opts: ['slate-dark'] },
+    // §6a — Aurora Solid (default) + Slate Pro (the calm alternate). Selecting re-points
+    // data-theme on <html>; adding a theme later = author a token set in tokens.css.
+    { key: 'theme', label: 'Theme', type: 'select', opts: ['aurora-solid', 'slate-pro'], wired: true },
+    // §6e guardrail — force every floating layer opaque (drop glass/blur) for accessibility/perf.
+    { key: 'reduceTransparency', label: 'Reduce transparency (opaque overlays)', type: 'bool', wired: true },
     { key: 'terminalFontSize', label: 'Terminal font size', type: 'number' },
     { key: 'density', label: 'Density', type: 'select', opts: ['comfortable', 'compact'] },
   ] },
@@ -177,6 +182,11 @@ export default function SettingsPage() {
   useEffect(() => { fetch('/api/settings').then((r) => r.json()).then(setS).catch(() => {}); }, []);
   const save = (key: string, value: any) => {
     setS((prev) => ({ ...(prev || {}), [key]: value }));
+    // §6a/§6e — apply theme changes to <html> IMMEDIATELY so the switch is instant (don't
+    // wait for the PATCH round-trip / the `tower:settings` refetch). The PATCH still persists
+    // it server-side, and App's load() re-applies on the broadcast (idempotent).
+    if (key === 'theme') applyTheme(value);
+    if (key === 'reduceTransparency') applyReduceTransparency(value);
     fetch('/api/settings', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ [key]: value }) })
       // Notify live consumers (App refetches /api/settings → the Rail's hover delay/pin etc.
       // update without a page reload).

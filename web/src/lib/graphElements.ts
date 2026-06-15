@@ -14,14 +14,17 @@ import type { GraphEdge, GraphNode } from '../types';
 // cycle through these; the colors stay on the green→teal phosphor band so the graph
 // reads as one organism, not a rainbow. Resolved from CSS so a theme change flows
 // through automatically (falls back to the literal token values headless).
+// Aurora Solid token values (the default theme) — the headless fallback when getComputedStyle
+// can't resolve the var (the live path reads the active theme's vars, so a theme swap flows
+// through automatically).
 const FALLBACKS: Record<string, string> = {
-  '--accent': '#62a8ea',
-  '--text-1': '#dde3ec',
-  '--text-2': '#93a0b1',
-  '--text-3': '#62707f',
-  '--bg-0': '#1b2027',
-  '--bg-2': '#2b333f',
-  '--border-2': '#3a4452',
+  '--accent': '#8a9bff',
+  '--text-1': '#e9ecff',
+  '--text-2': '#aab0d8',
+  '--text-3': '#868cba',
+  '--bg-0': '#10142a',
+  '--bg-2': '#1d2247',
+  '--border-2': '#3a4170',
 };
 
 function token(name: string): string {
@@ -32,16 +35,17 @@ function token(name: string): string {
   return FALLBACKS[name] || '#62a8ea';
 }
 
-// A small, stable community palette keyed off the Slate ramp (cluster colors keyed
-// off --accent / --text-*, low-sat so they read as one family).
+// A small, stable community palette keyed off the active theme ramp (cluster colors off
+// --accent / --text-*, low-sat so they read as one family — the Aurora accent→cyan band by
+// default). Literals lean on the Aurora token values so headless renders stay on-family.
 export function communityPalette(): string[] {
   return [
-    token('--accent'),   // soft blue
-    token('--text-2'),   // muted slate
-    '#7fbcf2',           // accent-soft lean
-    '#6cc18f',           // --ok green lean
-    token('--text-3'),   // dim slate
-    '#8aa0c0',           // cool slate
+    token('--accent'),   // accent (Aurora indigo)
+    token('--text-2'),   // muted ramp
+    '#5ad6ff',           // accent-soft (cyan) lean
+    '#73ffc6',           // status-new (mint) lean
+    token('--text-3'),   // dim ramp
+    '#8a9bff',           // accent lean
   ];
 }
 

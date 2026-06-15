@@ -70,11 +70,14 @@ export default function Terminal({ session, active, readOnly = false, onLocalLin
       // browsers (no JBM) still render a real monospace grid.
       fontFamily: '"JetBrains Mono", ui-monospace, monospace',
       fontSize: 13.5, // Slate: terminal ~13.5px
+      // §6b — Aurora Solid terminal well (always SOLID, never glass). xterm renders to
+      // canvas and can't read CSS vars, so these mirror the token values literally; the
+      // terminal is theme-invariant by design (a deep dark well legible in any theme).
       theme: {
-        background: '#161a20', // --bg-terminal (its own surface, deeper than the app)
-        foreground: '#dde3ec', // --text-1
-        cursor: '#62a8ea',     // --accent (soft blue)
-        selectionBackground: '#3a4452', // --border-2
+        background: '#070b16', // --bg-terminal (Aurora dense well)
+        foreground: '#c9d4e6', // terminal text (the ref's terminal fg)
+        cursor: '#8a9bff',     // --accent
+        selectionBackground: '#2a3056', // --border-1
       },
       scrollback: 10000,
     });

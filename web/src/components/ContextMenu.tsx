@@ -44,7 +44,7 @@ export function ContextMenuProvider({ children }: { children: ReactNode }) {
         <div
           data-testid="context-menu"
           role="menu"
-          className="fixed z-50 min-w-[160px] bg-bg-1 border border-border-2 rounded-md shadow-2xl py-1"
+          className="glass-overlay animate-panelFade fixed z-50 min-w-[160px] border border-border-hairline rounded-md shadow-overlay py-1"
           style={{ left: Math.min(menu.x, window.innerWidth - 180), top: Math.min(menu.y, window.innerHeight - 8 - menu.items.length * 28) }}
           onClick={(e) => e.stopPropagation()}
         >

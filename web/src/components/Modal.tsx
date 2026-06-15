@@ -31,7 +31,7 @@ export default function Modal({ title, onCancel, children, testid = 'modal' }: M
   return (
     <div
       data-testid={`${testid}-backdrop`}
-      className="fixed inset-0 z-50 grid place-items-center bg-bg-0/70 backdrop-blur-[1px]"
+      className="glass-scrim fixed inset-0 z-50 grid place-items-center"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}
     >
       <div
@@ -40,7 +40,7 @@ export default function Modal({ title, onCancel, children, testid = 'modal' }: M
         aria-modal="true"
         aria-label={title || 'Dialog'}
         data-testid={testid}
-        className="min-w-[320px] max-w-[480px] rounded-sm border border-border-2 bg-bg-1 shadow-xl font-mono"
+        className="glass-overlay animate-modalIn min-w-[320px] max-w-[480px] rounded-md border border-border-hairline shadow-modal font-mono"
         onMouseDown={(e) => e.stopPropagation()}
       >
         {title && (

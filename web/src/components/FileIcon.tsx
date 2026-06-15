@@ -81,7 +81,7 @@ export default function FileIcon({ name, isDir, open, className }: FileIconProps
           />
         )}
         {special && (
-          <text x="8.2" y="11" textAnchor="middle" fontSize="6" fill="var(--bg-1, #11161d)" fontWeight="700">
+          <text x="8.2" y="11" textAnchor="middle" fontSize="6" fill="var(--bg-1, #141833)" fontWeight="700">
             {special}
           </text>
         )}

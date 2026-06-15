@@ -1,36 +1,161 @@
-/* Slate design tokens — spec v4 Appendix A, verbatim. A modern IDE-style dark
-   (cool blue-grey, soft blue accent), replacing Phosphor. IBM Plex Sans for UI
-   chrome, JetBrains Mono for terminal/code; both fall back to system fonts so the
-   headless tests pass regardless of network. */
+/* Design tokens — the single source of truth for every visual value (v6 §6a).
+   A THEME = one token set under `:root[data-theme="…"]`. The Tailwind config maps the
+   semantic names (bg-0/1/2, surface, text-1/2/3, border-1/2, accent*, status-*, ok/warn/err)
+   onto these `var(--…)`, so switching `data-theme` on <html> re-points everything with ZERO
+   component edits.
+
+   Two themes ship:
+     - aurora-solid (DEFAULT) — Aurora Solid + mild glass (§6b/§6c/§6d).
+       Ref: docs/superpowers/design-refs/2026-06-14-aurora-solid-theme.html
+     - slate-pro — the calm alternate (Linear/Vercel near-monochrome, NO glass: opaque
+       overlays + --overlay-blur:0).
+       Ref: docs/superpowers/design-refs/2026-06-14-alt-themes-slate-pro.html
+
+   Fonts fall back to system so the headless tests pass regardless of network. */
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
+/* ── Theme-invariant tokens (fonts, radii, spacing, motion) ───────────────────── */
 :root {
-  --bg-0: #1b2027;
-  --bg-1: #222933;
-  --bg-2: #2b333f;
-  --bg-terminal: #161a20;            /* slightly deeper than the app so the terminal reads as its own surface */
-
-  --text-1: #dde3ec;
-  --text-2: #93a0b1;
-  --text-3: #62707f;
-
-  --border-1: #2c343f;
-  --border-2: #3a4452;
-
-  --accent: #62a8ea;                 /* soft blue */
-  --accent-soft: #7fbcf2;            /* hover/emphasis */
-  --accent-bg: #1a2e44;              /* tinted fill behind active rail/pills */
-  --accent-text: #0c1620;            /* contrast text on an accent fill */
-
-  --ok: #6cc18f;                     /* active */
-  --warn: #e0b15c;                   /* needs-you / working */
-  --err: #e0726f;                    /* exited / failed */
-
   --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --radius: 8px;
+  --radius: 9px;
   --radius-sm: 6px;
   --radius-md: 8px;
-  --gap: 14px;                       /* generous; rows, rail avatars, panel padding all open */
+  --gap: 14px;
+
+  /* Motion grammar (§6c) — one shared set. Reduced-motion (§6e) zeroes these. */
+  --motion-modal: 150ms;   /* modal scale+fade 95→100% */
+  --motion-drawer: 160ms;  /* drawer slide-in */
+  --motion-panel: 140ms;   /* panel fade */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════════
+   AURORA SOLID — the default theme (§6b). Solid chrome + content, neon glow on
+   status/active/focus, a subtle backdrop gradient, mild glass ONLY on floating layers.
+   ═══════════════════════════════════════════════════════════════════════════════ */
+:root,
+:root[data-theme="aurora-solid"] {
+  /* Surfaces (solid). rail/column/panel share #141833; cards a touch lighter. */
+  --bg-0: #10142a;          /* deep base / dense wells behind cards */
+  --bg-1: #141833;          /* rail · column · panels (the primary chrome surface) */
+  --bg-2: #1d2247;          /* hover / raised rows / kbd chips (lifted off bg-1) */
+  --surface: #171b3a;       /* card surface (§6b "card") */
+  --bg-terminal: #070b16;   /* terminal / dense well — ALWAYS solid (§6b) */
+
+  /* Text ramp (§6b). */
+  --text-1: #e9ecff;
+  --text-2: #aab0d8;
+  --text-3: #868cba;
+
+  /* Borders. border-1 = structural; border-2 = stronger/raised; hairline = on glass. */
+  --border-1: #2a3056;
+  --border-2: #3a4170;
+  --hairline: rgba(255, 255, 255, 0.10);
+
+  /* Accent (§6b). */
+  --accent: #8a9bff;
+  --accent-soft: #5ad6ff;   /* the cyan end of the accent gradient */
+  --accent-bg: rgba(138, 155, 255, 0.18);  /* tinted fill behind active pills / glow ref */
+  --accent-text: #0c1030;   /* contrast text on an accent fill (§6b primary-button fg) */
+  --accent-glow: 0 0 13px rgba(138, 155, 255, 0.6);
+
+  /* App backdrop gradient (§6b). */
+  --app-backdrop: linear-gradient(150deg, #120e30 0%, #0c1736 55%, #0b2030 100%);
+
+  /* Active row (§6b): tinted gradient + an inset 3px accent bar. */
+  --row-active-bg: linear-gradient(90deg, rgba(138, 155, 255, 0.20), rgba(90, 214, 255, 0.05));
+  --row-active-bar: inset 3px 0 0 var(--accent);
+
+  /* Primary button gradient (§6b). */
+  --btn-primary-bg: linear-gradient(135deg, #8a9bff, #5ad6ff);
+  --btn-primary-fg: #0c1030;
+
+  /* Status palette (§6d). needs-you (pink) ≠ error (orange) — deliberately distinct. */
+  --status-needs-you: #ff6196;
+  --status-working: #5ad6ff;
+  --status-new: #73ffc6;
+  --status-idle: rgba(220, 224, 255, 0.40);
+  --status-error: #ff9b5a;
+  --status-inactive: rgba(150, 160, 200, 0.32);
+
+  /* Semantic ok/warn/err (legacy names still used by some chrome — keep on-theme). */
+  --ok: #73ffc6;
+  --warn: #ff6196;
+  --err: #ff6196;
+
+  /* Elevation steps (§6c): card → overlay (deeper) → modal (deepest). */
+  --shadow-card: 0 8px 22px rgba(6, 4, 24, 0.45);
+  --shadow-overlay: 0 18px 44px rgba(0, 0, 0, 0.50);
+  --shadow-modal: 0 24px 60px rgba(0, 0, 0, 0.60), 0 0 0 1px rgba(138, 155, 255, 0.14);
+
+  /* Glass discipline as a TOKEN (§6a/§6c) — only floating layers read these.
+     A theme opts out of glass by setting --overlay-blur:0 + an opaque --overlay-bg. */
+  --overlay-bg: rgba(20, 24, 54, 0.80);     /* drawers / modals / palette / menu / rail-hover */
+  --overlay-blur: 10px;
+  --topbar-bg: rgba(20, 24, 52, 0.82);      /* top bar — barely glass */
+  --topbar-blur: 6px;
+  --scrim-bg: rgba(8, 6, 26, 0.46);         /* dim scrim behind modals/drawers */
+  --scrim-blur: 3px;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════════
+   SLATE PRO — the calm alternate (Linear/Vercel near-monochrome). One cool indigo
+   accent, depth from elevation not color. NO glass: opaque overlays, --overlay-blur:0.
+   ═══════════════════════════════════════════════════════════════════════════════ */
+:root[data-theme="slate-pro"] {
+  --bg-0: #0c0d10;
+  --bg-1: #141519;          /* rail · column · panels */
+  --bg-2: #1c1e24;          /* hover / raised rows */
+  --surface: #16171c;       /* card surface */
+  --bg-terminal: #070809;   /* terminal well */
+
+  --text-1: #e6e8ec;
+  --text-2: #a4a9b4;
+  --text-3: #787c86;
+
+  --border-1: #23252b;
+  --border-2: #2f323b;
+  --hairline: rgba(255, 255, 255, 0.06);
+
+  --accent: #6e8bff;
+  --accent-soft: #8aa0ff;
+  --accent-bg: rgba(110, 139, 255, 0.12);
+  --accent-text: #0c0d10;
+  --accent-glow: 0 0 0 transparent;   /* calm: no neon glow on the accent */
+
+  /* A flat, very subtle vertical wash — not the Aurora aurora. */
+  --app-backdrop: linear-gradient(180deg, #0d0e12 0%, #0a0b0e 100%);
+
+  --row-active-bg: rgba(110, 139, 255, 0.10);
+  --row-active-bar: inset 2px 0 0 var(--accent);
+
+  --btn-primary-bg: var(--accent);
+  --btn-primary-fg: #ffffff;
+
+  /* Calmer status hues (desaturated), still 6 distinct states. */
+  --status-needs-you: #e5618a;
+  --status-working: #5b9bd5;
+  --status-new: #5cc99a;
+  --status-idle: rgba(200, 206, 220, 0.34);
+  --status-error: #d9904a;
+  --status-inactive: rgba(140, 148, 168, 0.30);
+
+  --ok: #5cc99a;
+  --warn: #e5618a;
+  --err: #e5618a;
+
+  --shadow-card: 0 3px 10px rgba(0, 0, 0, 0.40);
+  --shadow-overlay: 0 10px 30px rgba(0, 0, 0, 0.55);
+  --shadow-modal: 0 18px 44px rgba(0, 0, 0, 0.6);
+
+  /* NO glass: opaque overlays, zero blur. The .glass-* utilities still apply, but with
+     these values they render as plain opaque surfaces (the discipline is a token). */
+  --overlay-bg: #16171c;
+  --overlay-blur: 0px;
+  --topbar-bg: #141519;
+  --topbar-blur: 0px;
+  --scrim-bg: rgba(0, 0, 0, 0.55);
+  --scrim-blur: 0px;
 }

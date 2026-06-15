@@ -36,6 +36,7 @@ import { useOps } from './pages/useOps';
 import { onOpenInVault } from './lib/vaultNav';
 import { onOpenArtifactDrawer } from './lib/artifactDrawer';
 import { onMainArtifact, onExpandPanel } from './lib/previewHome';
+import { applyThemeSettings } from './lib/theme';
 import { useTowerSocket } from './hooks/useTowerSocket';
 import {
   getFeatures, getProjects, getSessions, createFeature, spawnSession as apiSpawn,
@@ -229,7 +230,16 @@ export default function App() {
   // (it fires `tower:settings`), so live consumers like the Rail (hover delay / pin) update
   // without a page reload.
   useEffect(() => {
-    const load = () => fetch('/api/settings').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) setRailSettings(d); }).catch(() => {});
+    const load = () => fetch('/api/settings').then((r) => (r.ok ? r.json() : null)).then((d) => {
+      if (d) {
+        setRailSettings(d);
+        // §6a/§6e — apply the persisted theme + reduce-transparency to <html>. This makes the
+        // server's settings.json the durable source of truth (the pre-paint script in
+        // index.html only seeds from localStorage to avoid a flash); a save elsewhere fires
+        // `tower:settings` → this re-applies without a page reload.
+        applyThemeSettings(d);
+      }
+    }).catch(() => {});
     load();
     window.addEventListener('tower:settings', load);
     return () => window.removeEventListener('tower:settings', load);
@@ -812,8 +822,11 @@ export default function App() {
                 over the still-live terminal beneath (no scrim) — otherwise a normal flex sibling. */}
             <div
               style={{ width: panelPx }}
+              // §6c — this panel is TEXT-DENSE content (Artifacts/Notes/Memory), so it stays
+              // SOLID even as an overlay (glass is only for floating chrome). The seam drop
+              // shadow conveys the §5f-ii overlay depth; routed through the elevation token.
               className={'h-full ' + (panelOverlay
-                ? 'absolute right-0 top-0 z-10 bg-bg-1/90 backdrop-blur-md shadow-[-12px_0_28px_rgba(6,4,24,0.45)] border-l border-border-1'
+                ? 'absolute right-0 top-0 z-10 bg-bg-1 shadow-overlay border-l border-border-1'
                 : 'shrink-0')}
               data-testid="panel-region"
               data-panel-scope={panelScope.kind}

@@ -33,8 +33,10 @@ function StatusDot({ status, dormant, testid }: { status: SessionStatus; dormant
       data-testid={testid}
       data-status={dormant ? 'dormant' : status}
       title={dormant ? STATUS_LABEL[status] : status}
-      className={'inline-block w-2 h-2 rounded-full shrink-0' + (status === 'working' && !dormant ? ' animate-pulse' : '')}
-      style={{ background: STATUS_VAR[status], boxShadow: STATUS_GLOW[status] && !dormant ? `0 0 4px ${STATUS_VAR[status]}` : undefined }}
+      // §6d — working pulses (status-pulse is disabled under prefers-reduced-motion, §6e);
+      // glow is 0 0 8px on the glowing states (needs-you/working/new/error), flat otherwise.
+      className={'inline-block w-2 h-2 rounded-full shrink-0' + (status === 'working' && !dormant ? ' status-pulse' : '')}
+      style={{ background: STATUS_VAR[status], boxShadow: STATUS_GLOW[status] && !dormant ? `0 0 8px ${STATUS_VAR[status]}` : undefined }}
     />
   );
 }
@@ -273,8 +275,10 @@ export default function SessionColumn({
         onDrop={() => onDropOn(s.id)}
         onContextMenu={(e) => openMenu(e, sessionMenu(s))}
         className={
+          // §6b — the ACTIVE row uses the tinted gradient + inset 3px accent bar (.active-row);
+          // the border-l-2 transparent keeps the geometry consistent with inactive rows.
           'group flex items-center gap-2 pl-2 pr-1 py-1 text-xs cursor-pointer outline-none border-l-2 -ml-px transition-colors '
-          + (active ? 'border-accent text-text-1 bg-bg-2' : 'border-transparent ' + (dormant ? 'text-text-3' : 'text-text-2 hover:text-text-1'))
+          + (active ? 'border-transparent text-text-1 active-row' : 'border-transparent ' + (dormant ? 'text-text-3' : 'text-text-2 hover:text-text-1'))
           + (grabbed ? ' bg-bg-2 ring-1 ring-accent' : '')
         }
       >

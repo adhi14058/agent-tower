@@ -129,12 +129,12 @@ export default function CommandPalette({
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center" data-testid="command-palette">
-      <div className="absolute inset-0 bg-black/50" onClick={onClose} aria-hidden />
+      <div className="glass-scrim absolute inset-0" onClick={onClose} aria-hidden />
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Search"
-        className="relative mt-24 w-[560px] max-w-[calc(100vw-32px)] max-h-[60vh] flex flex-col rounded-md border border-border-2 bg-bg-1 shadow-2xl overflow-hidden font-mono"
+        className="glass-overlay animate-modalIn relative mt-24 w-[560px] max-w-[calc(100vw-32px)] max-h-[60vh] flex flex-col rounded-md border border-border-hairline shadow-overlay overflow-hidden font-mono"
       >
         <input
           ref={inputRef}

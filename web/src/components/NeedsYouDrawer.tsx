@@ -48,10 +48,10 @@ export default function NeedsYouDrawer({
         aria-label="Close"
         data-testid="needs-you-scrim"
         onClick={onClose}
-        className="absolute inset-0 bg-black/40 cursor-default"
+        className="glass-scrim absolute inset-0 cursor-default"
       />
       {/* panel */}
-      <div className="relative h-full w-[420px] max-w-[92vw] bg-bg-1 border-l border-border-1 shadow-2xl flex flex-col">
+      <div className="glass-overlay animate-drawerIn relative h-full w-[420px] max-w-[92vw] border-l border-border-hairline shadow-overlay flex flex-col">
         <div className="flex items-center px-3 py-2 border-b border-border-1 shrink-0">
           <span className="font-mono text-text-1 text-xs">Needs you</span>
           <button

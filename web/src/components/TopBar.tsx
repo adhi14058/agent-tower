@@ -84,7 +84,7 @@ export default function TopBar({
   return (
     <header
       data-testid="top-bar"
-      className="shrink-0 h-11 flex items-center gap-3 px-3 bg-bg-1 border-b border-border-1 select-none"
+      className="glass-bar shrink-0 h-11 flex items-center gap-3 px-3 border-b border-border-1 select-none"
     >
       {/* brand */}
       <div className="flex items-center gap-1.5 pr-1 shrink-0" data-testid="topbar-brand">
@@ -129,7 +129,8 @@ export default function TopBar({
           data-testid="topbar-add-repo"
           aria-label="Add repo as project"
           title="Add a local repo as a Project"
-          className="flex items-center gap-1.5 px-2 py-1 rounded-md border border-border-2 text-text-3 hover:text-text-1 hover:border-accent transition-colors"
+          // §6b — the primary CTA (the ref's "＋ Add repo" .btn): accent gradient + glow + fg.
+          className="btn-primary flex items-center gap-1.5 px-2.5 py-1 rounded-md font-medium hover:brightness-110 transition-[filter]"
         >
           {AddRepoIcon}
           <span className="text-[11px] font-mono hidden lg:inline">Add repo</span>
