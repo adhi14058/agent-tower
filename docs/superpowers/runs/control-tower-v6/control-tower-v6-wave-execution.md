@@ -140,11 +140,11 @@ plans:
     wave: 5
     isolation: shared
     branch: null
-    status: pending
+    status: done
     depends_on: [P2, P3]
     progress_file: control-tower-v6-P7-progress.md
     status_file: P7-status.json
-    commits: []
+    commits: [32f2a18]
     attempts: { spec_review: 0, code_review: 0, e2e: 0 }
     steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
     note: "Depends P3 (P3 also edits HomePage status); sequential wave. Pure deletion; keep /api/sessions/:id/cost + lib/cost.js + priceTable.js dormant."
@@ -155,11 +155,11 @@ plans:
     wave: 5
     isolation: shared
     branch: null
-    status: pending
+    status: done
     depends_on: [P2]
     progress_file: control-tower-v6-P8-progress.md
     status_file: P8-status.json
-    commits: []
+    commits: [67e556e]
     attempts: { spec_review: 0, code_review: 0, e2e: 0 }
     steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
     note: "Three-pane (§8e): scope rail → adaptive tree → <VaultFileViewer> (built by P9 against frozen P2 prop contract). §8a plumbing hide, §8f VS Code icons, §3b folder-clears-editor, §3c UUID→name."
@@ -170,11 +170,11 @@ plans:
     wave: 5
     isolation: shared
     branch: null
-    status: pending
+    status: done
     depends_on: [P2]
     progress_file: control-tower-v6-P9-progress.md
     status_file: P9-status.json
-    commits: []
+    commits: [e059c65]
     attempts: { spec_review: 0, code_review: 0, e2e: 0 }
     steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
     note: "§8d type-aware renderer registry (md/json/image/svg/html/pdf/csv/code/binary, lazy-loaded, degrade-to-download); §8b JSON editor (highlight/validate/format/tree⇄raw); §3a wikilink null-deref fix. Implements the frozen VaultFileViewer prop contract."
@@ -185,11 +185,11 @@ plans:
     wave: 5
     isolation: shared
     branch: null
-    status: pending
+    status: done
     depends_on: [P2, P3]
     progress_file: control-tower-v6-P10-progress.md
     status_file: P10-status.json
-    commits: []
+    commits: [768546e]
     attempts: { spec_review: 0, code_review: 0, e2e: 0 }
     steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
     note: "NOTE wave-4 file lane: P10 owns SettingsPage.tsx + routes/sessions.ts + server/index.ts this wave (others sequenced). DELETE /api/sessions (collection), POST /api/vault/clear, type-to-confirm modal. inv-9 exception."
@@ -289,8 +289,11 @@ waves:
                              # suite is now FULLY GREEN — every later gate expects 0 failures.
   - n: 5
     plans: [P7, P8, P9, P10]
-    status: pending
-    integration_e2e: pending
+    status: done
+    integration_e2e: green   # 223/0 (17.3m — slower because P6's ops readiness-wait costs ~6s/op
+                             # under CMD=cat; correctness-neutral, accepted). Orchestrator boundary
+                             # fix: added .pdf/.csv/.avif MIME to files-router. Toast md editor lives
+                             # only in P9's viewer (no VaultPage duplicate). Vault redesign green.
   - n: 6
     plans: [P11]
     status: pending
@@ -305,8 +308,8 @@ waves:
     integration_e2e: pending
 quarantined: []
 resume_pointer:
-  next_wave: 5
-  next_action: "Waves 1-4 done; suite fully green (222/0). Dispatch P7+P8+P9+P10 (Wave 5, PARALLEL ×4). Pre-install §8d deps (highlight.js, papaparse, @types/papaparse) first."
+  next_wave: 6
+  next_action: "Waves 1-5 done; suite green (223/0). Dispatch P11 (Wave 6, SOLO — §5 IA-1 shell restructure). Note P3's committed App.tsx/ProjectsPage status edits; P11 owns App/Rail/SessionTree/HomePage this wave."
 
 # Carry-forward notes (from completed waves):
 # - P3 (05ebbf2) made minimal DOCUMENTED out-of-lane edits to web/src/App.tsx (Rail now needs a

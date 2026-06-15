@@ -79,7 +79,7 @@
       "title": "§3d Cost removal",
       "wave": 5,
       "isolation": "shared",
-      "status": "pending",
+      "status": "done",
       "depends_on": [
         "P2",
         "P3"
@@ -92,7 +92,7 @@
       "title": "§8 Vault shell (three-pane/tree/icons/bugs)",
       "wave": 5,
       "isolation": "shared",
-      "status": "pending",
+      "status": "done",
       "depends_on": [
         "P2"
       ],
@@ -104,7 +104,7 @@
       "title": "§8 Vault universal viewer + JSON editor",
       "wave": 5,
       "isolation": "shared",
-      "status": "pending",
+      "status": "done",
       "depends_on": [
         "P2"
       ],
@@ -116,7 +116,7 @@
       "title": "§8c Danger zone",
       "wave": 5,
       "isolation": "shared",
-      "status": "pending",
+      "status": "done",
       "depends_on": [
         "P2",
         "P3"
@@ -237,15 +237,15 @@
         "P9",
         "P10"
       ],
-      "status": "active",
-      "integration_e2e": "pending"
+      "status": "done",
+      "integration_e2e": "green"
     },
     {
       "n": 6,
       "plans": [
         "P11"
       ],
-      "status": "pending",
+      "status": "active",
       "integration_e2e": "pending"
     },
     {
@@ -269,7 +269,7 @@
   ],
   "quarantined": [],
   "resume_pointer": {
-    "next_wave": 5,
-    "next_action": "Wave 5 PARALLEL: P7+P8+P9+P10."
+    "next_wave": 6,
+    "next_action": "Wave 6 SOLO: P11 IA-1."
   }
 }
