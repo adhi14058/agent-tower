@@ -25,6 +25,7 @@ import { makeUiRouter } from './routes/ui';
 import { makeSettingsRouter } from './routes/settings';
 import { makeVaultRouter } from './routes/vault';
 import { makeSearchRouter } from './routes/search';
+import { makeFsRouter } from './routes/fs';
 
 // lib (CommonJS, allowJs)
 const { rebuildWebIndex } = require('../lib/vault/webindex');
@@ -68,6 +69,7 @@ app.use(makeLiveRouter(deps));
 app.use(makeUiRouter(deps));
 app.use(makeSettingsRouter(deps));
 app.use(makeSearchRouter(deps));   // §5d GET /api/search
+app.use(makeFsRouter(deps));       // folder chooser GET /api/fs/list
 
 // attachWebSocket only binds wss.on('connection') (verified — it does NOT touch
 // server.on('upgrade')), so under noServer we drive handleUpgrade ourselves below.

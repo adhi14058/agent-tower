@@ -13,6 +13,7 @@ import { adoptTranscript, createFeature, getMemoryLog, listTranscripts, spawnSes
 import { openArtifactDrawer } from '../lib/artifactDrawer';
 import { useContextMenu } from '../components/ContextMenu';
 import ArtifactCard from '../components/ArtifactCard';
+import FolderChooser from '../components/FolderChooser';
 import { STATUS_VAR, worstStatus } from '../lib/status';
 
 // Status presentation comes from the single source (web/src/lib/status.ts) under the
@@ -50,6 +51,7 @@ export default function ProjectsPage({ projects, sessions, features, selectedPse
 
   const [sel, setSel] = useState<string | null>(null); // selected path
   const [tab, setTab] = useState<DetailTab>('overview');
+  const [chooserOpen, setChooserOpen] = useState(false); // §6 folder chooser for "Link project"
 
   // Pre-select from the AppView pseg (or the first project).
   useEffect(() => {
@@ -108,31 +110,12 @@ export default function ProjectsPage({ projects, sessions, features, selectedPse
     } catch (e) { await dialog.alert(`Spawn failed: ${e instanceof Error ? e.message : String(e)}`, { title: 'Error' }); }
   }
 
-  // §9a — register an existing LOCAL repo path as a first-class Project (no clone/remote).
-  // A small modal prompts for the path; POST /api/projects validates + trackProject()s it.
-  // On success the project appears in the list (onChanged → App refresh) and is attachable
-  // to any feature.
-  async function addRepo() {
-    const repoPath = await dialog.prompt('Local repo path to add as a Project:', {
-      title: 'Add repo', placeholder: '/absolute/path/to/repo',
-    });
-    if (!repoPath) return;
-    try {
-      const res = await fetch('/api/projects', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ path: repoPath }),
-      });
-      if (!res.ok) {
-        const msg = await res.json().catch(() => ({}));
-        await dialog.alert(`Could not add repo: ${msg.error || res.statusText}`, { title: 'Add repo' });
-        return;
-      }
-      const added = (await res.json().catch(() => null)) as ProjectSummary | null;
-      onChanged();
-      if (added?.path) setSel(added.path); // select the freshly-added project once it lands
-    } catch (e) {
-      await dialog.alert(`Could not add repo: ${e instanceof Error ? e.message : String(e)}`, { title: 'Add repo' });
-    }
+  // §6/§9a — register an existing LOCAL project folder via the server-side folder chooser
+  // (no clone/remote). On link the project appears in the list (onChanged → App refresh),
+  // attachable to any feature; we select it so the detail opens immediately.
+  function onProjectLinked(proj: { path: string }) {
+    onChanged();
+    if (proj?.path) setSel(proj.path);
   }
 
   // Build a project context menu for any project row p.
@@ -181,11 +164,11 @@ export default function ProjectsPage({ projects, sessions, features, selectedPse
           <button
             type="button"
             data-testid="projects-add-repo"
-            onClick={addRepo}
-            title="Add a local repo as a Project"
+            onClick={() => setChooserOpen(true)}
+            title="Link a local project folder"
             className="px-2 py-0.5 rounded-sm border border-border-2 text-text-2 text-[11px] hover:border-accent hover:text-text-1 transition-colors"
           >
-            + add repo
+            + link project
           </button>
         </div>
         {projects.length === 0 && <div className="px-3 py-2 text-text-3 text-xs italic">no projects yet</div>}
@@ -266,6 +249,7 @@ export default function ProjectsPage({ projects, sessions, features, selectedPse
           </>
         )}
       </div>
+      {chooserOpen && <FolderChooser onClose={() => setChooserOpen(false)} onLinked={onProjectLinked} />}
     </div>
   );
 }
