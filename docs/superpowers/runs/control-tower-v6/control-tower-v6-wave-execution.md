@@ -95,11 +95,11 @@ plans:
     wave: 4
     isolation: shared
     branch: null
-    status: pending
+    status: done
     depends_on: [P2]
     progress_file: control-tower-v6-P4-progress.md
     status_file: P4-status.json
-    commits: []
+    commits: [8000eee]
     attempts: { spec_review: 0, code_review: 0, e2e: 0 }
     steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
     note: "Rewrite PREAMBLE + remember.md (drop dead session scope); self-awareness SessionStart block gated by setting."
@@ -110,11 +110,11 @@ plans:
     wave: 4
     isolation: shared
     branch: null
-    status: pending
+    status: done
     depends_on: [P2]
     progress_file: control-tower-v6-P5-progress.md
     status_file: P5-status.json
-    commits: []
+    commits: [27f0bd9]
     attempts: { spec_review: 0, code_review: 0, e2e: 0 }
     steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
     note: "Repro-first: durable promotion + deterministic rehydration; co-locate+base-href for HTML assets; extract reusable <ArtifactCard> from GalleryPage."
@@ -125,11 +125,11 @@ plans:
     wave: 4
     isolation: shared
     branch: null
-    status: pending
+    status: done
     depends_on: [P2]
     progress_file: control-tower-v6-P6-progress.md
     status_file: P6-status.json
-    commits: []
+    commits: [ba294b1]
     attempts: { spec_review: 0, code_review: 0, e2e: 0 }
     steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
     note: "Trigger legend + 'fired because' note; remove dead rehome-memory op+skill; decouple prompt text from \\r submit w/ readiness wait; Terminal readOnly prop."
@@ -283,8 +283,10 @@ waves:
     integration_e2e: green
   - n: 4
     plans: [P4, P5, P6]
-    status: pending
-    integration_e2e: pending
+    status: done
+    integration_e2e: green   # 222/0. Orchestrator fixed 1 missed spec (hooks.spec.js casing of the
+                             # new PREAMBLE — P4's miss). P5 fixed the old baseline failure, so the
+                             # suite is now FULLY GREEN — every later gate expects 0 failures.
   - n: 5
     plans: [P7, P8, P9, P10]
     status: pending
@@ -303,8 +305,8 @@ waves:
     integration_e2e: pending
 quarantined: []
 resume_pointer:
-  next_wave: 4
-  next_action: "P1+P2+P3 done. Dispatch P4+P5+P6 (Wave 4, PARALLEL). Carry-forward notes below."
+  next_wave: 5
+  next_action: "Waves 1-4 done; suite fully green (222/0). Dispatch P7+P8+P9+P10 (Wave 5, PARALLEL ×4). Pre-install §8d deps (highlight.js, papaparse, @types/papaparse) first."
 
 # Carry-forward notes (from completed waves):
 # - P3 (05ebbf2) made minimal DOCUMENTED out-of-lane edits to web/src/App.tsx (Rail now needs a

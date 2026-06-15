@@ -43,7 +43,7 @@
       "title": "§7a/b Memory routing + self-awareness",
       "wave": 4,
       "isolation": "shared",
-      "status": "pending",
+      "status": "done",
       "depends_on": [
         "P2"
       ],
@@ -55,7 +55,7 @@
       "title": "§4a/b Artifacts backend + ArtifactCard",
       "wave": 4,
       "isolation": "shared",
-      "status": "pending",
+      "status": "done",
       "depends_on": [
         "P2"
       ],
@@ -67,7 +67,7 @@
       "title": "§7c/d Ops observability + submit/readonly",
       "wave": 4,
       "isolation": "shared",
-      "status": "pending",
+      "status": "done",
       "depends_on": [
         "P2"
       ],
@@ -226,8 +226,8 @@
         "P5",
         "P6"
       ],
-      "status": "active",
-      "integration_e2e": "pending"
+      "status": "done",
+      "integration_e2e": "green"
     },
     {
       "n": 5,
@@ -237,7 +237,7 @@
         "P9",
         "P10"
       ],
-      "status": "pending",
+      "status": "active",
       "integration_e2e": "pending"
     },
     {
@@ -269,7 +269,7 @@
   ],
   "quarantined": [],
   "resume_pointer": {
-    "next_wave": 4,
-    "next_action": "Wave 4 PARALLEL: P4+P5+P6 dispatched."
+    "next_wave": 5,
+    "next_action": "Wave 5 PARALLEL: P7+P8+P9+P10."
   }
 }

@@ -1,0 +1,16 @@
+{
+  "id": "P5",
+  "status": "done",
+  "steps": {
+    "implement": "done",
+    "spec-review": "done",
+    "code-review": "done",
+    "e2e": "done"
+  },
+  "attempts": {
+    "spec_review": 1
+  },
+  "last": "done (full suite at wave gate)",
+  "updated": "05:55:07",
+  "review_me": 0
+}

@@ -1,0 +1,17 @@
+{
+  "id": "P4",
+  "status": "done",
+  "steps": {
+    "implement": "done",
+    "spec-review": "done",
+    "code-review": "done",
+    "e2e": "done"
+  },
+  "attempts": {
+    "spec_review": 1,
+    "code_review": 2
+  },
+  "last": "done (e2e deferred to wave gate)",
+  "updated": "05:28:58",
+  "review_me": 4
+}
