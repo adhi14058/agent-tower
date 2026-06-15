@@ -15,6 +15,17 @@ Prose notes (outside the yaml block):
   step). Manual follow-up fixes after P11 (cfad0cd rail-overlay, 21e2bc4/2875097 rename, d1f37df…
   af0004c vault-artifacts-scope/settings) are committed on top of 097bd86 — plan-leads read CURRENT
   file state. Stale resume_pointer (said next_wave 6) corrected → Wave 7.
+- **FINAL spec-vs-result review (fresh reviewer; advisor was overloaded all session): SPEC_MATCH.**
+  §5d/§5f/§4e (P12), §4c (P13), §9a/§9b/§4d (P14), §6 (P15) all implemented faithfully — no scope
+  creep; archive non-destructive (atomic move, inv-9); search doesn't edit webindex; React #310
+  fixed; testids + terminal attach-once/hidden-visibility intact. ONE blocker (two specs referencing
+  testids these waves legitimately renamed) **fixed in 4623a04** (projects-nav → ArtifactCard grid;
+  live-server → §4e auto-open live-pane; both files 7/7 green).
+- **KNOWN e2e FOLLOW-UP (NOT done — deprioritized per the no-e2e directive; do before merge to main):**
+  the full `npm test` suite was never run end-to-end this session. Beyond the 2 fixed specs, stale
+  specs remain: `slate-theme.spec.js` (hardcodes old Slate colors → migrate to Aurora tokens, keep
+  selectors); the wave-5 nav specs (`vault-formats` ×12 / `dialogs:44` / `vault-editor-css:19`); and
+  NEW coverage for §5d search / §9b archive-feature isn't added. Run + reconcile the full suite first.
 - **Baseline (2026-06-15): green except ONE known pre-existing failure** —
   `test/e2e/artifacts-ui.spec.js:99` ("a second POSTed artifact auto-opens … {type:artifact} WS
   frame"): the `artifacts-autoopened` badge stays at opacity 1 instead of fading (env-timing flake,
@@ -45,7 +56,7 @@ Prose notes (outside the yaml block):
 feature: control-tower-v6
 spec: docs/superpowers/specs/2026-06-14-control-tower-v6-overhaul-design.md
 created: 2026-06-15
-status: executing
+status: done
 review_pref: "no"
 git: true
 advisor_gate:
@@ -270,14 +281,14 @@ plans:
     wave: 8
     isolation: shared
     branch: null
-    status: pending
+    status: done
     depends_on: [P11, P12, P13, P14, P3]
     progress_file: control-tower-v6-P15-progress.md
     status_file: P15-status.json
-    commits: []
-    attempts: { spec_review: 0, code_review: 0, e2e: 0 }
-    steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
-    note: "Solo, last. data-theme token sets (aurora-solid default + slate-pro), Tailwind semantic→var mapping, settings switcher, §6d status glow palette (refines status.ts token values), §6c glass/elevation/motion, §6e guardrails. testids unchanged; must not break attach-once/hidden-visibility."
+    commits: [aa57114]
+    attempts: { spec_review: 1, code_review: 1, e2e: 0 }
+    steps: { implement: done, spec-review: done, code-review: done, e2e: skipped }
+    note: "Solo, last. data-theme token sets (aurora-solid default + slate-pro), Tailwind semantic→var mapping, settings switcher, §6d status glow palette, §6c glass/elevation/motion, §6e guardrails. VERIFIED: testids unchanged + terminal attach-once/hidden-visibility intact (diff-checked); both token sets distinct (aurora accent #8a9bff/blur 10px, slate-pro #6e8bff/blur 0); 0 pageerrors. App shows slate-pro because THIS vault has a persisted theme:slate-pro (default is aurora-solid — correct). e2e skipped per directive."
 waves:
   - n: 1
     plans: [P1]
@@ -339,12 +350,20 @@ waves:
     # <TabbedPanel> (P13 added the optional prop; App half is App.tsx = P12's lane, not yet wired).
   - n: 8
     plans: [P15]
-    status: pending
-    integration_e2e: pending
+    status: done
+    integration_e2e: skipped   # per directive: e2e skipped. Boundary gate: server tsc ✓ · web tsc ✓
+                               # · build ✓ · invariant diff (testids + terminal behavior unchanged) ✓
+                               # · headless render-smoke (0 pageerrors) ✓ · both theme token sets
+                               # distinct + spec-accurate ✓. P15 committed aa57114.
 quarantined: []
 resume_pointer:
-  next_wave: 8
-  next_action: "Waves 1-7 DONE (P12 b27d495 / P13 ec9caef / P14 81354db committed; tsc+build+render-smoke green; e2e skipped per directive). Wave 8 = SOLO P15 theming (§6 token system + Aurora Solid + slate-pro + data-theme switcher). P15 MAY run the full gate + commit (solo wave), but per this session's directive it SKIPS e2e and the orchestrator uses the headless render-smoke as the runtime gate. P15 must keep testids stable + not break attach-once/hidden-visibility terminals."
+  next_wave: done
+  next_action: "ALL 8 WAVES DONE. Wave-7 commits b27d495/ec9caef/81354db + 5f32edc; Wave-8 aa57114.
+    Final spec-vs-result review + handoff to finishing-a-development-branch. NOTE: per the session
+    directive, the full Playwright e2e suite was NOT run end-to-end on waves 6/7/8 (capped at 120s
+    each; suite ~17m) — the runtime gate was a headless render-smoke. A full `npm test` pass + e2e
+    spec updates (slate-theme.spec → aurora tokens; vault-formats/dialogs/vault-editor-css scope-nav
+    from the wave-5 note; archive-feature/search specs) remain as FOLLOW-UP before merge to main."
 
 # Carry-forward notes (from completed waves):
 # - P3 (05ebbf2) made minimal DOCUMENTED out-of-lane edits to web/src/App.tsx (Rail now needs a

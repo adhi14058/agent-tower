@@ -1,0 +1,16 @@
+{
+  "id": "P15",
+  "status": "done",
+  "steps": {
+    "implement": "done",
+    "spec-review": "done",
+    "code-review": "done",
+    "e2e": "skipped"
+  },
+  "attempts": {
+    "spec_review": 1
+  },
+  "last": "tokens+build green; e2e skipped per directive",
+  "updated": "11:40:24",
+  "review_me": 9
+}

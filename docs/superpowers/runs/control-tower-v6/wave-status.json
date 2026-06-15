@@ -1,7 +1,7 @@
 {
   "feature": "control-tower-v6",
   "spec": "docs/superpowers/specs/2026-06-14-control-tower-v6-overhaul-design.md",
-  "status": "executing",
+  "status": "done",
   "git": true,
   "plans": [
     {
@@ -182,7 +182,7 @@
       "title": "§6 Theming (tokens + Aurora Solid + switcher)",
       "wave": 8,
       "isolation": "shared",
-      "status": "pending",
+      "status": "done",
       "depends_on": [
         "P11",
         "P12",
@@ -263,13 +263,13 @@
       "plans": [
         "P15"
       ],
-      "status": "pending",
-      "integration_e2e": "pending"
+      "status": "done",
+      "integration_e2e": "skipped"
     }
   ],
   "quarantined": [],
   "resume_pointer": {
-    "next_wave": 8,
-    "next_action": "Waves 1-7 done (P12/P13/P14 committed; render-smoke green; e2e skipped per directive). Wave 8 = solo P15 theming."
+    "next_wave": "done",
+    "next_action": "ALL 8 WAVES DONE (P15 aa57114). Final review + handoff. Follow-up: full npm test e2e pass + spec updates before merge to main."
   }
 }
