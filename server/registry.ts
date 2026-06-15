@@ -14,6 +14,7 @@ const { writeSessionMeta, defaultSessionMeta, ensureFeature, bumpNextIndex, read
 const { reindexSession, getWebIndex } = require('../lib/vault/webindex');
 const { isInternalPath } = require('../lib/ops/internalProject');
 const { trackProject } = require('../lib/projects');
+const { ensureTrusted } = require('../lib/claudeTrust');
 
 // The session registry. PTYs live here independent of any WebSocket; killed only on
 // explicit DELETE or their own exit — that's what lets sessions survive a refresh.
@@ -177,6 +178,11 @@ function spawnSession(project: SpawnInput): Session {
     TOWER_NOTIFY_URL: `http://127.0.0.1:${PORT}`,
     ...(project.env || {}),
   });
+
+  // Pre-accept Claude's folder-trust dialog for the cwd + every --add-dir target, so the headless
+  // browser PTY never blocks on a "Do you trust the files in this folder?" keypress nobody can
+  // press (trust is NOT covered by --dangerously-skip-permissions). Only meaningful for `claude`.
+  if (path.basename(file) === 'claude') ensureTrusted([project.path, ...((meta.added_dirs as string[]) || [])]);
 
   const term = pty.spawn(file, args, { name: 'xterm-256color', cols: 80, rows: 30, cwd: project.path, env });
 

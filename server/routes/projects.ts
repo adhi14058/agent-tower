@@ -6,6 +6,7 @@ import { psegForPath } from '../registry';
 
 const { listProjects, trackProject } = require('../../lib/projects');
 const { isInternalPath } = require('../../lib/ops/internalProject');
+const { ensureProjectTrusted } = require('../../lib/claudeTrust');
 
 export function makeProjectsRouter(_deps: Deps): express.Router {
   const r = express.Router();
@@ -44,6 +45,9 @@ export function makeProjectsRouter(_deps: Deps): express.Router {
     try { trackProject(abs); } catch (e) {
       return res.status(500).json({ error: `register failed: ${(e as any).message}` });
     }
+    // Pre-accept Claude's folder-trust dialog now, so the first session spawned here opens clean
+    // (no "Do you trust the files in this folder?" prompt blocking the headless PTY).
+    ensureProjectTrusted(abs);
     const name = path.basename(abs) || abs;
     return res.status(201).json({ name, path: abs, isGit, pseg: psegForPath(abs) });
   });
