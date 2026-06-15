@@ -44,10 +44,10 @@ test('master-detail: repo list → detail tabs; a fixture artifact renders in Ar
     await expect(page.locator('[data-testid="projdetail-overview"]')).toBeVisible();
     await expect(page.locator(`[data-testid="projdetail-session-${s.id}"]`)).toBeVisible();
 
-    // Artifacts tab → the pill opens the shared overlay drawer (Plan 4: one
-    // <ArtifactViewer> reused everywhere) rather than rendering inline.
+    // Artifacts tab → the artifact CARD (§4d: shared <ArtifactCard> grid) opens the shared
+    // overlay drawer (Plan 4: one <ArtifactViewer> reused everywhere) rather than inline.
     await page.locator('[data-testid="projdetail-tab-artifacts"]').click();
-    await page.locator('[data-testid="projdetail-artifact-pill-demo"]').click();
+    await page.locator('[data-testid="projdetail-artifact-grid"] [data-testid^="gallery-card-"]').first().click();
     await expect(page.locator('[data-testid="artifact-drawer"]')).toHaveCount(1);
     // Scope to the drawer panel — the always-mounted per-session panel also has an iframe.
     const frame = page.locator('[data-testid="artifact-drawer-panel"]').frameLocator('[data-testid="artifact-iframe"]');

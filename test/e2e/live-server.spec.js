@@ -111,7 +111,7 @@ test('proxy: ws upgrades tunnel through /api/live/:port (echo round-trip)', asyn
   } finally { await srv.stop(); up.close(); }
 });
 
-test('ui: detection chip promotes a url artifact that renders a proxied live iframe', async ({ page }) => {
+test('ui: detection auto-opens a proxied live iframe (§4e, liveServer ON)', async ({ page }) => {
   // port-detected is a LIVE frame: the browser must be ATTACHED before the URL prints. So
   // spawn plain `cat`, navigate + ACTIVATE the session (attaches the terminal), THEN feed
   // the localhost URL as input from a node-side ws → the chip appears in the (attached)
@@ -130,20 +130,18 @@ test('ui: detection chip promotes a url artifact that renders a proxied live ifr
     await page.waitForSelector(`[data-testid="terminal-${s.id}"]`, { timeout: 8000 });
 
     // Feed the localhost URL via a node ws → `cat` echoes it → onData sniffs → the browser
-    // (already attached) gets the port-detected frame and shows the chip.
+    // (already attached) gets the port-detected frame.
     const c = connect(srv.wsURL);
     await c.open();
     c.send({ type: 'attach', sessionId: s.id });
     c.send({ type: 'input', sessionId: s.id, data: `Local: http://localhost:${upPort}/\n` });
 
-    await page.getByTestId('port-chip-open').click({ timeout: 8000 });
+    // §4e: with the `liveServer` setting ON (the default), a detected localhost port
+    // AUTO-registers the url artifact AND auto-opens the Live preview pane — no chip click
+    // needed (the durable chip is the setting-OFF affordance). The pane only opens after the
+    // POST /api/artifacts/url resolves, so its proxied iframe src is the deterministic assert.
+    await expect(page.getByTestId('live-pane-frame')).toHaveAttribute('src', `/api/live/${upPort}/`, { timeout: 8000 });
     await c.close();
-
-    // The artifact auto-opens via the {type:'artifact'} frame; open the tab + assert the
-    // proxied live iframe src.
-    await page.locator('[data-testid="tab-artifacts"]').click();
-    await page.waitForSelector('[data-testid="artifacts-tab"]', { timeout: 8000 });
-    await expect(page.getByTestId('artifact-live-iframe')).toHaveAttribute('src', `/api/live/${upPort}/`, { timeout: 8000 });
   } finally { await srv.stop(); upstream.close(); }
 });
 
