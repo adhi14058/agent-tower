@@ -59,7 +59,7 @@ export default function ProjectsModal({
   };
 
   return (
-    <Modal title={`# projects · ${feature.name}`} onCancel={onClose} testid="projects-modal">
+    <Modal title={`# projects · ${feature.name}`} onCancel={onClose} testid="projects-modal" wide>
       <div className="w-[460px] max-w-[92vw] flex flex-col" data-testid="projects-modal-body">
         <p className="px-4 pt-2 pb-1 text-[11px] text-text-3">Select the projects this feature works across. Sessions get these folders as working dirs.</p>
 

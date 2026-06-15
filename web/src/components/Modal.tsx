@@ -7,9 +7,12 @@ interface ModalProps {
   onCancel: () => void;
   children: React.ReactNode;
   testid?: string;
+  // `wide` raises the max width so wider bodies (folder chooser, projects modal) fit INSIDE the
+  // card — otherwise a body wider than the card overflows it and renders with no background.
+  wide?: boolean;
 }
 
-export default function Modal({ title, onCancel, children, testid = 'modal' }: ModalProps) {
+export default function Modal({ title, onCancel, children, testid = 'modal', wide = false }: ModalProps) {
   const cardRef = useRef<HTMLDivElement>(null);
 
   // Mount-only: focus the first focusable element once when the dialog opens.
@@ -40,7 +43,7 @@ export default function Modal({ title, onCancel, children, testid = 'modal' }: M
         aria-modal="true"
         aria-label={title || 'Dialog'}
         data-testid={testid}
-        className="glass-overlay animate-modalIn min-w-[320px] max-w-[480px] rounded-md border border-border-hairline shadow-modal font-mono"
+        className={`glass-overlay animate-modalIn min-w-[320px] ${wide ? 'max-w-[600px]' : 'max-w-[480px]'} rounded-md border border-border-hairline shadow-modal font-mono`}
         onMouseDown={(e) => e.stopPropagation()}
       >
         {title && (

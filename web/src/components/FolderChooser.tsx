@@ -65,7 +65,7 @@ export default function FolderChooser({
   }, [cur, onLinked, onClose]);
 
   return (
-    <Modal title="Link a project — choose a folder" onCancel={onClose} testid="folder-chooser">
+    <Modal title="Link a project — choose a folder" onCancel={onClose} testid="folder-chooser" wide>
       <div className="w-[520px] max-w-[92vw] flex flex-col" data-testid="folder-chooser-body">
         {/* breadcrumb */}
         <div className="flex items-center gap-1 flex-wrap px-3 py-2 border-b border-border-1 text-[11px] text-text-2" data-testid="fc-crumbs">
