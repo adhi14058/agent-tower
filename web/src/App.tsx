@@ -223,21 +223,8 @@ export default function App() {
     }
   }, [viewKey]);
 
-  // --- needs-you drawer: auto-peek ONCE per Home visit (P12) -------------------
-  // Keyed to "first time on Home where items are waiting," not to every
-  // needsYouCount change — so a manual close stays closed while the user remains
-  // on Home, and it only re-peeks on a fresh navigation back to Home. The flag
-  // (rather than a prev-view compare) absorbs the async inbox load: a cold boot
-  // straight to Home still peeks once the count arrives.
-  const peekedThisVisit = useRef(false);
-  useEffect(() => {
-    const onHome = view.kind === 'global' && view.key === 'home';
-    if (!onHome) { peekedThisVisit.current = false; return; }
-    if (!peekedThisVisit.current && needsYouCount > 0) {
-      peekedThisVisit.current = true;
-      setNeedsYouOpen(true);
-    }
-  }, [view, needsYouCount]);
+  // The needs-you drawer NEVER auto-opens (user request) — it opens only when the user
+  // clicks the Inbox pill. The red Inbox count still signals there are items waiting.
 
   // --- live socket updates -----------------------------------------------------
   useEffect(() => {
@@ -617,8 +604,9 @@ export default function App() {
         onOpenSettings={() => setView({ kind: 'global', key: 'settings' })}
       />
 
-      <div className="flex-1 min-h-0 flex overflow-hidden">
-        {/* LEFT RAIL (§5a/§5b): feature avatars only + `+`. */}
+      <div className="flex-1 min-h-0 flex overflow-hidden relative">
+        {/* LEFT RAIL (§5a/§5b): feature avatars only + `+`. Renders as a LEFT OVERLAY drawer
+            (a fixed-width spacer holds the slot; the rail expands over the content). */}
         <Rail
           features={features}
           sessions={sessions}
@@ -628,7 +616,7 @@ export default function App() {
           onAddFeature={addFeature}
           featureMenu={featureMenu}
           hoverExpand={railSettings != null ? (railSettings.railHoverExpand !== false) : true}
-          hoverDelayMs={railSettings != null ? Number(railSettings.railHoverDelayMs ?? 400) : 400}
+          hoverDelayMs={railSettings != null ? Number(railSettings.railHoverDelayMs ?? 700) : 700}
           expandPinned={railSettings != null ? !!railSettings.railExpandPinned : false}
         />
 

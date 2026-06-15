@@ -2,10 +2,10 @@
 // (new feature) at the bottom. The 6 global views, search, Inbox and settings moved to
 // the TopBar; the rail is now just the feature spine.
 //
-// §5b hover-expand (animate, don't pop a second strip): on hover-INTENT (a configurable
-// dwell, default ~400ms — NOT 3s), the rail ANIMATES ITS WIDTH OPEN so each avatar's
-// label slides in beside the icon (one row: `⦿ Auth`), via a CSS width+opacity transition.
-// Leaving collapses it. Three settings govern it:
+// §5b hover-expand: on hover-INTENT (a configurable dwell, default 700ms), the rail opens
+// as a LEFT OVERLAY DRAWER — it widens OVER the content (it does NOT push the content right)
+// and a light backdrop blur falls over the background behind it. A fixed-width spacer holds
+// the collapsed slot so the layout never shifts. Leaving collapses it. Three settings govern it:
 //   • railHoverExpand   — enable the hover behavior at all
 //   • railHoverDelayMs  — the hover-intent dwell (ms) before it opens
 //   • railExpandPinned  — persist it open (the existing `tower.rail.pinned`)
@@ -56,7 +56,7 @@ interface RailProps {
 
 export default function Rail({
   features, sessions = [], activeFid, view, onSelectFeature, onAddFeature, featureMenu,
-  hoverExpand = true, hoverDelayMs = 400, expandPinned = false,
+  hoverExpand = true, hoverDelayMs = 700, expandPinned = false,
 }: RailProps) {
   const openMenu = useContextMenu();
   const dialog = useDialog();
@@ -120,18 +120,37 @@ export default function Rail({
   ];
   const menuFor = featureMenu ?? defaultFeatureMenu;
 
+  // Blur the background only while the HOVER drawer is open (not when pinned — a persistent
+  // blur would be tiresome). The drawer overlays content; the spacer holds the layout slot.
+  const blurActive = expanded && !pinned;
   return (
-    // The rail ANIMATES its own width open (no second overlay strip). `shrink-0` keeps it
-    // out of flex growth; the width transition slides labels in beside the icons.
-    <nav
-      aria-label="Features"
-      data-testid="rail"
-      data-expanded={expanded ? 'true' : 'false'}
-      className="relative z-50 shrink-0 h-full flex flex-col items-stretch py-2 bg-bg-1 border-r border-border-1 select-none overflow-hidden transition-[width] duration-150 ease-out"
-      style={{ width: expanded ? EXPANDED_W : COLLAPSED_W }}
-      onMouseEnter={onEnter}
-      onMouseLeave={onLeave}
-    >
+    <>
+      {/* Layout spacer — reserves the collapsed 52px slot so the expanded rail OVERLAYS the
+          content (a left drawer) instead of pushing it right. */}
+      <div className="shrink-0 h-full" style={{ width: COLLAPSED_W }} aria-hidden data-testid="rail-spacer" />
+
+      {/* Light backdrop blur over the content while the hover-drawer is open (visual only —
+          the drawer closes on mouse-leave, so the scrim never needs to capture clicks). */}
+      <div
+        data-testid="rail-scrim"
+        aria-hidden
+        className={'absolute inset-0 z-40 transition-opacity duration-200 pointer-events-none '
+          + (blurActive ? 'opacity-100 backdrop-blur-[3px] bg-[rgba(8,6,26,0.18)]' : 'opacity-0')}
+      />
+
+      {/* The rail — an absolute LEFT drawer. At rest it is COLLAPSED_W and looks like a normal
+          rail; on hover-intent it widens to EXPANDED_W OVER the content (no push), with a drop
+          shadow at its right seam. */}
+      <nav
+        aria-label="Features"
+        data-testid="rail"
+        data-expanded={expanded ? 'true' : 'false'}
+        className={'absolute left-0 top-0 bottom-0 z-50 flex flex-col items-stretch py-2 bg-bg-1 border-r border-border-1 select-none overflow-hidden transition-[width] duration-150 ease-out'
+          + (expanded ? ' shadow-[6px_0_22px_rgba(6,4,24,0.45)]' : '')}
+        style={{ width: expanded ? EXPANDED_W : COLLAPSED_W }}
+        onMouseEnter={onEnter}
+        onMouseLeave={onLeave}
+      >
       {/* feature avatars */}
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col items-stretch gap-1.5 px-1.5" data-testid="rail-features">
         {features.length === 0 && (
@@ -207,6 +226,7 @@ export default function Rail({
           </button>
         )}
       </div>
-    </nav>
+      </nav>
+    </>
   );
 }
