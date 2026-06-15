@@ -38,6 +38,7 @@ const SCOPE_ROOT: Record<VaultScope, string> = {
   memory: 'memory',
   projects: 'memory/project',
   preferences: 'preferences',
+  artifacts: 'artifacts',
   archived: 'features/_archive',
 };
 
@@ -185,6 +186,9 @@ export default function VaultTree({
   // §3c: UUID→name. /api/sessions returns live ∪ dormant rows (server/routes/sessions.ts),
   // so it is the friendly-name source for sessions/<uuid> entries — no prop-drilling.
   const [sessionNames, setSessionNames] = useState<Map<string, string>>(new Map());
+  // Artifact id→title for the Artifacts scope (artifacts are id-keyed on disk; the gallery
+  // feed carries id + title). Same idea as §3c for sessions; degrades to the raw id.
+  const [artifactNames, setArtifactNames] = useState<Map<string, string>>(new Map());
 
   const loadRoots = useCallback(() => {
     listScope(scope, system).then((entries) => setRoots(sortEntries(entries)));
@@ -209,6 +213,22 @@ export default function VaultTree({
     return () => { alive = false; };
   }, [scope, reloadKey]);
 
+  // Artifact id→title (only when the Artifacts scope is active).
+  useEffect(() => {
+    if (scope !== 'artifacts') return;
+    let alive = true;
+    fetch('/api/artifacts')
+      .then((r) => (r.ok ? r.json() : { artifacts: [] }))
+      .then((data) => {
+        if (!alive) return;
+        const m = new Map<string, string>();
+        for (const a of Array.isArray(data.artifacts) ? data.artifacts : []) if (a.id) m.set(a.id, a.title || a.slug || a.id);
+        setArtifactNames(m);
+      })
+      .catch(() => { /* names stay raw — graceful */ });
+    return () => { alive = false; };
+  }, [scope, reloadKey]);
+
   // §3c readable label: a top-level sessions/<uuid> dir (parent = the `sessions` scope
   // root) resolves to its friendly name, keeping the raw UUID as a tooltip. Everything
   // else shows its on-disk name.
@@ -217,13 +237,17 @@ export default function VaultTree({
       const friendly = sessionNames.get(name);
       if (friendly && friendly !== name) return { label: friendly, title: name };
     }
+    if (isDir && scope === 'artifacts' && parentRel === 'artifacts') {
+      const friendly = artifactNames.get(name);
+      if (friendly && friendly !== name) return { label: friendly, title: name };
+    }
     // §8a: when revealed via the system toggle, pending.md gets an explanatory tooltip
     // (it's the per-session memory delta inbox, normal noise — not a bug).
     if (name === 'pending.md') {
       return { label: name, title: 'System file: this session’s memory delta inbox — peer remember() deltas land here and are injected on the next prompt. Normal, not a bug.' };
     }
     return { label: name, title: name.length > 24 ? name : undefined };
-  }, [scope, sessionNames]);
+  }, [scope, sessionNames, artifactNames]);
 
   // --- mutations (carried from the old VaultPage) -----------------------------
   const reload = useCallback(() => { loadRoots(); onMutated(); }, [loadRoots, onMutated]);
