@@ -5,6 +5,16 @@ Spec: `docs/superpowers/specs/2026-06-14-control-tower-v6-overhaul-design.md` (9
 
 Prose notes (outside the yaml block):
 - **review_pref = no** — user said "go full autonomous". Phase 0 not re-asked.
+- **RESUME 2026-06-15 (session 2) directives:** user resumed with "no need for e2e tests, keep a
+  limit of 2 mins for the overall e2e — if it doesn't come back by then, just proceed." So this
+  session: (a) plan-leads SKIP the per-plan e2e step (Step 4) — they still implement + fresh
+  spec-review + fresh code-review + verify their own files typecheck; (b) the orchestrator's
+  wave-boundary gate runs `npm test` with a **120s cap** and proceeds regardless of whether it
+  returns. Reconciled before resume: all 11 done-plan commits exist; baseline GREEN (server tsc +
+  web tsc + build); `@xterm/addon-web-links@^0.12.0` installed at repo root (P12 dep, orchestrator
+  step). Manual follow-up fixes after P11 (cfad0cd rail-overlay, 21e2bc4/2875097 rename, d1f37df…
+  af0004c vault-artifacts-scope/settings) are committed on top of 097bd86 — plan-leads read CURRENT
+  file state. Stale resume_pointer (said next_wave 6) corrected → Wave 7.
 - **Baseline (2026-06-15): green except ONE known pre-existing failure** —
   `test/e2e/artifacts-ui.spec.js:99` ("a second POSTed artifact auto-opens … {type:artifact} WS
   frame"): the `artifacts-autoopened` badge stays at opacity 1 instead of fading (env-timing flake,
@@ -215,14 +225,14 @@ plans:
     wave: 7
     isolation: shared
     branch: null
-    status: pending
+    status: done
     depends_on: [P11, P3, P5]
     progress_file: control-tower-v6-P12-progress.md
     status_file: P12-status.json
-    commits: []
-    attempts: { spec_review: 0, code_review: 0, e2e: 0 }
-    steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
-    note: "§5d GET /api/search fuzzy over entities+note/artifact text (boot-built lib/search.js index, refreshed on writes); §5f ResizeObserver fit + push-then-overlay + corner lock; §4e durable live chip + Live pane + xterm web-links addon."
+    commits: [b27d495]
+    attempts: { spec_review: 1, code_review: 1, e2e: 0 }
+    steps: { implement: done, spec-review: done, code-review: done, e2e: skipped }
+    note: "§5d GET /api/search fuzzy over entities+note/artifact text (boot-built lib/search.js index, refreshed on writes); §5f ResizeObserver fit + push-then-overlay + corner lock; §4e durable live chip + Live pane + xterm web-links addon. e2e skipped per directive. ORCH FIX in App.tsx: React #310 blank-page (toggleTermLock useCallback below the loading-return guard) → de-memoized. Caught by user (localhost) + headless render-smoke."
   - id: P13
     title: "§4c Feature board panel + feature-scoped aggregation"
     plan_file: docs/superpowers/plans/2026-06-15-v6-P13-board-panel.md
@@ -230,14 +240,14 @@ plans:
     wave: 7
     isolation: shared
     branch: null
-    status: pending
+    status: done
     depends_on: [P11, P5]
     progress_file: control-tower-v6-P13-progress.md
     status_file: P13-status.json
-    commits: []
-    attempts: { spec_review: 0, code_review: 0, e2e: 0 }
-    steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
-    note: "Feature-scoped artifacts via m.artifacts[*].features.includes(fid); all-notes tile; board open → global panel shows feature-scoped view (panel-scope state pre-wired by P11)."
+    commits: [ec9caef]
+    attempts: { spec_review: 1, code_review: 1, e2e: 0 }
+    steps: { implement: done, spec-review: done, code-review: done, e2e: skipped }
+    note: "Feature-scoped artifacts via m.artifacts[*].features.includes(fid); all-notes tile; board open → global panel shows feature-scoped view (panel-scope state pre-wired by P11). Optional scope prop; ORCH wired App.tsx scope={panelScope} at boundary. e2e skipped per directive."
   - id: P14
     title: "§9 Projects & features mgmt — add-repo + archive-feature + §4d consistent tiles"
     plan_file: docs/superpowers/plans/2026-06-15-v6-P14-projects-features.md
@@ -245,14 +255,14 @@ plans:
     wave: 7
     isolation: shared
     branch: null
-    status: pending
+    status: done
     depends_on: [P11, P5]
     progress_file: control-tower-v6-P14-progress.md
     status_file: P14-status.json
-    commits: []
-    attempts: { spec_review: 0, code_review: 0, e2e: 0 }
-    steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
-    note: "§9a add-repo (local-path trackProject, Projects page + top bar), §9b archive feature (flat archived/<fid>/, sessions stay attached, artifacts not moved, un-archive), §4d unify on ArtifactCard tiles. Owns Rail+TopBar this wave (P11 sequenced earlier). webindex.js archived derivation (NOT shared with P12 this wave)."
+    commits: [81354db]
+    attempts: { spec_review: 1, code_review: 1, e2e: 0 }
+    steps: { implement: done, spec-review: done, code-review: done, e2e: skipped }
+    note: "§9a add-repo (local-path trackProject, Projects page + top bar), §9b archive feature (flat archived/<fid>/, sessions stay attached, artifacts not moved, un-archive), §4d unify on ArtifactCard tiles. Owns Rail+TopBar this wave. webindex.js archived derivation (preserved P5's six-state STATUS_RANK). ORCH wired App.tsx `case archived` → <ArchivedView onOpenFeature> + TopBar onAddedRepo at boundary. e2e skipped per directive."
   - id: P15
     title: "§6 Theming — token system + Aurora Solid + data-theme switcher"
     plan_file: docs/superpowers/plans/2026-06-15-v6-P15-theming.md
@@ -309,16 +319,32 @@ waves:
     # session/terminal specs pass 7/7 in isolation), not real P11 bugs.
   - n: 7
     plans: [P12, P13, P14]
-    status: pending
-    integration_e2e: pending
+    status: done
+    integration_e2e: skipped   # per directive: full e2e capped at 120s (suite is ~17m) → did not
+                               # complete; runtime gate was a Playwright HEADLESS RENDER-SMOKE that
+                               # DID complete green — 11 surfaces (home/projects/gallery/⌘K-search/
+                               # memory/vault/ops/board) render with 0 pageerrors. Boundary gate:
+                               # server tsc ✓ · web tsc ✓ · build ✓ · render-smoke ✓. Commits
+                               # b27d495 (P12) / ec9caef (P13) / 81354db (P14) + ORCH App.tsx wiring.
+    # ORCHESTRATOR BOUNDARY FIX (P12, App.tsx): P12 placed the §5f corner-lock `toggleTermLock`
+    # useCallback BELOW the `if (loading) return <Loading/>` guard → hook count differed between the
+    # loading and loaded renders → React #310, BLANK PAGE at runtime. typecheck+build passed; the
+    # no-e2e directive let it through; user caught it ("localhost not loading"). Fix: de-memoized
+    # toggleTermLock to a plain onClick fn (it depends on values computed after the guard, so it
+    # can't move up; it's never in a deps array). Verified via headless render-smoke (#root renders,
+    # 0 console/page errors). LESSON: with e2e skipped, the orchestrator runs a Playwright headless
+    # render-smoke (load :3000 → assert #root non-empty + 0 pageerrors) at EACH wave boundary as the
+    # runtime gate that catches Rules-of-Hooks/null-deref crashes build+tsc miss.
+    # P13 handshake TODO (orchestrator wiring at boundary): App.tsx must pass `scope={panelScope}` to
+    # <TabbedPanel> (P13 added the optional prop; App half is App.tsx = P12's lane, not yet wired).
   - n: 8
     plans: [P15]
     status: pending
     integration_e2e: pending
 quarantined: []
 resume_pointer:
-  next_wave: 6
-  next_action: "Waves 1-5 done; suite green (223/0). Dispatch P11 (Wave 6, SOLO — §5 IA-1 shell restructure). Note P3's committed App.tsx/ProjectsPage status edits; P11 owns App/Rail/SessionTree/HomePage this wave."
+  next_wave: 8
+  next_action: "Waves 1-7 DONE (P12 b27d495 / P13 ec9caef / P14 81354db committed; tsc+build+render-smoke green; e2e skipped per directive). Wave 8 = SOLO P15 theming (§6 token system + Aurora Solid + slate-pro + data-theme switcher). P15 MAY run the full gate + commit (solo wave), but per this session's directive it SKIPS e2e and the orchestrator uses the headless render-smoke as the runtime gate. P15 must keep testids stable + not break attach-once/hidden-visibility terminals."
 
 # Carry-forward notes (from completed waves):
 # - P3 (05ebbf2) made minimal DOCUMENTED out-of-lane edits to web/src/App.tsx (Rail now needs a

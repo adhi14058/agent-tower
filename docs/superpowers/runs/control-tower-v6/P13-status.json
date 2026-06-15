@@ -1,0 +1,17 @@
+{
+  "id": "P13",
+  "status": "done",
+  "steps": {
+    "implement": "done",
+    "spec-review": "done",
+    "code-review": "done",
+    "e2e": "skipped"
+  },
+  "attempts": {
+    "spec_review": 1,
+    "code_review": 1
+  },
+  "last": "lane green; e2e skipped per directive",
+  "updated": "10:34:32",
+  "review_me": 4
+}

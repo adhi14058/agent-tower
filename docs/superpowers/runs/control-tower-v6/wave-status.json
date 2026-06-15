@@ -142,7 +142,7 @@
       "title": "§5d/§5f/§4e search+layout+live",
       "wave": 7,
       "isolation": "shared",
-      "status": "pending",
+      "status": "done",
       "depends_on": [
         "P11",
         "P3",
@@ -156,7 +156,7 @@
       "title": "§4c Board panel + feature aggregation",
       "wave": 7,
       "isolation": "shared",
-      "status": "pending",
+      "status": "done",
       "depends_on": [
         "P11",
         "P5"
@@ -169,7 +169,7 @@
       "title": "§9 Projects & features mgmt + §4d tiles",
       "wave": 7,
       "isolation": "shared",
-      "status": "pending",
+      "status": "done",
       "depends_on": [
         "P11",
         "P5"
@@ -255,8 +255,8 @@
         "P13",
         "P14"
       ],
-      "status": "pending",
-      "integration_e2e": "pending"
+      "status": "done",
+      "integration_e2e": "skipped"
     },
     {
       "n": 8,
@@ -269,7 +269,7 @@
   ],
   "quarantined": [],
   "resume_pointer": {
-    "next_wave": 7,
-    "next_action": "P11 committed (097bd86), e2e skipped per user; manual verification pending. Wave 7 = P12/P13/P14."
+    "next_wave": 8,
+    "next_action": "Waves 1-7 done (P12/P13/P14 committed; render-smoke green; e2e skipped per directive). Wave 8 = solo P15 theming."
   }
 }
