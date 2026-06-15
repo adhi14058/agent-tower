@@ -24,11 +24,13 @@ import { makeLiveRouter, liveProxy, isLivePort } from './routes/live';
 import { makeUiRouter } from './routes/ui';
 import { makeSettingsRouter } from './routes/settings';
 import { makeVaultRouter } from './routes/vault';
+import { makeSearchRouter } from './routes/search';
 
 // lib (CommonJS, allowJs)
 const { rebuildWebIndex } = require('../lib/vault/webindex');
 const { ensureGraphifyignore } = require('../lib/vault/graphifyignore');
 const { VAULT_ROOT } = require('../lib/vault/paths');
+const { buildIndex: buildSearchIndex } = require('../lib/search'); // §5d fuzzy index
 
 const app = express();
 app.use(express.json());
@@ -65,6 +67,7 @@ app.use(makeFilesRouter(deps));
 app.use(makeLiveRouter(deps));
 app.use(makeUiRouter(deps));
 app.use(makeSettingsRouter(deps));
+app.use(makeSearchRouter(deps));   // §5d GET /api/search
 
 // attachWebSocket only binds wss.on('connection') (verified — it does NOT touch
 // server.on('upgrade')), so under noServer we drive handleUpgrade ourselves below.
@@ -98,6 +101,9 @@ startIdleReaper();
 // The session registry rehydrates lazily via GET /api/sessions (listPersisted) — no PTYs
 // are spawned at boot (§20).
 rebuildWebIndex();
+// §5d — build the in-memory fuzzy search index from the freshly-derived web.json + note
+// bodies. Best-effort: a failed index build must never block boot (search just returns []).
+try { buildSearchIndex(); } catch { /* derived — rebuilt on next note/artifact write */ }
 try { ensureGraphifyignore(VAULT_ROOT); } catch { /* non-fatal backstop */ }
 
 server.listen(Number(PORT), HOST, () => {

@@ -31,6 +31,7 @@ import SettingsPage from './pages/SettingsPage';
 import ArtifactDrawer from './components/ArtifactDrawer';
 import NeedsYouDrawer from './components/NeedsYouDrawer';
 import MainArtifactOverlay from './components/MainArtifactOverlay';
+import ArchivedView from './components/ArchivedView';
 import { useOps } from './pages/useOps';
 import { onOpenInVault } from './lib/vaultNav';
 import { onOpenArtifactDrawer } from './lib/artifactDrawer';
@@ -64,11 +65,23 @@ const SOFT_MOVES: Partial<Record<SessionStatus, { to: SessionStatus; label: stri
 
 const TREE_KEY = 'tower.layout.treeW';
 const PANEL_KEY = 'tower.layout.panelW';
+// §5f — corner-lock layout keys (persist the pinned terminal width + locked flag).
+const TERM_LOCK_KEY = 'tower.layout.termLocked';
+const TERM_PIN_KEY = 'tower.layout.termPinnedPx';
 const readSize = (k: string, fallback: number) => {
   const v = Number(localStorage.getItem(k));
   return Number.isFinite(v) && v > 0 ? v : fallback;
 };
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
+
+// §5f layout geometry. JetBrains Mono @13.5px ≈ 8.13px per column; the terminal host adds
+// p-1.5 (6px) of horizontal padding each side. These convert a `minTerminalCols` SETTING
+// (the automatic floor below which the terminal never shrinks) and a live width into columns.
+const CHAR_PX = 8.13;
+const TERM_PAD_X = 12;         // p-1.5 left+right
+const SPLITTER_PX = 4;         // Splitter is w-1
+const colsForWidth = (px: number) => Math.max(1, Math.floor((px - TERM_PAD_X) / CHAR_PX));
+const widthForCols = (cols: number) => Math.round(cols * CHAR_PX + TERM_PAD_X);
 
 // Client-side pseg fallback (matches lib/vault/paths.js#projectSegment).
 function psegFromPath(p: string): string {
@@ -115,6 +128,16 @@ export default function App() {
   const [treeW, setTreeW] = useState(() => readSize(TREE_KEY, 240));
   const [panelW, setPanelW] = useState(() => readSize(PANEL_KEY, 320));
   const persist = (k: string, v: number) => { try { localStorage.setItem(k, String(v)); } catch { /* ignore */ } };
+
+  // §5f — push-then-overlay + corner lock. `mainW` is the measured width of the main area
+  // (everything right of the rail spacer), tracked by a ResizeObserver so the overlay decision
+  // reflows on any container change. `termLocked` pins the terminal at `termPinnedPx` and forces
+  // the panel to overlay immediately; unlocked, the panel pushes the terminal down to the
+  // configured min before overlaying. Both persist to the tower.layout.* keys.
+  const [mainW, setMainW] = useState(0);
+  const mainAreaRef = useRef<HTMLDivElement>(null);
+  const [termLocked, setTermLocked] = useState(() => localStorage.getItem(TERM_LOCK_KEY) === '1');
+  const [termPinnedPx, setTermPinnedPx] = useState(() => readSize(TERM_PIN_KEY, 0));
 
   const [inboxCount, setInboxCount] = useState(0);
   const [insightsRefresh, setInsightsRefresh] = useState(0);
@@ -370,12 +393,6 @@ export default function App() {
     }
   }, [activate, jumpToOp, navigateToConflicts]);
 
-  const openProjectDetail = useCallback((p: ProjectSummary) => {
-    const sess = sessions.find((s) => s.projectPath === p.path);
-    const pseg = sess?.project ?? psegFromPath(p.path);
-    setView({ kind: 'project', pseg });
-  }, [sessions]);
-
   // --- actions -----------------------------------------------------------------
   // Spawn a session into the selected feature, optionally into a specific project.
   const spawnInFeature = useCallback(async (pseg?: string) => {
@@ -432,6 +449,22 @@ export default function App() {
     setSessions((prev) => prev.filter((x) => x.id !== id));
     setActiveId((cur) => (cur === id ? null : cur));
   }, [sessions, dialog]);
+
+  // --- §5d open an artifact (from a search hit) in the shared drawer -----------
+  // The id-keyed feed (allArtifacts) is usually already loaded; if a just-created artifact
+  // isn't in it yet, fetch the gallery feed once and find it. A best-effort in-flight guard
+  // avoids stacking redundant full-feed fetches on rapid uncached clicks.
+  const artifactFetchInFlight = useRef(false);
+  const openArtifactById = useCallback((id: string) => {
+    const a = allArtifacts.find((x) => x.id === id);
+    if (a) { setDrawerArtifact(a); setDrawerExpanded(false); return; }
+    if (artifactFetchInFlight.current) return;
+    artifactFetchInFlight.current = true;
+    fetch('/api/artifacts').then((r) => r.json()).then((d) => {
+      const found = (d.artifacts as Artifact[] | undefined)?.find((x) => x.id === id);
+      if (found) { setDrawerArtifact(found); setDrawerExpanded(false); }
+    }).catch(() => {}).finally(() => { artifactFetchInFlight.current = false; });
+  }, [allArtifacts]);
 
   // --- §5c star + §2e status override ------------------------------------------
   const toggleStar = useCallback((id: string, value: boolean) => {
@@ -515,6 +548,18 @@ export default function App() {
   const onTreeResize = useCallback((dx: number) => { setTreeW((w) => { const next = clamp(w + dx, 140, 480); persist(TREE_KEY, next); return next; }); nudgeTerminalFit(); }, [nudgeTerminalFit]);
   const onPanelResize = useCallback((dx: number) => { setPanelW((w) => { const next = clamp(w - dx, 180, 640); persist(PANEL_KEY, next); return next; }); nudgeTerminalFit(); }, [nudgeTerminalFit]);
 
+  // §5f — measure the main area so the push-then-overlay decision (below) reflows on any
+  // container resize. The Terminal's own ResizeObserver handles the fit() when its host width
+  // actually changes; this just feeds the layout math.
+  useEffect(() => {
+    const el = mainAreaRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setMainW(el.clientWidth));
+    ro.observe(el);
+    setMainW(el.clientWidth);
+    return () => ro.disconnect();
+  }, []);
+
   // --- render ------------------------------------------------------------------
   if (loading) {
     return <div className="h-full w-full flex"><div className="flex-1"><Loading label="# booting control tower" /></div></div>;
@@ -538,6 +583,57 @@ export default function App() {
   const panelScope: PanelScope = selection?.kind === 'feature'
     ? { kind: 'feature', fid: selection.id }
     : { kind: 'session', id: (selection?.kind === 'session' ? selection.id : activeId) ?? '' };
+
+  // §5f push-then-overlay + corner lock. Settings (P11, wired): `minTerminalCols` is the floor
+  // below which the terminal never shrinks; `panelOverlayPastMin` lets the user opt OUT of the
+  // overlay (then the panel just stops at the floor as a sibling). The math runs on the MEASURED
+  // main-area width so it's resolution-independent.
+  const minTerminalCols = railSettings != null ? Math.max(20, Number(railSettings.minTerminalCols ?? 60)) : 60;
+  const panelOverlayPastMin = railSettings != null ? (railSettings.panelOverlayPastMin !== false) : true;
+  const minTerminalPx = widthForCols(minTerminalCols);
+  const panelPx = panelCollapsed ? 36 : panelW;
+  // Space the terminal column gets when the panel is a flex sibling (two splitters: tree + seam);
+  // and the space it gets when the panel OVERLAYS (only the tree splitter remains in flow).
+  const siblingTermPx = mainW > 0 ? mainW - treeW - SPLITTER_PX * 2 - panelPx : 0;
+  const overlayTermPx = mainW > 0 ? mainW - treeW - SPLITTER_PX : 0;
+  // The pinned floor: when locked, the user's pinned width (or the live width at lock time);
+  // unlocked, the configured min. The terminal never renders narrower than this.
+  const termFloorPx = termLocked && termPinnedPx > 0 ? termPinnedPx : minTerminalPx;
+  // Overlay the panel when (a) the user locked the corner, or (b) pushing the panel as a sibling
+  // would take the terminal below the floor AND overlay-past-min is enabled. Below the floor with
+  // overlay DISABLED, the panel stays a sibling (it just can't push past the floor — clamped).
+  const wouldUnderflow = mainW > 0 && siblingTermPx < termFloorPx;
+  const panelOverlay = mainW > 0 && (termLocked || (wouldUnderflow && panelOverlayPastMin));
+  // The terminal column's actual width. As a sibling it's flex (no explicit width → null);
+  // when the panel overlays, it's pinned at the floor (locked) or fills the remaining space
+  // (unlocked, so the overlay slides over a full-width live terminal). `null` = let flex decide.
+  const termColPx: number | null = !panelOverlay
+    ? (wouldUnderflow && !panelOverlayPastMin ? termFloorPx : null) // clamp at floor when not overlaying
+    : (termLocked ? termFloorPx : overlayTermPx);
+  // Live column readout for the corner lock (from the actual terminal width when known).
+  const liveTermPx = termColPx ?? Math.max(termFloorPx, siblingTermPx);
+  const liveCols = colsForWidth(liveTermPx);
+
+  // Toggle the corner lock. Locking PINS the terminal at its current live width (so the panel
+  // overlays immediately at exactly today's width); unlocking releases it back to push-then-min.
+  // NOTE: a plain function, NOT useCallback — it sits below the `if (loading) return` guard above
+  // (it depends on minTerminalPx/liveTermPx, which are computed after the guard). A hook here would
+  // make the hook count differ between the loading and loaded renders → React #310 (blank page).
+  // It's only an onClick handler, so recreating it per render is harmless. Do not re-memoize it.
+  const toggleTermLock = () => {
+    setTermLocked((wasLocked) => {
+      const next = !wasLocked;
+      persist(TERM_LOCK_KEY, next ? 1 : 0);
+      if (next) {
+        // pin at the current live width (clamped to the min floor).
+        const pin = Math.max(minTerminalPx, liveTermPx);
+        setTermPinnedPx(pin);
+        persist(TERM_PIN_KEY, pin);
+      }
+      return next;
+    });
+    nudgeTerminalFit();
+  };
 
   const renderOverlay = () => {
     if (view.kind === 'project') {
@@ -576,16 +672,9 @@ export default function App() {
       case 'settings':
         return <SettingsPage />;
       case 'archived':
-        // §9b — Archived view slot, PRE-WIRED for P14 (which replaces this placeholder with
-        // the real <ArchivedView>). Reached via {kind:'global', key:'archived'}.
-        return (
-          <div data-testid="archived-view" className="h-full w-full grid place-items-center font-mono text-text-3 text-sm text-center px-6">
-            <div>
-              <div className="text-text-2"># archived</div>
-              <div className="mt-1 text-text-3 text-xs">Archived features will appear here.</div>
-            </div>
-          </div>
-        );
+        // §9b — Archived view (P14). Self-fetches archived features + un-archive; opening an
+        // archived feature routes through selectFeature. Reached via {kind:'global', key:'archived'}.
+        return <ArchivedView onOpenFeature={selectFeature} />;
       default:
         return <div className="h-full w-full grid place-items-center font-mono text-text-3 text-sm">{`# ${(view as { key: string }).key}`}</div>;
     }
@@ -607,6 +696,7 @@ export default function App() {
         inboxCount={needsYouCount}
         onOpenInbox={() => setNeedsYouOpen((open) => !open)}
         onOpenSettings={() => setView({ kind: 'global', key: 'settings' })}
+        onAddedRepo={() => { refresh().catch(() => {}); }}
       />
 
       <div className="flex-1 min-h-0 flex overflow-hidden relative">
@@ -625,7 +715,7 @@ export default function App() {
           expandPinned={railSettings != null ? !!railSettings.railExpandPinned : false}
         />
 
-        <div className="flex-1 min-w-0 h-full relative" data-testid="main-area">
+        <div ref={mainAreaRef} className="flex-1 min-w-0 h-full relative" data-testid="main-area">
           {/* feature shell — ALWAYS mounted so every terminal stays alive. */}
           <div className="absolute inset-0 flex">
             <div style={{ width: treeW }} className="shrink-0 h-full">
@@ -646,7 +736,13 @@ export default function App() {
 
             <Splitter onResize={onTreeResize} ariaLabel="Resize session tree" />
 
-            <div className="flex-1 min-w-0 h-full flex flex-col">
+            {/* §5f terminal column — flex sibling by default; gets an explicit width when the
+                panel overlays (locked → pinned floor; unlocked → fills the space the overlay
+                slides over) or is clamped at the min floor when overlay-past-min is OFF. */}
+            <div
+              style={termColPx != null ? { width: termColPx } : undefined}
+              className={(termColPx != null ? 'shrink-0' : 'flex-1') + ' min-w-0 h-full flex flex-col'}
+            >
               <SessionMenuBar
                 session={activeSession}
                 features={features}
@@ -655,7 +751,34 @@ export default function App() {
                 onChanged={() => refresh().catch(() => {})}
               />
               <div className="flex-1 min-h-0 relative">
-                <Terminals sessions={sessions} activeId={activeId} onNewSession={() => spawnInFeature()} />
+                <Terminals
+                  sessions={sessions}
+                  activeId={activeId}
+                  onNewSession={() => spawnInFeature()}
+                  liveServer={railSettings != null ? !!railSettings.liveServer : false}
+                />
+
+                {/* §5f-iii corner lock (placement C): top-right of the terminal, subtle at rest,
+                    brightens on hover. Live column readout + 🔒/🔓. Unlocked → push to min then
+                    overlay; locked → pin at current width + overlay immediately. Hidden behind a
+                    global/board overlay (no live terminal to lock against). */}
+                {!showOverlay && !boardOpen && activeSession && (
+                  <button
+                    type="button"
+                    data-testid="term-corner-lock"
+                    aria-pressed={termLocked}
+                    aria-label={termLocked ? `Terminal width locked at ${liveCols} columns — click to unlock` : `Terminal width unlocked (${liveCols} columns) — click to lock`}
+                    title={termLocked ? 'Unlock terminal width' : 'Lock terminal width (panel overlays)'}
+                    onClick={toggleTermLock}
+                    className={'absolute top-1.5 right-1.5 z-20 flex items-center gap-1 rounded-sm px-1.5 py-0.5 font-mono text-[10px] border transition-colors '
+                      + (termLocked
+                        ? 'border-accent/60 text-accent bg-bg-1/70 opacity-90 hover:opacity-100'
+                        : 'border-border-2/50 text-text-3 bg-bg-1/40 opacity-40 hover:opacity-100 hover:text-text-1 hover:border-accent/60')}
+                  >
+                    <span data-testid="term-cols-readout">{liveCols}c</span>
+                    <span aria-hidden>{termLocked ? '🔒' : '🔓'}</span>
+                  </button>
+                )}
 
                 {/* open-in-main artifact overlay (over the terminals; terminals stay mounted) */}
                 {mainArtifact && <MainArtifactOverlay artifact={mainArtifact} />}
@@ -679,11 +802,24 @@ export default function App() {
               </div>
             </div>
 
-            <Splitter onResize={onPanelResize} ariaLabel="Resize panel" />
+            {/* §5f — the seam splitter only exists when the panel is a FLEX sibling; in overlay
+                mode the panel floats over the live terminal (drag-resize isn't meaningful). */}
+            {!panelOverlay && <Splitter onResize={onPanelResize} ariaLabel="Resize panel" />}
 
-            {/* right panel region — data-panel-scope is the §13 pre-wire (feature vs session) */}
-            <div style={{ width: panelCollapsed ? 36 : panelW }} className="shrink-0 h-full" data-testid="panel-region" data-panel-scope={panelScope.kind}>
-              <TabbedPanel session={activeSession} collapsed={panelCollapsed} onToggleCollapse={() => setPanelCollapsed((v) => !v)} />
+            {/* right panel region — data-panel-scope is the §13 pre-wire (feature vs session).
+                §5f-ii: when the terminal would shrink past its floor, the panel becomes a
+                right-anchored absolute OVERLAY (mild-glass + drop shadow at the seam) sliding
+                over the still-live terminal beneath (no scrim) — otherwise a normal flex sibling. */}
+            <div
+              style={{ width: panelPx }}
+              className={'h-full ' + (panelOverlay
+                ? 'absolute right-0 top-0 z-10 bg-bg-1/90 backdrop-blur-md shadow-[-12px_0_28px_rgba(6,4,24,0.45)] border-l border-border-1'
+                : 'shrink-0')}
+              data-testid="panel-region"
+              data-panel-scope={panelScope.kind}
+              data-panel-overlay={panelOverlay ? 'true' : 'false'}
+            >
+              <TabbedPanel session={activeSession} collapsed={panelCollapsed} onToggleCollapse={() => setPanelCollapsed((v) => !v)} scope={panelScope} />
             </div>
           </div>
 
@@ -704,15 +840,11 @@ export default function App() {
         features={features}
         sessions={sessions}
         projects={projects}
-        artifacts={allArtifacts}
         onActivateSession={activate}
-        onOpenProject={openProjectDetail}
+        onOpenProjectPseg={(pseg) => setView({ kind: 'project', pseg })}
         onOpenFeature={selectFeature}
-        onLinkArtifact={async (a) => {
-          if (!activeId) return;
-          await fetch(`/api/artifacts/${a.id}/ref`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ session: activeId }) });
-          setPaletteOpen(false);
-        }}
+        onOpenArtifact={openArtifactById}
+        onOpenNote={(relPath) => { setVaultOpenPath(relPath); setView({ kind: 'global', key: 'vault' }); }}
       />
 
       {/* needs-you drawer — right slide-in, z-40, toggled by the Inbox pill (top bar) */}

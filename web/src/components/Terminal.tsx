@@ -12,8 +12,13 @@
 import { useEffect, useRef } from 'react';
 import { Terminal as Xterm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
+import { WebLinksAddon } from '@xterm/addon-web-links';
 import { useTowerSocket } from '../hooks/useTowerSocket';
 import type { SessionSummary } from '../types';
+
+// §4e — a localhost URL printed in the terminal. Matches localhost / 127.0.0.1 / 0.0.0.0
+// with a port; the capture group is the port. External URLs don't match → opened normally.
+const LOCAL_URL_RE = /^https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0):(\d{1,5})\b/i;
 
 interface TerminalProps {
   session: SessionSummary;
@@ -24,9 +29,13 @@ interface TerminalProps {
   // server is then the only thing that can submit (which is why the §7d submit fix
   // matters). Copy-selection is kept (it sends no input frame).
   readOnly?: boolean;
+  // §4e — a localhost link was clicked in the terminal; open the Live preview pane for that
+  // port (through the proxy). External links open normally (handled inside). Output-only, so
+  // this is unaffected by readOnly.
+  onLocalLink?: (port: number) => void;
 }
 
-export default function Terminal({ session, active, readOnly = false }: TerminalProps) {
+export default function Terminal({ session, active, readOnly = false, onLocalLink }: TerminalProps) {
   const sessionId = session.id;
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Xterm | null>(null);
@@ -36,6 +45,11 @@ export default function Terminal({ session, active, readOnly = false }: Terminal
   // Re-fit the visible terminal and tell the PTY the real size, then focus. Mirror
   // of app.js activate()'s requestAnimationFrame block (97-101). Kept in a ref so
   // both effects (mount + activation) call the same instance.
+  // Keep the latest onLocalLink in a ref so the mount effect (keyed on sessionId/readOnly)
+  // always calls the current handler without re-mounting the xterm (which would re-attach).
+  const onLocalLinkRef = useRef<((port: number) => void) | undefined>(onLocalLink);
+  onLocalLinkRef.current = onLocalLink;
+
   const nudgeRef = useRef<() => void>(() => {});
   nudgeRef.current = () => {
     requestAnimationFrame(() => {
@@ -68,6 +82,14 @@ export default function Terminal({ session, active, readOnly = false }: Terminal
     if (readOnly) term.options.disableStdin = true;
     const fit = new FitAddon();
     term.loadAddon(fit);
+    // §4e — clickable terminal URLs. A localhost/127.0.0.1/0.0.0.0 link opens the Live preview
+    // pane (through the proxy) via onLocalLink; every other URL opens normally in a new tab.
+    // Output-only, so this is safe in readOnly (ops-watch) terminals too.
+    term.loadAddon(new WebLinksAddon((event: MouseEvent, uri: string) => {
+      const m = LOCAL_URL_RE.exec(uri);
+      if (m && onLocalLinkRef.current) { event.preventDefault(); onLocalLinkRef.current(Number(m[1])); return; }
+      window.open(uri, '_blank', 'noopener,noreferrer');
+    }));
     term.open(hostRef.current!);
     try { fit.fit(); } catch { /* host not laid out yet */ }
 
@@ -126,7 +148,23 @@ export default function Terminal({ session, active, readOnly = false }: Terminal
     // Attach once per session per page-load. Idempotent in the socket singleton.
     attach(sessionId);
 
-    // Window resize -> re-fit + resize-nudge while this terminal is the active one.
+    // §5f-i — ResizeObserver on the terminal host: re-fit + resize-nudge on ANY size change
+    // of the active terminal, so collapsing the right panel / pinning the corner lock (which
+    // resize the host WITHOUT dispatching a window resize) reflow the terminal automatically.
+    // rAF-debounced (the observer can fire many times mid-drag), and gated on `active` so the
+    // many hidden terminals — which keep their layout size (visibility, not display:none) —
+    // don't each schedule a nudge on every layout pass. Kills the "forgot to nudge" class.
+    let roFrame = 0;
+    const ro = new ResizeObserver(() => {
+      if (!hostRef.current || hostRef.current.dataset.active !== 'true') return;
+      if (roFrame) cancelAnimationFrame(roFrame);
+      roFrame = requestAnimationFrame(() => { roFrame = 0; nudgeRef.current(); });
+    });
+    ro.observe(hostRef.current!);
+
+    // Window resize -> re-fit + resize-nudge while this terminal is the active one
+    // (belt-and-suspenders alongside the ResizeObserver; e.g. a viewport/zoom change that
+    // doesn't alter the host's own box still reflows).
     const onWinResize = () => {
       if (hostRef.current && hostRef.current.dataset.active === 'true') nudgeRef.current();
     };
@@ -145,6 +183,8 @@ export default function Terminal({ session, active, readOnly = false }: Terminal
 
     return () => {
       off();
+      ro.disconnect();
+      if (roFrame) cancelAnimationFrame(roFrame);
       window.removeEventListener('resize', onWinResize);
       if (!readOnly) host.removeEventListener('contextmenu', onContextMenu);
       term.dispose();

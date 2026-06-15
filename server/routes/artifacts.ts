@@ -4,6 +4,9 @@ import type { Deps } from '../types';
 const { registerArtifact } = require('../../lib/artifacts');
 const { artifactsRouter } = require('../../lib/artifacts/serve');
 const { renderThumbnail } = require('../../lib/artifacts/thumbnail');
+// §5d — keep the fuzzy search index's artifact slice current after a promotion. Best-effort,
+// one-line (the index is derived; a refresh failure never affects the registration).
+const { refresh: refreshSearch } = require('../../lib/search');
 
 export function makeArtifactsRouter(deps: Deps): express.Router {
   const r = express.Router();
@@ -34,6 +37,7 @@ export function makeArtifactsRouter(deps: Deps): express.Router {
     // Playwright availability); a failure leaves thumb:null and the UI shows a type card.
     renderThumbnail(id).catch(() => { /* degrade — never throw into the request */ });
 
+    try { refreshSearch('artifact'); } catch { /* derived — non-fatal */ }
     res.json({ ok: true, id, slug, scope: result.scope });
   });
 
@@ -48,6 +52,7 @@ export function makeArtifactsRouter(deps: Deps): express.Router {
     const msg = { type: 'artifact', sessionId: session, id, project, feature, slug, title, entry: null, artifactType: type, url };
     const live = deps.sessions.get(session);
     if (live) deps.broadcast(live, msg as any); else deps.broadcastAll(msg as any);
+    try { refreshSearch('artifact'); } catch { /* derived — non-fatal */ }
     res.json({ ok: true, id, slug });
   });
 
@@ -60,6 +65,7 @@ export function makeArtifactsRouter(deps: Deps): express.Router {
     const out = addRef(req.params.id, req.body || {});
     if (!out.ok) return res.status(out.code || 400).json({ error: out.error });
     deps.broadcastAll({ type: 'artifact', sessionId: out.meta.createdBy, id: out.meta.id, slug: out.meta.slug, title: out.meta.title, entry: out.meta.entry, artifactType: out.meta.type } as any);
+    try { refreshSearch('artifact'); } catch { /* derived — non-fatal */ }
     res.json({ ok: true, id: out.meta.id, refs: out.meta.refs });
   });
 
