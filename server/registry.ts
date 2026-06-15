@@ -13,7 +13,7 @@ const { sessionDir, artifactsDir } = require('../lib/vault/layout');
 const { writeSessionMeta, defaultSessionMeta, ensureFeature, bumpNextIndex, readFeatureMeta, writeFeatureMeta } = require('../lib/vault/meta');
 const { reindexSession, getWebIndex } = require('../lib/vault/webindex');
 const { isInternalPath } = require('../lib/ops/internalProject');
-const { trackProject } = require('../lib/projects');
+const { trackProject, listProjects } = require('../lib/projects');
 const { ensureTrusted } = require('../lib/claudeTrust');
 
 // The session registry. PTYs live here independent of any WebSocket; killed only on
@@ -145,11 +145,22 @@ function spawnSession(project: SpawnInput): Session {
   try {
     const feat = readFeatureMeta(fid);
     const projIdx = (getWebIndex().projects || {}) as Record<string, { path?: string }>;
+    // Resolve a pinned pseg → ABSOLUTE path: web.json.projects (session-bearing) first, then
+    // projects.json (empty/just-linked). NEVER fall back to the pseg itself — a pseg passed to
+    // `--add-dir` is a bogus relative path that makes Claude error on startup (the bug that left
+    // a session unloadable).
+    const resolvePseg = (pseg: string): string | null => {
+      if (projIdx[pseg] && projIdx[pseg].path) return projIdx[pseg].path as string;
+      const tracked = listProjects().find((p: any) => psegForPath(p.path) === pseg);
+      return (tracked && tracked.path) || null;
+    };
     const repoPaths: string[] = ((feat && feat.pinnedProjects) || [])
-      .map((pseg: string) => (projIdx[pseg] && projIdx[pseg].path) || pseg)
-      .filter(Boolean);
+      .map(resolvePseg)
+      .filter(Boolean) as string[];
+    // added_dirs MUST be absolute, existing paths (≠ the cwd). Sanitize the union so any legacy
+    // pseg/garbage that crept in (pre-fix) is dropped here and re-persisted clean below.
     meta.added_dirs = [...new Set([...(meta.added_dirs || []), ...repoPaths])]
-      .filter((d) => d && d !== project.path);
+      .filter((d: string) => d && d !== project.path && path.isAbsolute(d) && fs.existsSync(d));
   } catch { /* feature may not exist yet (first spawn allocates it) — ignore */ }
 
   writeSessionMeta(id, meta);
