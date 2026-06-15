@@ -65,11 +65,11 @@ plans:
     wave: 2
     isolation: shared
     branch: null
-    status: pending
+    status: done
     depends_on: [P1]
     progress_file: control-tower-v6-P2-progress.md
     status_file: P2-status.json
-    commits: []
+    commits: [e057b03]
     attempts: { spec_review: 0, code_review: 0, e2e: 0 }
     steps: { implement: pending, spec-review: pending, code-review: pending, e2e: pending }
     note: "Solo, tiny, PURELY ADDITIVE (build stays green). Adds OpRecord.reason? (for P6), optional SessionSummary.starred?/statusOverride?/livePorts?, Feature.archived?/archivedAt?, and the VaultFileViewer + ArtifactCard prop interfaces. Does NOT change SessionStatus (P3 owns the enum + all consumers) and does NOT create status.ts (circular — P3 creates it with the new enum)."
@@ -275,8 +275,8 @@ waves:
     integration_e2e: green
   - n: 2
     plans: [P2]
-    status: pending
-    integration_e2e: pending
+    status: done
+    integration_e2e: green
   - n: 3
     plans: [P3]            # P3 SOLO (advisor Gate-1 insurance): the status enum + dependency-root
     status: pending        # lands and self-verifies before P4/P5/P6 build on it.
@@ -303,6 +303,6 @@ waves:
     integration_e2e: pending
 quarantined: []
 resume_pointer:
-  next_wave: 2
-  next_action: "P1 done (9a95890), wave-1 gate green. Dispatch P2 (Wave 2, solo, contract freeze)."
+  next_wave: 3
+  next_action: "P1+P2 done. Dispatch P3 (Wave 3, SOLO — status model + dependency root)."
 ```

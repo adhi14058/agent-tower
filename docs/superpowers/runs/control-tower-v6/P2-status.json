@@ -1,0 +1,16 @@
+{
+  "id": "P2",
+  "status": "done",
+  "steps": {
+    "implement": "done",
+    "spec-review": "done",
+    "code-review": "done",
+    "e2e": "done"
+  },
+  "attempts": {
+    "spec_review": 1
+  },
+  "last": "green, committed e057b03",
+  "updated": "03:59:50",
+  "review_me": 3
+}
