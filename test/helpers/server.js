@@ -54,7 +54,8 @@ async function startServer({ cmd = 'cat', env = {}, vaultDir } = {}) {
   child.stderr.on('data', (d) => { stderr += d.toString(); });
 
   await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('server boot timeout\n' + stderr)), 15000);
+    // 30s (was 15s): under parallel workers a tsx + node-pty boot can be slow under load.
+    const timer = setTimeout(() => reject(new Error('server boot timeout\n' + stderr)), 30000);
     child.stdout.on('data', (d) => {
       if (d.toString().includes('Claude web terminal:')) { clearTimeout(timer); resolve(); }
     });
