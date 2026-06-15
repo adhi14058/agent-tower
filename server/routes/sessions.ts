@@ -325,7 +325,11 @@ export function makeSessionsRouter(deps: Deps): express.Router {
       ? { path: base.cwd, feature: base.feature }
       : { path: (persistedMeta && persistedMeta.cwd) || cwd || process.cwd(), feature: persistedMeta && persistedMeta.feature };
     // No transcript → open a FRESH PTY in the same home (resumable only if a transcript exists).
-    const resumeArg = (typeof tid === 'string' && tid.endsWith('.jsonl')) ? path.basename(tid, '.jsonl') : tid;
+    let resumeArg = (typeof tid === 'string' && tid.endsWith('.jsonl')) ? path.basename(tid, '.jsonl') : tid;
+    // A transcript that's GONE from disk must also open fresh — `claude --resume <missing-id>`
+    // errors on startup (that's the "absent transcript → fresh PTY" invariant). transcriptId is a
+    // full .jsonl path for Tower-spawned sessions, so we can verify it directly.
+    if (typeof tid === 'string' && tid.endsWith('.jsonl') && !fs.existsSync(tid)) resumeArg = null;
     const spawnInput: any = { ...scope };
     // Resume base (§2b): an explicit TOWER_RESUME_CMD wins (tests substitute a deterministic
     // command). Otherwise DERIVE `<session-base> --resume` so resume argv == fresh-spawn argv
