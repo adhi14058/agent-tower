@@ -33,6 +33,7 @@ import NeedsYouDrawer from './components/NeedsYouDrawer';
 import MainArtifactOverlay from './components/MainArtifactOverlay';
 import ArchivedView from './components/ArchivedView';
 import ProjectsModal from './components/ProjectsModal';
+import ProjectPickerModal from './components/ProjectPickerModal';
 import { useOps } from './pages/useOps';
 import { onOpenInVault } from './lib/vaultNav';
 import { onOpenArtifactDrawer } from './lib/artifactDrawer';
@@ -111,6 +112,8 @@ export default function App() {
   // §5 — the "+ project" modal target feature (null = closed). Opened from the panel button or
   // the feature-avatar context menu; configures that feature's active project set.
   const [projectsFeature, setProjectsFeature] = useState<Feature | null>(null);
+  // The adhoc spawn project-picker target feature (Untracked "+ session"). null = closed.
+  const [spawnPickerFeature, setSpawnPickerFeature] = useState<Feature | null>(null);
   const [vaultOpenPath, setVaultOpenPath] = useState<string | null>(null);
   // The single shared artifact drawer (Plan 4): opened from the Gallery grid + the
   // feature/project Artifacts tabs via the artifactDrawer bus. One instance in the DOM.
@@ -141,6 +144,12 @@ export default function App() {
   const mainAreaRef = useRef<HTMLDivElement>(null);
   const [termLocked, setTermLocked] = useState(() => localStorage.getItem(TERM_LOCK_KEY) === '1');
   const [termPinnedPx, setTermPinnedPx] = useState(() => readSize(TERM_PIN_KEY, 0));
+  // §5f — live mirrors of the layout widths so the memoized onPanelResize clamps the
+  // drawer against the CURRENT main-area width (not a stale closure). The drawer may grow
+  // until ~5% of the terminal still peeks (95% cover) — far past the old fixed 640 cap, so
+  // dragging now actually reaches the floor → push-then-overlay becomes reachable.
+  const mainWRef = useRef(mainW); mainWRef.current = mainW;
+  const treeWRef = useRef(treeW); treeWRef.current = treeW;
 
   const [inboxCount, setInboxCount] = useState(0);
   const [insightsRefresh, setInsightsRefresh] = useState(0);
@@ -404,20 +413,8 @@ export default function App() {
   }, [activate, jumpToOp, navigateToConflicts]);
 
   // --- actions -----------------------------------------------------------------
-  // Spawn a session into the selected feature, optionally into a specific project.
-  const spawnInFeature = useCallback(async (pseg?: string) => {
-    const feature = selectedFeature;
-    if (!feature) return;
-    let path: string | null = pseg ? pathForPseg(pseg) : null;
-    if (!path) {
-      const chosen = await dialog.pick({
-        title: `New session in “${feature.name}” — which project?`,
-        options: projects.map((p) => ({ value: p.path, label: p.name })),
-        allowCreate: true, // type an absolute path to attach a new project
-      });
-      if (!chosen) return;
-      path = chosen;
-    }
+  // Spawn a session into a feature at a concrete project path.
+  const doSpawn = useCallback(async (feature: Feature, path: string) => {
     try {
       const proj = projects.find((p) => p.path === path);
       // Spawn by feature ID (stable) — never the name (a renamed feature's name no longer
@@ -432,7 +429,18 @@ export default function App() {
     } catch (e) {
       await dialog.alert(`Could not start session: ${e instanceof Error ? e.message : String(e)}`, { title: 'Error' });
     }
-  }, [selectedFeature, pathForPseg, projects, dialog, refresh]);
+  }, [projects, dialog, refresh]);
+
+  // Spawn into the selected feature. A specific project pseg (per-group "+ session") spawns
+  // directly; no pseg (Untracked top "+ session") opens the project PICKER modal (choose an
+  // existing project or "Link new project" via the folder chooser — no free-text path input).
+  const spawnInFeature = useCallback((pseg?: string) => {
+    const feature = selectedFeature;
+    if (!feature) return;
+    const path = pseg ? pathForPseg(pseg) : null;
+    if (path) { doSpawn(feature, path); return; }
+    setSpawnPickerFeature(feature);
+  }, [selectedFeature, pathForPseg, doSpawn]);
 
   const addFeature = useCallback(async () => {
     const name = await dialog.prompt('New feature name:', { title: 'New feature' });
@@ -556,7 +564,18 @@ export default function App() {
   }, []);
   useEffect(() => () => { if (nudgeRef.current) cancelAnimationFrame(nudgeRef.current); }, []);
   const onTreeResize = useCallback((dx: number) => { setTreeW((w) => { const next = clamp(w + dx, 140, 480); persist(TREE_KEY, next); return next; }); nudgeTerminalFit(); }, [nudgeTerminalFit]);
-  const onPanelResize = useCallback((dx: number) => { setPanelW((w) => { const next = clamp(w - dx, 180, 640); persist(PANEL_KEY, next); return next; }); nudgeTerminalFit(); }, [nudgeTerminalFit]);
+  const onPanelResize = useCallback((dx: number) => {
+    setPanelW((w) => {
+      // 95% cover: the drawer can grow until only ~5% of the terminal still peeks. Clamp
+      // against the live main-area width so a wide screen can actually reach the overlay.
+      const avail = mainWRef.current > 0 ? mainWRef.current - treeWRef.current - SPLITTER_PX : 640;
+      const max = Math.max(360, Math.round(avail * 0.95));
+      const next = clamp(w - dx, 180, max);
+      persist(PANEL_KEY, next);
+      return next;
+    });
+    nudgeTerminalFit();
+  }, [nudgeTerminalFit]);
 
   // §5f — measure the main area so the push-then-overlay decision (below) reflows on any
   // container resize. The Terminal's own ResizeObserver handles the fit() when its host width
@@ -599,12 +618,16 @@ export default function App() {
   // main-area width so it's resolution-independent.
   const minTerminalCols = railSettings != null ? Math.max(20, Number(railSettings.minTerminalCols ?? 60)) : 60;
   const panelOverlayPastMin = railSettings != null ? (railSettings.panelOverlayPastMin !== false) : true;
-  const minTerminalPx = widthForCols(minTerminalCols);
   const panelPx = panelCollapsed ? 36 : panelW;
   // Space the terminal column gets when the panel is a flex sibling (two splitters: tree + seam);
   // and the space it gets when the panel OVERLAYS (only the tree splitter remains in flow).
   const siblingTermPx = mainW > 0 ? mainW - treeW - SPLITTER_PX * 2 - panelPx : 0;
   const overlayTermPx = mainW > 0 ? mainW - treeW - SPLITTER_PX : 0;
+  // The terminal floor (px), CLAMPED to the width the terminal could ever occupy. A
+  // misconfigured `minTerminalCols` (e.g. 1000 → ~8000px, wider than any screen) must not make
+  // the floor unreachable — that would peg the column readout (999c) and break the overlay math.
+  // Clamped, a huge value simply means "terminal stays full width; the panel is always a drawer".
+  const minTerminalPx = overlayTermPx > 0 ? Math.min(widthForCols(minTerminalCols), overlayTermPx) : widthForCols(minTerminalCols);
   // The pinned floor: when locked, the user's pinned width (or the live width at lock time);
   // unlocked, the configured min. The terminal never renders narrower than this.
   const termFloorPx = termLocked && termPinnedPx > 0 ? termPinnedPx : minTerminalPx;
@@ -613,12 +636,14 @@ export default function App() {
   // overlay DISABLED, the panel stays a sibling (it just can't push past the floor — clamped).
   const wouldUnderflow = mainW > 0 && siblingTermPx < termFloorPx;
   const panelOverlay = mainW > 0 && (termLocked || (wouldUnderflow && panelOverlayPastMin));
-  // The terminal column's actual width. As a sibling it's flex (no explicit width → null);
-  // when the panel overlays, it's pinned at the floor (locked) or fills the remaining space
-  // (unlocked, so the overlay slides over a full-width live terminal). `null` = let flex decide.
+  // The terminal column's actual width. As a sibling it's flex (no explicit width → null).
+  // When the panel overlays, the terminal is FROZEN at the floor (locked → the pinned width;
+  // unlocked → the min floor) and the drawer floats OVER it — so the sibling→overlay flip is
+  // seamless (no reflow: the terminal is already AT the floor when overlay triggers) and the
+  // drawer truly slides over a fixed-width terminal. `null` = let flex decide.
   const termColPx: number | null = !panelOverlay
     ? (wouldUnderflow && !panelOverlayPastMin ? termFloorPx : null) // clamp at floor when not overlaying
-    : (termLocked ? termFloorPx : overlayTermPx);
+    : Math.min(termFloorPx, overlayTermPx); // frozen at the floor, but never wider than the space
   // Live column readout for the corner lock (from the actual terminal width when known).
   const liveTermPx = termColPx ?? Math.max(termFloorPx, siblingTermPx);
   const liveCols = colsForWidth(liveTermPx);
@@ -818,7 +843,21 @@ export default function App() {
                 self-contained: board · memory · notes · artifacts). Drilling into a session
                 brings it back, session-scoped. §5f: the seam splitter only exists when the panel
                 is a FLEX sibling; in overlay mode the panel floats over the live terminal. */}
-            {!boardOpen && !panelOverlay && <Splitter onResize={onPanelResize} ariaLabel="Resize panel" />}
+            {/* §5f seam — ALWAYS the SAME wrapper element so an in-progress pointer-drag's
+                capture survives the sibling↔overlay flip (swapping element TYPES here would
+                unmount the Splitter mid-drag and kill the drag exactly as the drawer opens).
+                Only its positioning toggles: a flex sibling normally; an absolute handle pinned
+                to the drawer's left edge (right: panelPx, z-30 > panel z-10) in overlay. `flex`
+                stretches the w-1 Splitter to full height in both modes. */}
+            {!boardOpen && (
+              <div
+                className={'flex ' + (panelOverlay ? 'absolute top-0 bottom-0 z-30' : 'shrink-0')}
+                style={panelOverlay ? { right: panelPx } : undefined}
+                data-testid="panel-seam"
+              >
+                <Splitter onResize={onPanelResize} ariaLabel="Resize panel" />
+              </div>
+            )}
             {!boardOpen && (
               <div
                 style={{ width: panelPx }}
@@ -879,6 +918,16 @@ export default function App() {
           sessions={sessions}
           onClose={() => setProjectsFeature(null)}
           onSaved={() => refresh().catch(() => {})}
+        />
+      )}
+
+      {/* §4 — adhoc spawn project picker (Untracked "+ session"): pick a project or link a new one */}
+      {spawnPickerFeature && (
+        <ProjectPickerModal
+          title={`New session in “${spawnPickerFeature.name}” — which project?`}
+          projects={projects}
+          onPick={(path) => doSpawn(spawnPickerFeature, path)}
+          onClose={() => setSpawnPickerFeature(null)}
         />
       )}
 

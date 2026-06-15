@@ -6,8 +6,9 @@
 // settings ⚙. The pills used to live in the rail; they move HERE — the rail keeps only
 // feature avatars + `+`. Testids preserved from the rail (`rail-global-*`,
 // `rail-settings`, `needs-you-badge`) so out-of-lane specs that click them stay green.
+import { useState } from 'react';
 import type { GlobalViewKey } from '../types';
-import { useDialog } from '../hooks/useDialog';
+import FolderChooser from './FolderChooser';
 
 // One view-pill spec. `glyph` is an inline SVG line-icon (a small JSX element), keeping
 // the icon set self-contained (no lucide/phosphor dependency).
@@ -51,35 +52,11 @@ interface TopBarProps {
 export default function TopBar({
   view, onView, onOpenPalette, inboxCount, onOpenInbox, onOpenSettings, onAddedRepo,
 }: TopBarProps) {
-  const dialog = useDialog();
+  // §9a/§6 — "Add project" opens the server-side folder chooser; linking a folder registers it
+  // (POST /api/projects, which also pre-accepts Claude's folder-trust) and lands on Projects.
+  const [chooserOpen, setChooserOpen] = useState(false);
   const isActive = (key: GlobalViewKey) => view.kind === 'global' && view.key === key;
   const hasInbox = inboxCount > 0;
-
-  // §9a — register an existing LOCAL repo path as a first-class Project. A small modal
-  // prompts for the path; POST /api/projects validates + trackProject()s it. On success we
-  // land the user on the Projects page (where it now appears + is attachable to any feature)
-  // and fire the optional refresh hook. No git clone / remote — local-path registration only.
-  async function addRepo() {
-    const repoPath = await dialog.prompt('Local repo path to add as a Project:', {
-      title: 'Add repo', placeholder: '/absolute/path/to/repo',
-    });
-    if (!repoPath) return;
-    try {
-      const res = await fetch('/api/projects', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ path: repoPath }),
-      });
-      if (!res.ok) {
-        const msg = await res.json().catch(() => ({}));
-        await dialog.alert(`Could not add repo: ${msg.error || res.statusText}`, { title: 'Add repo' });
-        return;
-      }
-      onAddedRepo?.();
-      onView('projects');
-    } catch (e) {
-      await dialog.alert(`Could not add repo: ${e instanceof Error ? e.message : String(e)}`, { title: 'Add repo' });
-    }
-  }
 
   return (
     <header
@@ -125,15 +102,15 @@ export default function TopBar({
       <div className="flex items-center gap-2 shrink-0" data-testid="topbar-utils">
         <button
           type="button"
-          onClick={addRepo}
+          onClick={() => setChooserOpen(true)}
           data-testid="topbar-add-repo"
-          aria-label="Add repo as project"
-          title="Add a local repo as a Project"
-          // §6b — the primary CTA (the ref's "＋ Add repo" .btn): accent gradient + glow + fg.
+          aria-label="Add project"
+          title="Add a project — choose a folder"
+          // §6b — the primary CTA (the ref's "＋ Add" .btn): accent gradient + glow + fg.
           className="btn-primary flex items-center gap-1.5 px-2.5 py-1 rounded-md font-medium hover:brightness-110 transition-[filter]"
         >
           {AddRepoIcon}
-          <span className="text-[11px] font-mono hidden lg:inline">Add repo</span>
+          <span className="text-[11px] font-mono hidden lg:inline">Add project</span>
         </button>
 
         <button
@@ -190,6 +167,13 @@ export default function TopBar({
           {GearIcon}
         </button>
       </div>
+
+      {chooserOpen && (
+        <FolderChooser
+          onClose={() => setChooserOpen(false)}
+          onLinked={() => { onAddedRepo?.(); onView('projects'); }}
+        />
+      )}
     </header>
   );
 }
