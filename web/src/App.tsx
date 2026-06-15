@@ -8,7 +8,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDialog } from './hooks/useDialog';
 import Rail from './components/Rail';
-import SessionTree from './components/SessionTree';
+import TopBar from './components/TopBar';
+import SessionColumn from './components/SessionColumn';
 import Terminals from './components/Terminals';
 import SessionMenuBar from './components/SessionMenuBar';
 import TabbedPanel from './panels/TabbedPanel';
@@ -39,9 +40,27 @@ import {
   getFeatures, getProjects, getSessions, createFeature, spawnSession as apiSpawn,
   resumeSession, archiveSession, deleteSession,
 } from './lib/api';
+import type { MenuItem } from './components/ContextMenu';
 import type {
-  AppView, Artifact, Feature, InboxItem, ProjectSummary, SessionSummary,
+  AppView, Artifact, Feature, GlobalViewKey, InboxItem, PanelScope, ProjectSummary,
+  SessionStatus, SessionSummary,
 } from './types';
+
+// v6 §5a — the shell selection model (replaces the session/board toggle). Selecting a
+// feature avatar → board overlay; selecting a session row → that terminal. Local to App
+// (P11-only; the cross-plan contract is PanelScope in types.ts).
+type Selection =
+  | { kind: 'feature'; id: string }
+  | { kind: 'session'; id: string }
+  | null;
+
+// §2e state-gated soft moves (mirrors the server's SOFT_MOVES; the server enforces the
+// lock — the UI also hides options while `working`). Each entry = a manual status pick.
+const SOFT_MOVES: Partial<Record<SessionStatus, { to: SessionStatus; label: string }[]>> = {
+  new: [{ to: 'idle', label: 'Mark seen' }, { to: 'needs-you', label: 'Flag for me' }],
+  'needs-you': [{ to: 'idle', label: 'Mark handled' }],
+  idle: [{ to: 'needs-you', label: 'Flag for me' }],
+};
 
 const TREE_KEY = 'tower.layout.treeW';
 const PANEL_KEY = 'tower.layout.panelW';
@@ -71,7 +90,11 @@ export default function App() {
   const [view, setView] = useState<AppView>({ kind: 'global', key: 'home' });
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [panelCollapsed, setPanelCollapsed] = useState(false);
-  const [boardOpen, setBoardOpen] = useState(false);
+  // v6 §5a selection model. Selecting a feature → board overlay; a session → its terminal.
+  // The board for an EMPTY feature is suppressed (the Empty state shows instead) UNLESS the
+  // user explicitly asks for it (clicking the feature-name header) — boardForced tracks that.
+  const [selection, setSelection] = useState<Selection>(null);
+  const [boardForced, setBoardForced] = useState(false);
   const [vaultOpenPath, setVaultOpenPath] = useState<string | null>(null);
   // The single shared artifact drawer (Plan 4): opened from the Gallery grid + the
   // feature/project Artifacts tabs via the artifactDrawer bus. One instance in the DOM.
@@ -149,9 +172,11 @@ export default function App() {
         if (firstRunning) {
           setActiveId(firstRunning.id);
           setSelectedFid(firstRunning.feature);
+          setSelection({ kind: 'session', id: firstRunning.id });
           setView({ kind: 'feature', fid: firstRunning.feature });
         } else if (ss.length > 0) {
           setSelectedFid(ss[0].feature);
+          setSelection({ kind: 'feature', id: ss[0].feature });
           setView({ kind: 'feature', fid: ss[0].feature });
         } else {
           setSelectedFid(ff[0]?.id ?? null);
@@ -287,16 +312,32 @@ export default function App() {
   }, []);
 
   // --- navigation --------------------------------------------------------------
+  // Selecting a feature avatar → its BOARD (overlay). The board is "a feature is selected,
+  // no specific session" — not a mode button. The terminals stay mounted underneath.
   const selectFeature = useCallback((fid: string) => {
     setSelectedFid(fid);
+    setSelection({ kind: 'feature', id: fid });
+    setBoardForced(false);
     setView({ kind: 'feature', fid });
-    setBoardOpen(false);
-    // Activate the first running session of the feature (or first session), if any.
+    // Keep a sensible activeId under the board (so drilling back shows a live terminal),
+    // but do NOT change the visible layer — the board overlay covers it.
     const inFeat = sessions.filter((s) => s.feature === fid);
-    const live = inFeat.find((s) => s.running !== false) ?? inFeat[0];
-    setActiveId(live && live.running !== false ? live.id : null);
+    const live = inFeat.find((s) => s.running !== false);
+    if (live) setActiveId(live.id);
   }, [sessions]);
 
+  // Explicitly open the board for the selected feature (the feature-name header / "return
+  // to board" link) — forces it even when the feature is empty.
+  const openBoard = useCallback((fid?: string) => {
+    const id = fid ?? selectedFid;
+    if (!id) return;
+    setSelectedFid(id);
+    setSelection({ kind: 'feature', id });
+    setBoardForced(true);
+    setView({ kind: 'feature', fid: id });
+  }, [selectedFid]);
+
+  // Selecting a SESSION row → its terminal (attach-once: setActiveId only, never re-attach).
   const activate = useCallback(async (id: string) => {
     const s = sessions.find((x) => x.id === id);
     if (s && s.running === false) {
@@ -306,15 +347,15 @@ export default function App() {
         setSessions((prev) => { const rest = prev.filter((x) => x.id !== id && x.id !== live.id); return [...rest, live]; });
         setActiveId(live.id);
         setSelectedFid(live.feature);
+        setSelection({ kind: 'session', id: live.id });
         setView({ kind: 'feature', fid: live.feature });
-        setBoardOpen(false);
       } catch (e) {
         await dialog.alert(`Could not resume: ${e instanceof Error ? e.message : String(e)}`, { title: 'Error' });
       }
       return;
     }
     setActiveId(id);
-    if (s) { setSelectedFid(s.feature); setView({ kind: 'feature', fid: s.feature }); setBoardOpen(false); }
+    if (s) { setSelectedFid(s.feature); setSelection({ kind: 'session', id }); setView({ kind: 'feature', fid: s.feature }); }
   }, [sessions, dialog]);
 
   const jumpToOp = useCallback((id: string) => { setSelectedOpId(id); setView({ kind: 'global', key: 'ops' }); }, []);
@@ -364,8 +405,8 @@ export default function App() {
       setSessions((prev) => [...prev, s]);
       setActiveId(s.id);
       setSelectedFid(s.feature);
+      setSelection({ kind: 'session', id: s.id });
       setView({ kind: 'feature', fid: s.feature });
-      setBoardOpen(false);
       refresh().catch(() => {});
     } catch (e) {
       await dialog.alert(`Could not start session: ${e instanceof Error ? e.message : String(e)}`, { title: 'Error' });
@@ -379,7 +420,7 @@ export default function App() {
       const r = await createFeature(name);
       const { ff } = await refresh();
       const fid = r.fid ?? ff.find((f) => f.name === name)?.id ?? null;
-      if (fid) { setSelectedFid(fid); setView({ kind: 'feature', fid }); setBoardOpen(false); setActiveId(null); }
+      if (fid) { setSelectedFid(fid); setSelection({ kind: 'feature', id: fid }); setBoardForced(false); setView({ kind: 'feature', fid }); setActiveId(null); }
     } catch (e) {
       await dialog.alert(`Could not create feature: ${e instanceof Error ? e.message : String(e)}`, { title: 'Error' });
     }
@@ -400,6 +441,78 @@ export default function App() {
     setActiveId((cur) => (cur === id ? null : cur));
   }, [sessions, dialog]);
 
+  // --- §5c star + §2e status override ------------------------------------------
+  const toggleStar = useCallback((id: string, value: boolean) => {
+    // optimistic; the server broadcasts {type:'tree'} → refresh reconciles
+    setSessions((prev) => prev.map((s) => s.id === id ? { ...s, starred: value } : s));
+    fetch(`/api/sessions/${id}/star`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ value }) }).catch(() => {});
+  }, []);
+
+  // POST a §2e soft status move (needs-you ↔ idle, + new → those). The server rejects with
+  // 409 while `working` (status locked); the menu also hides the options there.
+  const setStatusOverride = useCallback(async (id: string, status: SessionStatus) => {
+    setSessions((prev) => prev.map((s) => s.id === id ? { ...s, status } : s));
+    await fetch(`/api/sessions/${id}/status-override`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status }) }).catch(() => {});
+    refreshInbox();
+  }, [refreshInbox]);
+
+  // The §2e state-gated status options + lifecycle actions for a session row (injected into
+  // the standardized row context menu in SessionColumn). `working` → no options (locked).
+  const statusMenuExtras = useCallback((s: SessionSummary): MenuItem[] => {
+    const items: MenuItem[] = [];
+    const moves = SOFT_MOVES[s.status];
+    if (s.status !== 'working' && moves) {
+      for (const m of moves) items.push({ label: `${m.label} → ${m.to}`, onClick: () => setStatusOverride(s.id, m.to) });
+    }
+    // lifecycle actions for the no-PTY states (§2e Lifecycle column). NOTE: Restart is
+    // already in the standard row vocabulary (SessionColumn.sessionMenu) — do NOT re-add it
+    // here for `error` (that produced a duplicate "Restart" item). Only `Dismiss` is
+    // §2e-specific (acknowledge a crash → inactive).
+    if (s.status === 'inactive') {
+      items.push({ label: 'Reopen', onClick: () => activate(s.id) });
+    } else if (s.status === 'error') {
+      items.push({ label: 'Dismiss (acknowledge crash)', onClick: () => fetch(`/api/sessions/${s.id}/dismiss`, { method: 'POST' }) });
+    }
+    return items;
+  }, [setStatusOverride, activate]);
+
+  // The standardized feature-avatar context menu (§5e): rename · add repo · archive.
+  // (feature-avatar "star": §5e's vocabulary line lists it, but §5c — the feature that
+  // DEFINES stars — scopes stars to SESSIONS only; there is no Feature.starred field, no
+  // /api/features/:id/star route, and no consumer in any wave. Treated as an orphaned
+  // spec-gap, not built — see the P11 progress "Known spec-gaps".)
+  const featureMenu = useCallback((f: Feature): MenuItem[] => [
+    {
+      label: 'Rename feature',
+      onClick: async () => {
+        const name = await dialog.prompt('New feature name:', { title: 'Rename feature', default: f.name });
+        if (name) await fetch(`/api/features/${f.id}/rename`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
+      },
+    },
+    {
+      label: 'Add repo…',
+      onClick: async () => {
+        const repo = await dialog.prompt('Repo path to add to this feature:', { title: `Add repo to ${f.name}` });
+        if (repo) await fetch(`/api/features/${f.id}/repos`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: repo }) });
+      },
+    },
+    {
+      // §9b — archive feature (route owned by P14). If the route 404s (not yet built), the
+      // action degrades gracefully (we surface a note instead of crashing).
+      label: 'Archive feature',
+      onClick: async () => {
+        const ok = await dialog.confirm(`Archive “${f.name}”? Its sessions stay attached and it moves to the Archived view.`, { title: 'Archive feature', okLabel: 'Archive' });
+        if (!ok) return;
+        const r = await fetch(`/api/features/${f.id}/archive`, { method: 'POST' }).catch(() => null);
+        if (!r || !r.ok) {
+          await dialog.alert('Archive is not available yet (coming soon).', { title: 'Archive feature' });
+          return;
+        }
+        refresh().catch(() => {});
+      },
+    },
+  ], [dialog, refresh]);
+
   // --- splitter resize ---------------------------------------------------------
   const nudgeRef = useRef<number | null>(null);
   const nudgeTerminalFit = useCallback(() => {
@@ -416,6 +529,23 @@ export default function App() {
   }
 
   const showOverlay = view.kind === 'global' || view.kind === 'project';
+
+  // §5a derived board: a feature is selected (board overlay) when no session is selected
+  // AND we're on a feature view. An EMPTY feature shows the Empty state instead, UNLESS the
+  // board was explicitly requested (boardForced) — the §13 "return to board" link.
+  const boardOpen = !showOverlay
+    && selection?.kind === 'feature'
+    && !!selectedFeature
+    && (boardForced || treeSessions.length > 0);
+
+  // §5a/§13 panel-scope (PRE-WIRED for P13 — keep the FULL union payload; do NOT simplify to
+  // just .kind). Feature/board selected → feature-scoped panel; a session selected →
+  // session-scoped. Stamped on the panel region today (data-panel-scope); P13 adds
+  // `scope?: PanelScope` to TabbedPanelProps and passes `scope={panelScope}` from App. The
+  // `fid`/`id` payload is intentional — P13 reads it to scope the tile content.
+  const panelScope: PanelScope = selection?.kind === 'feature'
+    ? { kind: 'feature', fid: selection.id }
+    : { kind: 'session', id: (selection?.kind === 'session' ? selection.id : activeId) ?? '' };
 
   const renderOverlay = () => {
     if (view.kind === 'project') {
@@ -444,7 +574,8 @@ export default function App() {
         return (
           <HomePage sessions={sessions} features={features} ops={{ running: ops.running, queue: ops.queue, recent: ops.recent }}
             onJumpSession={activate} onJumpOp={jumpToOp} onJumpFeature={selectFeature}
-            onResolveConflicts={navigateToConflicts} refreshSignal={insightsRefresh} />
+            onResolveConflicts={navigateToConflicts} onToggleStar={toggleStar} onCloseSession={closeSession}
+            refreshSignal={insightsRefresh} />
         );
       case 'memory':
         return <GraphPage />;
@@ -452,101 +583,126 @@ export default function App() {
         return <GalleryPage features={features} projects={projects} sessions={sessions} />;
       case 'settings':
         return <SettingsPage />;
+      case 'archived':
+        // §9b — Archived view slot, PRE-WIRED for P14 (which replaces this placeholder with
+        // the real <ArchivedView>). Reached via {kind:'global', key:'archived'}.
+        return (
+          <div data-testid="archived-view" className="h-full w-full grid place-items-center font-mono text-text-3 text-sm text-center px-6">
+            <div>
+              <div className="text-text-2"># archived</div>
+              <div className="mt-1 text-text-3 text-xs">Archived features will appear here.</div>
+            </div>
+          </div>
+        );
       default:
         return <div className="h-full w-full grid place-items-center font-mono text-text-3 text-sm">{`# ${(view as { key: string }).key}`}</div>;
     }
   };
 
+  // Route a global view key (from the TopBar) — Inbox is a drawer, not an overlay.
+  const onGlobalView = (key: GlobalViewKey) => {
+    if (key === 'inbox') setNeedsYouOpen((open) => !open);
+    else setView({ kind: 'global', key });
+  };
+
   return (
-    <div className="h-full w-full flex overflow-hidden bg-bg-0" data-testid="app-shell">
-      <Rail
-        features={features}
-        sessions={sessions}
-        activeFid={selectedFid}
+    <div className="h-full w-full flex flex-col overflow-hidden bg-bg-0" data-testid="app-shell">
+      {/* TOP BAR (§5a): brand + 6 view-pills left; search → Inbox → settings right. */}
+      <TopBar
         view={view}
-        hoverExpand={railSettings != null ? (railSettings.railHoverExpand !== false) : true}
-        onView={(v) => {
-          // The inbox flag button toggles the drawer instead of navigating to an overlay.
-          if (v.kind === 'global' && v.key === 'inbox') {
-            setNeedsYouOpen((open) => !open);
-          } else {
-            setView(v);
-          }
-        }}
-        onSelectFeature={selectFeature}
-        onAddFeature={addFeature}
-        onSettings={() => setView({ kind: 'global', key: 'settings' })}
-        onCommandPalette={() => setPaletteOpen(true)}
-        needsYouCount={needsYouCount}
+        onView={onGlobalView}
+        onOpenPalette={() => setPaletteOpen(true)}
+        inboxCount={needsYouCount}
+        onOpenInbox={() => setNeedsYouOpen((open) => !open)}
+        onOpenSettings={() => setView({ kind: 'global', key: 'settings' })}
       />
 
-      <div className="flex-1 min-w-0 h-full relative" data-testid="main-area">
-        {/* feature shell — ALWAYS mounted so every terminal stays alive. */}
-        <div className="absolute inset-0 flex">
-          <div style={{ width: treeW }} className="shrink-0 h-full">
-            <SessionTree
-              feature={selectedFeature}
-              sessions={treeSessions}
-              projects={projectNames}
-              activeId={activeId}
-              onActivate={activate}
-              onAddSession={(pseg) => spawnInFeature(pseg)}
-              onCloseSession={closeSession}
-              onOpenBoard={() => setBoardOpen(true)}
-              features={features}
-            />
-          </div>
+      <div className="flex-1 min-h-0 flex overflow-hidden">
+        {/* LEFT RAIL (§5a/§5b): feature avatars only + `+`. */}
+        <Rail
+          features={features}
+          sessions={sessions}
+          activeFid={selectedFid}
+          view={view}
+          onSelectFeature={selectFeature}
+          onAddFeature={addFeature}
+          featureMenu={featureMenu}
+          hoverExpand={railSettings != null ? (railSettings.railHoverExpand !== false) : true}
+          hoverDelayMs={railSettings != null ? Number(railSettings.railHoverDelayMs ?? 400) : 400}
+          expandPinned={railSettings != null ? !!railSettings.railExpandPinned : false}
+        />
 
-          <Splitter onResize={onTreeResize} ariaLabel="Resize session tree" />
+        <div className="flex-1 min-w-0 h-full relative" data-testid="main-area">
+          {/* feature shell — ALWAYS mounted so every terminal stays alive. */}
+          <div className="absolute inset-0 flex">
+            <div style={{ width: treeW }} className="shrink-0 h-full">
+              <SessionColumn
+                feature={selectedFeature}
+                features={features}
+                sessions={treeSessions}
+                projects={projectNames}
+                activeId={activeId}
+                onActivate={activate}
+                onAddSession={(pseg) => spawnInFeature(pseg)}
+                onCloseSession={closeSession}
+                onOpenBoard={() => openBoard()}
+                onToggleStar={toggleStar}
+                rowMenuExtras={statusMenuExtras}
+              />
+            </div>
 
-          <div className="flex-1 min-w-0 h-full flex flex-col">
-            <SessionMenuBar
-              session={activeSession}
-              features={features}
-              onRenamed={(id, name) => setSessions((prev) => prev.map((s) => s.id === id ? { ...s, name, name_source: 'manual', label: name } : s))}
-              onClose={closeSession}
-              onChanged={() => refresh().catch(() => {})}
-            />
-            <div className="flex-1 min-h-0 relative">
-              <Terminals sessions={sessions} activeId={activeId} onNewSession={() => spawnInFeature()} />
+            <Splitter onResize={onTreeResize} ariaLabel="Resize session tree" />
 
-              {/* open-in-main artifact overlay (over the terminals; terminals stay mounted) */}
-              {mainArtifact && <MainArtifactOverlay artifact={mainArtifact} />}
+            <div className="flex-1 min-w-0 h-full flex flex-col">
+              <SessionMenuBar
+                session={activeSession}
+                features={features}
+                onRenamed={(id, name) => setSessions((prev) => prev.map((s) => s.id === id ? { ...s, name, name_source: 'manual', label: name } : s))}
+                onClose={closeSession}
+                onChanged={() => refresh().catch(() => {})}
+              />
+              <div className="flex-1 min-h-0 relative">
+                <Terminals sessions={sessions} activeId={activeId} onNewSession={() => spawnInFeature()} />
 
-              {/* feature board overlay (over the terminals; terminals stay mounted) */}
-              {boardOpen && selectedFeature && (
-                <FeatureBoard feature={selectedFeature} sessions={treeSessions} projects={projectNames}
-                  onJumpSession={activate} onClose={() => setBoardOpen(false)} />
-              )}
+                {/* open-in-main artifact overlay (over the terminals; terminals stay mounted) */}
+                {mainArtifact && <MainArtifactOverlay artifact={mainArtifact} />}
 
-              {!showOverlay && !boardOpen && treeSessions.length === 0 && selectedFeature && (
-                <Empty
-                  label="# no session"
-                  hint={`No sessions in ${selectedFeature.name} yet.`}
-                  actionLabel="+ new session"
-                  onAction={() => spawnInFeature()}
-                  secondaryLabel="▦ board"
-                  onSecondary={() => setBoardOpen(true)}
-                />
-              )}
+                {/* feature board overlay (over the terminals; terminals stay mounted) */}
+                {boardOpen && selectedFeature && (
+                  <FeatureBoard feature={selectedFeature} sessions={treeSessions} projects={projectNames}
+                    onJumpSession={activate} onClose={() => { setBoardForced(false); if (activeId) setSelection({ kind: 'session', id: activeId }); }} />
+                )}
+
+                {!showOverlay && !boardOpen && treeSessions.length === 0 && selectedFeature && (
+                  <Empty
+                    label="# no session"
+                    hint={`No sessions in ${selectedFeature.name} yet.`}
+                    actionLabel="+ new session"
+                    onAction={() => spawnInFeature()}
+                    secondaryLabel="▦ board"
+                    onSecondary={() => openBoard()}
+                  />
+                )}
+              </div>
+            </div>
+
+            <Splitter onResize={onPanelResize} ariaLabel="Resize panel" />
+
+            {/* right panel region — data-panel-scope is the §13 pre-wire (feature vs session) */}
+            <div style={{ width: panelCollapsed ? 36 : panelW }} className="shrink-0 h-full" data-testid="panel-region" data-panel-scope={panelScope.kind}>
+              <TabbedPanel session={activeSession} collapsed={panelCollapsed} onToggleCollapse={() => setPanelCollapsed((v) => !v)} />
             </div>
           </div>
 
-          <Splitter onResize={onPanelResize} ariaLabel="Resize panel" />
+          {/* opaque global/project overlay (rail→edge, below the top bar) */}
+          {showOverlay && (
+            <div className="absolute inset-0 z-20 bg-bg-0" data-testid={view.kind === 'project' ? 'global-projects' : `global-${view.key}`}>
+              {renderOverlay()}
+            </div>
+          )}
 
-          <div style={{ width: panelCollapsed ? 36 : panelW }} className="shrink-0 h-full">
-            <TabbedPanel session={activeSession} collapsed={panelCollapsed} onToggleCollapse={() => setPanelCollapsed((v) => !v)} />
-          </div>
+          <Disconnected />
         </div>
-
-        {/* opaque global/project overlay (rail→edge) */}
-        {showOverlay && (
-          <div className="absolute inset-0 z-20 bg-bg-0" data-testid={view.kind === 'project' ? 'global-projects' : `global-${view.key}`}>
-            {renderOverlay()}
-          </div>
-        )}
-
-        <Disconnected />
       </div>
 
       <CommandPalette
@@ -566,13 +722,15 @@ export default function App() {
         }}
       />
 
-      {/* needs-you drawer — right slide-in, z-40, toggled by the flag rail button (P12) */}
+      {/* needs-you drawer — right slide-in, z-40, toggled by the Inbox pill (top bar) */}
       <NeedsYouDrawer
         open={needsYouOpen}
         onClose={() => setNeedsYouOpen(false)}
         onJumpTo={jumpToInboxItem}
         onRetryOp={retryOp}
         refreshSignal={insightsRefresh}
+        needsYouSessions={sessions.filter((s) => s.status === 'needs-you')}
+        onDismissSession={(id) => setStatusOverride(id, 'idle')}
       />
 
       {/* the single shared artifact drawer — above the global/project overlay (z-40) */}

@@ -20,7 +20,15 @@ const CATEGORIES: { title: string; keys: Knob[] }[] = [
     { key: 'cmd', label: 'Default command (CMD)', type: 'text', restart: true },
     { key: 'autoTrackAddedDirs', label: 'Auto-track added dirs as projects', type: 'bool' },
     { key: 'aiAutoRename', label: 'AI auto-rename sessions', type: 'bool', wired: true },
+  ] },
+  { title: 'Layout', keys: [
+    // §5b rail hover-expand — all three govern the rail behavior (read in Rail.tsx).
     { key: 'railHoverExpand', label: 'Rail expand on hover', type: 'bool', wired: true },
+    { key: 'railHoverDelayMs', label: 'Rail hover-intent delay (ms)', type: 'number', wired: true },
+    { key: 'railExpandPinned', label: 'Keep rail expanded (pinned)', type: 'bool', wired: true },
+    // §5f session-page layout knobs (read by P12's terminal⇄panel layout).
+    { key: 'minTerminalCols', label: 'Minimum terminal columns', type: 'number', wired: true },
+    { key: 'panelOverlayPastMin', label: 'Panel overlays terminal past min width', type: 'bool', wired: true },
   ] },
   { title: 'Memory', keys: [
     { key: 'perTurnCapture', label: 'Per-turn capture', type: 'bool', wired: true },

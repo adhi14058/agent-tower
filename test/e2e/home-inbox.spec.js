@@ -134,6 +134,34 @@ test('Home: a session-row feature chip jumps to the feature (spec §9.1 "every r
   }
 });
 
+// §5e Home session-card context menu: right-click a Home session card → open · star · close.
+test('Home: right-click a session card opens the standardized menu (open · star · close)', async ({ page }) => {
+  const srv = await startServer();
+  try {
+    const sess = await post(srv.baseURL, '/api/sessions', { path: CWD, cmd: 'cat' });
+    const sid = sess.json.id;
+    await post(srv.baseURL, `/api/sessions/${sid}/status`, { status: 'needs-you' });
+
+    await page.goto(srv.baseURL);
+    await page.waitForSelector('[data-testid="app-shell"]');
+    await page.locator('[data-testid="rail-global-home"]').click();
+    await expect(page.locator('[data-testid="home-page"]')).toBeVisible({ timeout: 8000 });
+    // Dismiss the auto-peek drawer so it doesn't intercept the right-click.
+    await expect(page.locator('[data-testid="needs-you-drawer"]')).toBeVisible({ timeout: 8000 });
+    await page.locator('[data-testid="needs-you-close"]').click();
+    await expect(page.locator('[data-testid="needs-you-drawer"]')).toHaveCount(0);
+
+    const card = page.locator(`[data-testid="home-card-${sid}"]`).first();
+    await expect(card).toBeVisible();
+    await card.click({ button: 'right' });
+    await expect(page.locator('[data-testid="context-menu"]')).toBeVisible();
+    await expect(page.locator('[data-testid="ctx-item-Open"]')).toBeVisible();
+    await expect(page.locator('[data-testid="ctx-item-Star"]')).toBeVisible();
+    await expect(page.locator('[data-testid="ctx-item-Close"]')).toBeVisible();
+    await page.keyboard.press('Escape');
+  } finally { await srv.stop(); }
+});
+
 test('Inbox: lists seeded needs-you items with the rail count badge', async ({ page }) => {
   const srv = await startServer();
   try {

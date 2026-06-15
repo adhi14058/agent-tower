@@ -22,20 +22,28 @@ async function newSession(baseURL, cmd, extra = {}) {
   return res.json();
 }
 
-test('1: rail shows 7 global views + add-feature + settings; 1px borders; hover → accent', async ({ page }) => {
+test('1: top bar shows the 6 view-pills + search + Inbox + settings; rail = feature avatars + add', async ({ page }) => {
   const srv = await startServer();
   try {
     await page.goto(srv.baseURL);
-    await page.waitForSelector('[data-testid="rail"]');
-    for (const key of ['home', 'projects', 'gallery', 'memory', 'vault', 'ops', 'inbox']) {
+    await page.waitForSelector('[data-testid="top-bar"]');
+    // v6 §5a: the 6 global views are labeled pills in the TOP BAR (testids preserved).
+    for (const key of ['home', 'projects', 'gallery', 'memory', 'vault', 'ops']) {
       await expect(page.locator(`[data-testid="rail-global-${key}"]`)).toBeVisible();
     }
-    await expect(page.locator('[data-testid="rail-add-feature"]')).toBeVisible();
+    // Utilities cluster (right): search → Inbox → settings.
+    await expect(page.locator('[data-testid="topbar-search"]')).toBeVisible();
+    await expect(page.locator('[data-testid="rail-global-inbox"]')).toBeVisible();
     await expect(page.locator('[data-testid="rail-settings"]')).toBeVisible();
+    // The rail keeps only the feature spine: + (new feature) at the bottom.
+    await expect(page.locator('[data-testid="rail"]')).toBeVisible();
+    await expect(page.locator('[data-testid="rail-add-feature"]')).toBeVisible();
 
     const home = page.locator('[data-testid="rail-global-home"]');
     await expect(home).toHaveCSS('font-family', /JetBrains Mono|ui-monospace|monospace/);
-    await expect(home).toHaveCSS('border-top-width', '1px');
+    // Active pill (Home is the boot default) is the filled-accent state.
+    await expect(home).toHaveAttribute('aria-current', 'page');
+    // Hovering the add-feature rail button brings up the accent border.
     await page.locator('[data-testid="rail-add-feature"]').hover();
     await expect(page.locator('[data-testid="rail-add-feature"]')).toHaveCSS('border-top-color', ACCENT);
   } finally { await srv.stop(); }
@@ -105,6 +113,48 @@ test('4: keyboard reorder of sessions persists across reload', async ({ page }) 
     await page.reload();
     await page.waitForSelector(`[data-testid="tree-session-${a.id}"]`);
     await expect.poll(order).toEqual([`tree-session-${b.id}`, `tree-session-${a.id}`]);
+  } finally { await srv.stop(); }
+});
+
+// Regression: reordering WHILE A FILTER is active must not drop the filtered-out sessions
+// from the persisted order (the saved order is merged, not overwritten with the visible ids).
+test('4b: reordering while filtered preserves filtered-out sessions in saved order', async ({ page }) => {
+  const srv = await startServer();
+  try {
+    const a = await newSession(srv.baseURL, 'cat');
+    const b = await newSession(srv.baseURL, 'cat');
+    const c = await newSession(srv.baseURL, 'cat');
+    // Distinct names so the filter targets exactly a/c and excludes b.
+    for (const [s, name] of [[a, 'keep-one'], [b, 'other-two'], [c, 'keep-three']]) {
+      await fetch(`${srv.baseURL}/api/sessions/${s.id}/rename`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }),
+      });
+    }
+    await page.goto(srv.baseURL);
+    await page.waitForSelector(`[data-testid="tree-session-${a.id}"]`);
+    await page.waitForTimeout(200);
+
+    // Filter to the two that contain "keep" (a, c) — b ("other-two") is filtered OUT.
+    await page.getByTestId('tree-filter').fill('keep');
+    await expect(page.getByTestId(`tree-session-${b.id}`)).toHaveCount(0);
+    await expect(page.getByTestId(`tree-session-${a.id}`)).toBeVisible();
+
+    // Reorder the visible pair (move alpha down past gamma).
+    const rowA = page.getByTestId(`tree-session-${a.id}`);
+    await rowA.focus();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Space');
+
+    // Clear the filter — beta must still be present (NOT dropped from the order / list).
+    await page.getByTestId('tree-filter').fill('');
+    await expect(page.getByTestId(`tree-session-${b.id}`)).toBeVisible();
+    const allThree = await page.evaluate(() => Array.from(
+      document.querySelectorAll('[data-testid^="tree-session-"]'),
+    ).map((el) => el.getAttribute('data-testid')));
+    expect(allThree).toContain(`tree-session-${a.id}`);
+    expect(allThree).toContain(`tree-session-${b.id}`);
+    expect(allThree).toContain(`tree-session-${c.id}`);
   } finally { await srv.stop(); }
 });
 

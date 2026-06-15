@@ -14,6 +14,7 @@ import type {
   Conflict, Feature, OpRecord, OpsList, SessionSummary,
 } from '../types';
 import { getConflicts } from '../lib/insightsApi';
+import { useContextMenu } from '../components/ContextMenu';
 import Loading from '../components/states/Loading';
 import ErrorState from '../components/states/Error';
 
@@ -50,15 +51,29 @@ const dotCls = (tone: 'ok' | 'warn' | 'err') => (tone === 'ok' ? 'bg-ok' : tone 
 
 // A session row: the row body jumps to the session; the trailing chip jumps to the
 // session's feature (kept as a separate sibling button — never a nested button — so
-// each row carries BOTH a session jump and a feature jump).
+// each row carries BOTH a session jump and a feature jump). Right-click → the
+// standardized Home session-card menu (§5e: open · star · close).
 function SessionRow({
-  s, featureName, tone, onJumpSession, onJumpFeature,
+  s, featureName, tone, onJumpSession, onJumpFeature, onToggleStar, onCloseSession,
 }: {
   s: SessionSummary; featureName: string; tone: 'ok' | 'warn' | 'err';
   onJumpSession: (id: string) => void; onJumpFeature: (fid: string) => void;
+  onToggleStar?: (id: string, value: boolean) => void;
+  onCloseSession?: (id: string) => void;
 }) {
+  const openMenu = useContextMenu();
+  const cardMenu = () => [
+    { label: 'Open', onClick: () => onJumpSession(s.id) },
+    { label: s.starred ? 'Unstar' : 'Star', onClick: () => onToggleStar && onToggleStar(s.id, !s.starred) },
+    { separator: true, label: '' },
+    { label: 'Close', danger: true, onClick: () => onCloseSession && onCloseSession(s.id) },
+  ];
   return (
-    <div className="flex items-center gap-1 px-3 py-1.5 border-b border-border-1 last:border-b-0 hover:bg-bg-2 transition-colors min-w-0">
+    <div
+      data-testid={`home-card-${s.id}`}
+      onContextMenu={(e) => openMenu(e, cardMenu())}
+      className="flex items-center gap-1 px-3 py-1.5 border-b border-border-1 last:border-b-0 hover:bg-bg-2 transition-colors min-w-0"
+    >
       <button
         type="button"
         data-testid={`home-jump-session-${s.id}`}
@@ -115,11 +130,15 @@ interface HomePageProps {
   onJumpOp: (id: string) => void;
   onJumpFeature: (fid: string) => void;
   onResolveConflicts: () => void; // navigate-only to the graph Conflicts section
+  // §5e Home session-card menu (open · star · close).
+  onToggleStar?: (id: string, value: boolean) => void;
+  onCloseSession?: (id: string) => void;
   refreshSignal?: number;
 }
 
 export default function HomePage({
-  sessions, features, ops, onJumpSession, onJumpOp, onJumpFeature, onResolveConflicts, refreshSignal = 0,
+  sessions, features, ops, onJumpSession, onJumpOp, onJumpFeature, onResolveConflicts,
+  onToggleStar, onCloseSession, refreshSignal = 0,
 }: HomePageProps) {
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
   const [loading, setLoading] = useState(true);
@@ -196,7 +215,8 @@ export default function HomePage({
   const sessionRows = (list: SessionSummary[], tone: 'ok' | 'warn' | 'err', emptyLabel: string) => (
     list.length === 0 ? <Empty label={emptyLabel} /> : list.map((s) => (
       <SessionRow key={s.id} s={s} tone={tone} featureName={featureName(s.feature)}
-        onJumpSession={onJumpSession} onJumpFeature={onJumpFeature} />
+        onJumpSession={onJumpSession} onJumpFeature={onJumpFeature}
+        onToggleStar={onToggleStar} onCloseSession={onCloseSession} />
     ))
   );
 
@@ -223,7 +243,8 @@ export default function HomePage({
                 <>
                   {buckets.needsYou.map((s) => (
                     <SessionRow key={s.id} s={s} tone="warn" featureName={featureName(s.feature)}
-                      onJumpSession={onJumpSession} onJumpFeature={onJumpFeature} />
+                      onJumpSession={onJumpSession} onJumpFeature={onJumpFeature}
+                      onToggleStar={onToggleStar} onCloseSession={onCloseSession} />
                   ))}
                   {attentionOps.map((o) => <OpRow key={o.id} o={o} onJumpOp={onJumpOp} />)}
                 </>

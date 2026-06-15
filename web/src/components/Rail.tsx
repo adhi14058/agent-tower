@@ -1,29 +1,23 @@
-// The avatar rail (control-tower spine), feature-first. Top: global-view buttons in
-// order Home · Projects · Gallery · Memory · Vault · Ops · Inbox (Inbox carries the
-// needs-you badge). Middle: FEATURE avatars (auto initials + deterministic color from
-// the slug hash; status dot rolled up from the feature's sessions). Bottom: + feature,
-// ⚙ settings. ⌘K is the at-scale switcher. Mono labels; 1px-bordered buttons, accent
-// border on hover/active (no filled buttons) — Slate (Appendix A).
+// The avatar rail (control-tower spine), v6 §5a/§5b — FEATURE AVATARS ONLY + a `+`
+// (new feature) at the bottom. The 6 global views, search, Inbox and settings moved to
+// the TopBar; the rail is now just the feature spine.
 //
-// Hover-expand: when hoverExpand=true (default), hovering the rail (or pinning it)
-// surfaces an absolutely-positioned 200px overlay panel with icon+label rows for global
-// views and feature names. The overlay floats OVER content (no layout shift). z-[55]
-// keeps it above the z-50 nav so labels are not occluded by the collapsed rail.
-import { useMemo, useState } from 'react';
-import type { AppView, Feature, GlobalViewKey, SessionSummary } from '../types';
+// §5b hover-expand (animate, don't pop a second strip): on hover-INTENT (a configurable
+// dwell, default ~400ms — NOT 3s), the rail ANIMATES ITS WIDTH OPEN so each avatar's
+// label slides in beside the icon (one row: `⦿ Auth`), via a CSS width+opacity transition.
+// Leaving collapses it. Three settings govern it:
+//   • railHoverExpand   — enable the hover behavior at all
+//   • railHoverDelayMs  — the hover-intent dwell (ms) before it opens
+//   • railExpandPinned  — persist it open (the existing `tower.rail.pinned`)
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { AppView, Feature, SessionSummary } from '../types';
 import { useContextMenu } from './ContextMenu';
+import type { MenuItem } from './ContextMenu';
 import { useDialog } from '../hooks/useDialog';
 import { STATUS_VAR, STATUS_GLOW, worstStatus } from '../lib/status';
 
-const GLOBAL_VIEWS: { key: GlobalViewKey; glyph: string; label: string }[] = [
-  { key: 'home', glyph: '▦', label: 'Home' },
-  { key: 'projects', glyph: '▤', label: 'Projects' },
-  { key: 'gallery', glyph: '◫', label: 'Gallery' },
-  { key: 'memory', glyph: '◔', label: 'Memory' },
-  { key: 'vault', glyph: '▥', label: 'Vault' },
-  { key: 'ops', glyph: '⚒', label: 'Ops' },
-  { key: 'inbox', glyph: '⚑', label: 'Inbox' },
-];
+const COLLAPSED_W = 52;
+const EXPANDED_W = 196;
 
 // Deterministic slate-tinted avatar color from the feature slug.
 function avatarColor(slug: string): string {
@@ -40,40 +34,34 @@ function initials(name: string): string {
   return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 
-function railBtn(extra = ''): string {
-  return 'grid place-items-center w-9 h-9 rounded-sm border text-text-1 border-border-2 hover:border-accent transition-colors font-mono ' + extra;
-}
-
 interface RailProps {
   features: Feature[];
-  // The live ∪ dormant session list (same feed SessionTree/HomePage use). The feature
+  // The live ∪ dormant session list (same feed SessionColumn/HomePage use). The feature
   // avatar dot is computed CLIENT-SIDE via worstStatus(sessionsOfFeature) under the new
-  // six-state model — NOT from the server's Feature.status rollup, whose rank table still
-  // predates the new enum (P5 owns webindex.js). Optional (defaults to []) for callers
-  // that don't thread it; the dot then falls back to `inactive`.
+  // six-state model. Optional (defaults to []) — the dot then falls back to `inactive`.
   sessions?: SessionSummary[];
   activeFid: string | null;
   view: AppView;
-  onView: (v: AppView) => void;
   onSelectFeature: (fid: string) => void;
   onAddFeature?: () => void;
-  onSettings?: () => void;
-  onCommandPalette?: () => void;
-  needsYouCount?: number;
-  /** When true (default), hovering the collapsed rail surfaces an expanded overlay panel. */
+  /** Standardized feature-avatar context-menu items (§5e), supplied by App. */
+  featureMenu?: (f: Feature) => MenuItem[];
+  /** §5b — enable hover-expand (railHoverExpand). */
   hoverExpand?: boolean;
+  /** §5b — hover-intent dwell in ms before the rail opens (railHoverDelayMs). */
+  hoverDelayMs?: number;
+  /** §5b — start pinned open (railExpandPinned). */
+  expandPinned?: boolean;
 }
 
 export default function Rail({
-  features, sessions = [], activeFid, view, onView, onSelectFeature,
-  onAddFeature, onSettings, onCommandPalette, needsYouCount = 0,
-  hoverExpand = true,
+  features, sessions = [], activeFid, view, onSelectFeature, onAddFeature, featureMenu,
+  hoverExpand = true, hoverDelayMs = 400, expandPinned = false,
 }: RailProps) {
   const openMenu = useContextMenu();
   const dialog = useDialog();
 
-  // fid → its rolled-up worst status (the avatar dot). Computed from the session feed so
-  // the new six states (new/error/inactive) render correctly regardless of the server roll.
+  // fid → its rolled-up worst status (the avatar dot).
   const statusByFid = useMemo(() => {
     const byFid = new Map<string, SessionSummary[]>();
     for (const s of sessions) {
@@ -85,20 +73,36 @@ export default function Rail({
     return out;
   }, [sessions, features]);
 
-  // Hover-expand state: hovered (mouse is over rail or overlay), pinned (persisted to localStorage).
+  // Hover-expand state: hovered is committed only after the hover-intent dwell.
   const [hovered, setHovered] = useState(false);
   const [pinned, setPinned] = useState(() => {
-    try { return localStorage.getItem('tower.rail.pinned') === '1'; } catch { return false; }
+    try { return localStorage.getItem('tower.rail.pinned') === '1'; } catch { return expandPinned; }
   });
-  const expanded = hoverExpand && (hovered || pinned);
+  // If the setting flips pinned ON, reflect it (the setting is the persisted default).
+  useEffect(() => { if (expandPinned) setPinned(true); }, [expandPinned]);
+
+  const dwellRef = useRef<number | null>(null);
+  const clearDwell = () => { if (dwellRef.current) { window.clearTimeout(dwellRef.current); dwellRef.current = null; } };
+  useEffect(() => () => clearDwell(), []);
+
+  const onEnter = () => {
+    if (!hoverExpand) return;
+    clearDwell();
+    dwellRef.current = window.setTimeout(() => setHovered(true), Math.max(0, hoverDelayMs));
+  };
+  const onLeave = () => { clearDwell(); setHovered(false); };
+
+  // All three settings govern independently: pinned persists open even when hover-expand
+  // is OFF; hover-expand opens on hover-intent. (railHoverDelayMs gates `hovered` above.)
+  const expanded = pinned || (hoverExpand && hovered);
   const togglePin = () => setPinned((v) => {
     const n = !v;
     try { localStorage.setItem('tower.rail.pinned', n ? '1' : '0'); } catch { /* ignore */ }
     return n;
   });
 
-  // Right-click a feature avatar: Rename feature (#8) + Add repo… (#9, reuses POST …/repos).
-  const featureMenu = (f: Feature) => [
+  // Default feature menu (Rename / Add repo…); App may override via `featureMenu`.
+  const defaultFeatureMenu = (f: Feature): MenuItem[] => [
     {
       label: 'Rename feature',
       onClick: async () => {
@@ -114,71 +118,24 @@ export default function Rail({
       },
     },
   ];
+  const menuFor = featureMenu ?? defaultFeatureMenu;
+
   return (
-    // Outer wrapper: `relative` so the absolute overlay anchors to the rail's left edge.
-    // `shrink-0` keeps the wrapper at its natural 52px — never participates in flex growth.
-    <div className="relative shrink-0" style={{ width: 52 }}>
-    {/* relative z-50 keeps the Rail's nav controls clickable above any z-40 drawer scrim
-        (NeedsYou / Artifact) — those slide in from the right and never overlap the Rail,
-        so navigating away (which closes the drawer via App's close-on-nav effect) stays reachable. */}
+    // The rail ANIMATES its own width open (no second overlay strip). `shrink-0` keeps it
+    // out of flex growth; the width transition slides labels in beside the icons.
     <nav
-      aria-label="Global navigation"
+      aria-label="Features"
       data-testid="rail"
-      className="relative z-50 flex flex-col items-center gap-2 py-2 px-1.5 bg-bg-1 border-r border-border-1 select-none"
-      style={{ width: 52, height: '100%' }}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      onClick={() => setHovered(false)}
+      data-expanded={expanded ? 'true' : 'false'}
+      className="relative z-50 shrink-0 h-full flex flex-col items-stretch py-2 bg-bg-1 border-r border-border-1 select-none overflow-hidden transition-[width] duration-150 ease-out"
+      style={{ width: expanded ? EXPANDED_W : COLLAPSED_W }}
+      onMouseEnter={onEnter}
+      onMouseLeave={onLeave}
     >
-      <button
-        type="button"
-        onClick={onCommandPalette}
-        title="Command palette (⌘K)"
-        aria-label="Open command palette"
-        data-testid="rail-cmdk"
-        className={railBtn('text-text-2')}
-      >
-        ⌘K
-      </button>
-
-      <div className="w-6 h-px bg-border-1" aria-hidden />
-
-      {/* global views */}
-      <div className="flex flex-col items-center gap-1.5" data-testid="rail-globals">
-        {GLOBAL_VIEWS.map((v) => {
-          const isActive = view.kind === 'global' && view.key === v.key;
-          const showBadge = v.key === 'inbox' && needsYouCount > 0;
-          return (
-            <button
-              key={v.key}
-              type="button"
-              onClick={() => onView({ kind: 'global', key: v.key })}
-              title={v.label}
-              aria-label={v.label}
-              aria-current={isActive ? 'page' : undefined}
-              data-testid={`rail-global-${v.key}`}
-              className={railBtn(isActive ? '!border-accent text-accent bg-accent-bg' : 'text-text-2') + ' relative text-base'}
-            >
-              {v.glyph}
-              {showBadge && (
-                <span
-                  data-testid="needs-you-badge"
-                  className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 grid place-items-center rounded-full bg-warn text-[9px] leading-none text-accent-text"
-                >
-                  {needsYouCount > 9 ? '9+' : needsYouCount}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="w-6 h-px bg-border-1" aria-hidden />
-
       {/* feature avatars */}
-      <div className="flex-1 min-h-0 w-full overflow-y-auto flex flex-col items-center gap-1.5" data-testid="rail-features">
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col items-stretch gap-1.5 px-1.5" data-testid="rail-features">
         {features.length === 0 && (
-          <span className="text-text-3 text-[9px] font-mono text-center px-1">no features</span>
+          <span className="text-text-3 text-[9px] font-mono text-center px-1 py-2">no features</span>
         )}
         {features.map((f) => {
           const isActive = (view.kind === 'feature' && view.fid === f.id) || activeFid === f.id;
@@ -190,112 +147,66 @@ export default function Rail({
               key={f.id}
               type="button"
               onClick={() => onSelectFeature(f.id)}
-              onContextMenu={(e) => openMenu(e, featureMenu(f))}
+              onContextMenu={(e) => openMenu(e, menuFor(f))}
               title={f.name}
               aria-label={`Feature ${f.name}`}
               aria-current={isActive ? 'page' : undefined}
               data-testid={`rail-feature-${f.id}`}
-              className={'relative grid place-items-center w-9 h-9 rounded-sm border text-[11px] font-mono transition-colors '
-                + (isActive ? 'border-accent text-text-1' : 'border-border-2 text-text-2 hover:border-accent')}
-              style={{ background: avatarColor(f.slug || f.id) }}
+              className={'group relative flex items-center gap-2.5 rounded-sm border font-mono transition-colors '
+                + (isActive ? 'border-accent bg-accent-bg' : 'border-transparent hover:bg-bg-2')}
             >
-              {initials(f.name)}
+              {/* avatar tile (fixed) */}
               <span
-                data-testid={`rail-feature-dot-${f.id}`}
-                data-status={roll}
-                className={'absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-bg-1 ' + (roll === 'working' ? 'animate-pulse' : '')}
-                style={{ background: dot, boxShadow: STATUS_GLOW[roll] ? `0 0 4px ${dot}` : undefined }}
-              />
-              {needs && (
-                <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-warn" data-testid={`rail-feature-needs-${f.id}`} aria-hidden />
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="w-6 h-px bg-border-1" aria-hidden />
-
-      <button
-        type="button"
-        onClick={onAddFeature}
-        title="New feature"
-        aria-label="New feature"
-        data-testid="rail-add-feature"
-        className={railBtn('text-text-2 text-base')}
-      >
-        +
-      </button>
-      <button
-        type="button"
-        onClick={onSettings}
-        title="Settings"
-        aria-label="Settings"
-        data-testid="rail-settings"
-        className={railBtn('text-text-2 text-base')}
-      >
-        ⚙
-      </button>
-    </nav>
-
-    {/* Hover-expand overlay: positioned to the right of the collapsed 52px nav (left-[52px])
-        so the collapsed rail buttons remain fully clickable beneath (no pointer-event interception).
-        z-[55] keeps it above any drawers / overlays at z-40. Width 200px so the total
-        visual rail is 252px when expanded, but the flex layout never changes (nav stays 52px).
-        onMouseEnter/Leave keep `hovered` true while the mouse is inside the overlay. */}
-    {expanded && (
-      <div
-        data-testid="rail-expanded"
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
-        className="absolute left-[52px] top-0 h-full w-[200px] z-[55] bg-bg-1 border-r border-border-1 shadow-2xl flex flex-col py-2 px-2 gap-1 overflow-y-auto"
-      >
-        {GLOBAL_VIEWS.map((g) => {
-          const isActive = view.kind === 'global' && view.key === g.key;
-          return (
-            <button
-              key={g.key}
-              type="button"
-              onClick={() => onView({ kind: 'global', key: g.key })}
-              className={'flex items-center gap-2.5 px-2 py-1.5 rounded-sm font-mono text-xs transition-colors '
-                + (isActive ? 'text-accent bg-accent-bg' : 'text-text-2 hover:text-text-1 hover:bg-bg-2')}
-            >
-              <span className="w-4 text-center shrink-0">{g.glyph}</span>
-              <span>{g.label}</span>
-            </button>
-          );
-        })}
-        {features.length > 0 && <div className="h-px bg-border-1 my-1 shrink-0" />}
-        {features.map((f) => {
-          const isActive = (view.kind === 'feature' && view.fid === f.id) || activeFid === f.id;
-          return (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => onSelectFeature(f.id)}
-              className={'flex items-center gap-2.5 px-2 py-1 rounded-sm font-mono text-xs transition-colors '
-                + (isActive ? 'text-accent bg-accent-bg' : 'text-text-2 hover:text-text-1 hover:bg-bg-2')}
-            >
-              <span
-                className="w-5 h-5 grid place-items-center rounded-sm text-[10px] shrink-0"
+                className="relative grid place-items-center w-9 h-9 rounded-sm text-[11px] shrink-0 text-text-1 border border-border-2"
                 style={{ background: avatarColor(f.slug || f.id) }}
               >
                 {initials(f.name)}
+                <span
+                  data-testid={`rail-feature-dot-${f.id}`}
+                  data-status={roll}
+                  className={'absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-bg-1 ' + (roll === 'working' ? 'animate-pulse' : '')}
+                  style={{ background: dot, boxShadow: STATUS_GLOW[roll] ? `0 0 4px ${dot}` : undefined }}
+                />
+                {needs && (
+                  <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-warn" data-testid={`rail-feature-needs-${f.id}`} aria-hidden />
+                )}
               </span>
-              <span className="truncate">{f.name}</span>
+              {/* label slides in when expanded */}
+              <span
+                className={'truncate text-xs text-left transition-opacity duration-150 ' + (expanded ? 'opacity-100' : 'opacity-0') + (isActive ? ' text-accent' : ' text-text-1')}
+                aria-hidden={!expanded}
+              >
+                {f.name}
+              </span>
             </button>
           );
         })}
+      </div>
+
+      <div className="px-1.5 pt-1.5 mt-1.5 border-t border-border-1 flex flex-col gap-1.5">
         <button
           type="button"
-          data-testid="rail-pin"
-          onClick={togglePin}
-          className="mt-auto shrink-0 self-start px-2 py-1 text-text-3 hover:text-text-1 font-mono text-[11px]"
+          onClick={onAddFeature}
+          title="New feature"
+          aria-label="New feature"
+          data-testid="rail-add-feature"
+          className="flex items-center gap-2.5 rounded-sm border border-border-2 text-text-2 hover:border-accent transition-colors font-mono"
         >
-          {pinned ? '📌 pinned' : '📌 pin'}
+          <span className="grid place-items-center w-9 h-9 text-base shrink-0">+</span>
+          <span className={'truncate text-xs transition-opacity duration-150 ' + (expanded ? 'opacity-100' : 'opacity-0')} aria-hidden={!expanded}>New feature</span>
         </button>
+        {expanded && (
+          <button
+            type="button"
+            data-testid="rail-pin"
+            onClick={togglePin}
+            aria-pressed={pinned}
+            className="self-start px-2 py-0.5 text-text-3 hover:text-text-1 font-mono text-[10px]"
+          >
+            {pinned ? '📌 pinned' : '📌 pin'}
+          </button>
+        )}
       </div>
-    )}
-    </div>
+    </nav>
   );
 }

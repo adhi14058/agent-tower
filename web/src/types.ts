@@ -414,9 +414,12 @@ export type CostResponse =
   | { available: false; reason: string; usage?: Partial<CostUsage> };
 
 // --- Global navigation views -------------------------------------------------
-// Rail order: home · projects · gallery · memory · vault · ops · inbox. The 'gallery'
-// page is stubbed in Plan 3 (empty-state) and filled by Plan 4.
-export type GlobalViewKey = 'home' | 'projects' | 'gallery' | 'memory' | 'vault' | 'ops' | 'inbox' | 'settings';
+// TopBar pills: home · projects · gallery · memory · vault · ops. The 'inbox' is the
+// utilities-cluster pill (a drawer, not an overlay); 'settings' is the gear; 'archived'
+// is the v6 §9b Archived view (a hidden-but-routable slot pre-wired here, POPULATED BY
+// P14 — reached via the top-bar overflow / a Projects-Features filter).
+export type GlobalViewKey =
+  | 'home' | 'projects' | 'gallery' | 'memory' | 'vault' | 'ops' | 'inbox' | 'settings' | 'archived';
 
 // Feature-first views: a feature (the working shell scoped to a fid), a project
 // (the Projects master-detail with a pseg pre-selected), or a global page.
@@ -424,6 +427,15 @@ export type AppView =
   | { kind: 'global'; key: GlobalViewKey }
   | { kind: 'feature'; fid: string }
   | { kind: 'project'; pseg: string };
+
+// v6 §5a/§13 — the right-panel SCOPE (pre-wired by P11, CONTENT filled by P13). When a
+// feature/board is selected the panel shows feature-scoped Artifacts/Notes/Memory; when a
+// session is selected it shows session-scoped. This is the cross-plan contract P13 must
+// match: P13 adds `scope?: PanelScope` to `TabbedPanelProps` and consumes it; App derives
+// it as `panelScope` from the selection model and stamps it on the panel region today.
+export type PanelScope =
+  | { kind: 'feature'; fid: string }
+  | { kind: 'session'; id: string };
 
 // v6 §8d/§8e — the universal vault file viewer's props (frozen contract between the
 // vault shell P8 and the viewer implementation P9). `relPath` is vault-root-relative.
