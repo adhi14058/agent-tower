@@ -32,6 +32,7 @@ import ArtifactDrawer from './components/ArtifactDrawer';
 import NeedsYouDrawer from './components/NeedsYouDrawer';
 import MainArtifactOverlay from './components/MainArtifactOverlay';
 import ArchivedView from './components/ArchivedView';
+import ProjectsModal from './components/ProjectsModal';
 import { useOps } from './pages/useOps';
 import { onOpenInVault } from './lib/vaultNav';
 import { onOpenArtifactDrawer } from './lib/artifactDrawer';
@@ -105,10 +106,11 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [panelCollapsed, setPanelCollapsed] = useState(false);
   // v6 §5a selection model. Selecting a feature → board overlay; a session → its terminal.
-  // The board for an EMPTY feature is suppressed (the Empty state shows instead) UNLESS the
-  // user explicitly asks for it (clicking the feature-name header) — boardForced tracks that.
+  // (The board always opens for a selected feature now — even empty — so there's no "forced" flag.)
   const [selection, setSelection] = useState<Selection>(null);
-  const [boardForced, setBoardForced] = useState(false);
+  // §5 — the "+ project" modal target feature (null = closed). Opened from the panel button or
+  // the feature-avatar context menu; configures that feature's active project set.
+  const [projectsFeature, setProjectsFeature] = useState<Feature | null>(null);
   const [vaultOpenPath, setVaultOpenPath] = useState<string | null>(null);
   // The single shared artifact drawer (Plan 4): opened from the Gallery grid + the
   // feature/project Artifacts tabs via the artifactDrawer bus. One instance in the DOM.
@@ -342,7 +344,6 @@ export default function App() {
   const selectFeature = useCallback((fid: string) => {
     setSelectedFid(fid);
     setSelection({ kind: 'feature', id: fid });
-    setBoardForced(false);
     setView({ kind: 'feature', fid });
     // Keep a sensible activeId under the board (so drilling back shows a live terminal),
     // but do NOT change the visible layer — the board overlay covers it.
@@ -358,7 +359,6 @@ export default function App() {
     if (!id) return;
     setSelectedFid(id);
     setSelection({ kind: 'feature', id });
-    setBoardForced(true);
     setView({ kind: 'feature', fid: id });
   }, [selectedFid]);
 
@@ -411,9 +411,9 @@ export default function App() {
     let path: string | null = pseg ? pathForPseg(pseg) : null;
     if (!path) {
       const chosen = await dialog.pick({
-        title: `New session in “${feature.name}” — which repo?`,
+        title: `New session in “${feature.name}” — which project?`,
         options: projects.map((p) => ({ value: p.path, label: p.name })),
-        allowCreate: true, // type an absolute path to attach a new repo
+        allowCreate: true, // type an absolute path to attach a new project
       });
       if (!chosen) return;
       path = chosen;
@@ -441,7 +441,7 @@ export default function App() {
       const r = await createFeature(name);
       const { ff } = await refresh();
       const fid = r.fid ?? ff.find((f) => f.name === name)?.id ?? null;
-      if (fid) { setSelectedFid(fid); setSelection({ kind: 'feature', id: fid }); setBoardForced(false); setView({ kind: 'feature', fid }); setActiveId(null); }
+      if (fid) { setSelectedFid(fid); setSelection({ kind: 'feature', id: fid }); setView({ kind: 'feature', fid }); setActiveId(null); }
     } catch (e) {
       await dialog.alert(`Could not create feature: ${e instanceof Error ? e.message : String(e)}`, { title: 'Error' });
     }
@@ -513,7 +513,7 @@ export default function App() {
     return items;
   }, [setStatusOverride, activate]);
 
-  // The standardized feature-avatar context menu (§5e): rename · add repo · archive.
+  // The standardized feature-avatar context menu (§5e): rename · configure projects · archive.
   // (feature-avatar "star": §5e's vocabulary line lists it, but §5c — the feature that
   // DEFINES stars — scopes stars to SESSIONS only; there is no Feature.starred field, no
   // /api/features/:id/star route, and no consumer in any wave. Treated as an orphaned
@@ -526,13 +526,11 @@ export default function App() {
         if (name) await fetch(`/api/features/${f.id}/rename`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
       },
     },
-    {
-      label: 'Add repo…',
-      onClick: async () => {
-        const repo = await dialog.prompt('Repo path to add to this feature:', { title: `Add repo to ${f.name}` });
-        if (repo) await fetch(`/api/features/${f.id}/repos`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: repo }) });
-      },
-    },
+    // §5 — the multi-select projects modal (Untracked is adhoc; it has no fixed project set).
+    ...(f.id === 'untracked' ? [] : [{
+      label: 'Configure projects…',
+      onClick: () => setProjectsFeature(f),
+    }]),
     {
       // §9b — archive feature (route owned by P14). If the route 404s (not yet built), the
       // action degrades gracefully (we surface a note instead of crashing).
@@ -579,13 +577,12 @@ export default function App() {
 
   const showOverlay = view.kind === 'global' || view.kind === 'project';
 
-  // §5a derived board: a feature is selected (board overlay) when no session is selected
-  // AND we're on a feature view. An EMPTY feature shows the Empty state instead, UNLESS the
-  // board was explicitly requested (boardForced) — the §13 "return to board" link.
+  // A feature is selected (board overlay) whenever no session is selected and we're on a
+  // feature view — ALWAYS land on the board, even for an empty feature (it shows its empty
+  // project swimlanes). Selecting a session row switches to that terminal (selection.kind).
   const boardOpen = !showOverlay
     && selection?.kind === 'feature'
-    && !!selectedFeature
-    && (boardForced || treeSessions.length > 0);
+    && !!selectedFeature;
 
   // §5a/§13 panel-scope (PRE-WIRED for P13 — keep the FULL union payload; do NOT simplify to
   // just .kind). Feature/board selected → feature-scoped panel; a session selected →
@@ -742,6 +739,8 @@ export default function App() {
                 onCloseSession={closeSession}
                 onOpenBoard={() => openBoard()}
                 onToggleStar={toggleStar}
+                onConfigureProjects={() => selectedFeature && setProjectsFeature(selectedFeature)}
+                onReaddProject={(pseg) => { if (selectedFeature) fetch(`/api/features/${selectedFeature.id}/repos`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pseg }) }).then(() => refresh().catch(() => {})).catch(() => {}); }}
                 rowMenuExtras={statusMenuExtras}
               />
             </div>
@@ -799,7 +798,7 @@ export default function App() {
                 {/* feature board overlay (over the terminals; terminals stay mounted) */}
                 {boardOpen && selectedFeature && (
                   <FeatureBoard feature={selectedFeature} sessions={treeSessions} projects={projectNames}
-                    onJumpSession={activate} onClose={() => { setBoardForced(false); if (activeId) setSelection({ kind: 'session', id: activeId }); }} />
+                    onJumpSession={activate} onClose={() => { if (activeId) setSelection({ kind: 'session', id: activeId }); }} />
                 )}
 
                 {!showOverlay && !boardOpen && treeSessions.length === 0 && selectedFeature && (
@@ -873,6 +872,17 @@ export default function App() {
         needsYouSessions={sessions.filter((s) => s.status === 'needs-you')}
         onDismissSession={(id) => setStatusOverride(id, 'idle')}
       />
+
+      {/* §5 — the "+ project" multi-select modal (configure a feature's active project set) */}
+      {projectsFeature && (
+        <ProjectsModal
+          feature={projectsFeature}
+          projects={projects}
+          sessions={sessions}
+          onClose={() => setProjectsFeature(null)}
+          onSaved={() => refresh().catch(() => {})}
+        />
+      )}
 
       {/* the single shared artifact drawer — above the global/project overlay (z-40) */}
       <ArtifactDrawer

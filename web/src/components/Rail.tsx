@@ -65,6 +65,10 @@ export default function Rail({
   // sessions stay attached). Filter them out of the avatar spine. Done as a memo so the
   // downstream rollup/render keys off the active set only.
   const activeFeatures = useMemo(() => features.filter((f) => !f.archived), [features]);
+  // §4 — Untracked (the adhoc catch-all) is pinned at the BOTTOM of the rail, just above the
+  // "+ new feature" button; it's not part of the main avatar list.
+  const untrackedFeature = useMemo(() => activeFeatures.find((f) => f.id === 'untracked') || null, [activeFeatures]);
+  const railFeatures = useMemo(() => activeFeatures.filter((f) => f.id !== 'untracked'), [activeFeatures]);
 
   // fid → its rolled-up worst status (the avatar dot).
   const statusByFid = useMemo(() => {
@@ -125,6 +129,50 @@ export default function Rail({
   ];
   const menuFor = featureMenu ?? defaultFeatureMenu;
 
+  // A single feature avatar (shared by the main list + the pinned Untracked at the bottom).
+  const renderFeature = (f: Feature) => {
+    const isActive = (view.kind === 'feature' && view.fid === f.id) || activeFid === f.id;
+    const roll = statusByFid.get(f.id) ?? 'inactive';
+    const dot = STATUS_VAR[roll];
+    const needs = roll === 'needs-you';
+    return (
+      <button
+        key={f.id}
+        type="button"
+        onClick={() => onSelectFeature(f.id)}
+        onContextMenu={(e) => openMenu(e, menuFor(f))}
+        title={f.name}
+        aria-label={`Feature ${f.name}`}
+        aria-current={isActive ? 'page' : undefined}
+        data-testid={`rail-feature-${f.id}`}
+        className={'group relative flex items-center gap-2.5 rounded-sm border font-mono transition-colors '
+          + (isActive ? 'border-accent bg-accent-bg' : 'border-transparent hover:bg-bg-2')}
+      >
+        <span
+          className="relative grid place-items-center w-9 h-9 rounded-sm text-[11px] shrink-0 text-text-1 border border-border-2"
+          style={{ background: avatarColor(f.slug || f.id) }}
+        >
+          {initials(f.name)}
+          <span
+            data-testid={`rail-feature-dot-${f.id}`}
+            data-status={roll}
+            className={'absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-bg-1 ' + (roll === 'working' ? 'status-pulse' : '')}
+            style={{ background: dot, boxShadow: STATUS_GLOW[roll] ? `0 0 8px ${dot}` : undefined }}
+          />
+          {needs && (
+            <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-warn" data-testid={`rail-feature-needs-${f.id}`} aria-hidden />
+          )}
+        </span>
+        <span
+          className={'truncate text-xs text-left transition-opacity duration-150 ' + (expanded ? 'opacity-100' : 'opacity-0') + (isActive ? ' text-accent' : ' text-text-1')}
+          aria-hidden={!expanded}
+        >
+          {f.name}
+        </span>
+      </button>
+    );
+  };
+
   // Blur the background only while the HOVER drawer is open (not when pinned — a persistent
   // blur would be tiresome). The drawer overlays content; the spacer holds the layout slot.
   const blurActive = expanded && !pinned;
@@ -156,58 +204,17 @@ export default function Rail({
         onMouseEnter={onEnter}
         onMouseLeave={onLeave}
       >
-      {/* feature avatars */}
+      {/* feature avatars (Untracked excluded — it's pinned at the bottom) */}
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col items-stretch gap-1.5 px-1.5" data-testid="rail-features">
-        {activeFeatures.length === 0 && (
+        {railFeatures.length === 0 && (
           <span className="text-text-3 text-[9px] font-mono text-center px-1 py-2">no features</span>
         )}
-        {activeFeatures.map((f) => {
-          const isActive = (view.kind === 'feature' && view.fid === f.id) || activeFid === f.id;
-          const roll = statusByFid.get(f.id) ?? 'inactive';
-          const dot = STATUS_VAR[roll];
-          const needs = roll === 'needs-you';
-          return (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => onSelectFeature(f.id)}
-              onContextMenu={(e) => openMenu(e, menuFor(f))}
-              title={f.name}
-              aria-label={`Feature ${f.name}`}
-              aria-current={isActive ? 'page' : undefined}
-              data-testid={`rail-feature-${f.id}`}
-              className={'group relative flex items-center gap-2.5 rounded-sm border font-mono transition-colors '
-                + (isActive ? 'border-accent bg-accent-bg' : 'border-transparent hover:bg-bg-2')}
-            >
-              {/* avatar tile (fixed) */}
-              <span
-                className="relative grid place-items-center w-9 h-9 rounded-sm text-[11px] shrink-0 text-text-1 border border-border-2"
-                style={{ background: avatarColor(f.slug || f.id) }}
-              >
-                {initials(f.name)}
-                <span
-                  data-testid={`rail-feature-dot-${f.id}`}
-                  data-status={roll}
-                  className={'absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-bg-1 ' + (roll === 'working' ? 'status-pulse' : '')}
-                  style={{ background: dot, boxShadow: STATUS_GLOW[roll] ? `0 0 8px ${dot}` : undefined }}
-                />
-                {needs && (
-                  <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-warn" data-testid={`rail-feature-needs-${f.id}`} aria-hidden />
-                )}
-              </span>
-              {/* label slides in when expanded */}
-              <span
-                className={'truncate text-xs text-left transition-opacity duration-150 ' + (expanded ? 'opacity-100' : 'opacity-0') + (isActive ? ' text-accent' : ' text-text-1')}
-                aria-hidden={!expanded}
-              >
-                {f.name}
-              </span>
-            </button>
-          );
-        })}
+        {railFeatures.map(renderFeature)}
       </div>
 
       <div className="px-1.5 pt-1.5 mt-1.5 border-t border-border-1 flex flex-col gap-1.5">
+        {/* §4 — Untracked (adhoc catch-all) pinned just above "+ new feature" */}
+        {untrackedFeature && renderFeature(untrackedFeature)}
         <button
           type="button"
           onClick={onAddFeature}

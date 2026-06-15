@@ -19,6 +19,7 @@ import { useContextMenu } from './ContextMenu';
 import type { MenuItem } from './ContextMenu';
 import { useDialog } from '../hooks/useDialog';
 import { STATUS_VAR, STATUS_GLOW, STATUS_LABEL, worstStatus } from '../lib/status';
+import { isProjectDisabled } from '../lib/projectState';
 
 // A row is DORMANT (no live PTY) when the server says so: not running, or one of the
 // two no-PTY states (inactive / error). `error` keeps its own (red) dot so a crash is
@@ -57,6 +58,10 @@ export interface SessionColumnProps {
   onOpenBoard?: () => void;
   /** Star toggle (§5c) — POST /api/sessions/:id/star {value}. */
   onToggleStar?: (id: string, value: boolean) => void;
+  /** §5 — open the "+ project" multi-select modal for this feature (regular features only). */
+  onConfigureProjects?: () => void;
+  /** §7 — re-activate a disabled project (re-pin it) from its disabled lane. */
+  onReaddProject?: (pseg: string) => void;
   /** Extra row context-menu items injected by App (§2e state-gated status actions). */
   rowMenuExtras?: (s: SessionSummary) => MenuItem[];
 }
@@ -75,11 +80,24 @@ function Star({ on }: { on: boolean }) {
 
 export default function SessionColumn({
   feature, features, sessions, projects, activeId,
-  onAddSession, onActivate, onCloseSession, onOpenBoard, onToggleStar, rowMenuExtras,
+  onAddSession, onActivate, onCloseSession, onOpenBoard, onToggleStar,
+  onConfigureProjects, onReaddProject, rowMenuExtras,
 }: SessionColumnProps) {
   const openMenu = useContextMenu();
   const dialog = useDialog();
   const fid = feature?.id ?? null;
+  const isUntracked = feature?.id === 'untracked';
+  // Inline feature rename (§3) — the ✎ next to the name. Propagates everywhere via the rename
+  // route's `tree` broadcast (App refetches features; every name display re-resolves by fid).
+  const [renaming, setRenaming] = useState(false);
+  const [renameDraft, setRenameDraft] = useState('');
+  const commitRename = async () => {
+    setRenaming(false);
+    const name = renameDraft.trim();
+    if (!feature || !name || name === feature.name) return;
+    try { await fetch(`/api/features/${feature.id}/rename`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) }); }
+    catch { /* the tree broadcast reconciles */ }
+  };
 
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [filter, setFilter] = useState('');
@@ -251,7 +269,11 @@ export default function SessionColumn({
     );
   }
 
-  const repoCount = new Set([...(feature.projects ?? []), ...sessions.map((s) => s.project)]).size;
+  // Lanes = active (pinned) projects ∪ projects a session lives in. A lane not in the active set
+  // is DISABLED (its project was removed via the modal; sessions stay, view-only).
+  const laneProjects = [...new Set([...(feature.projects ?? []), ...sessions.map((s) => s.project)])];
+  const activeCount = (feature.projects ?? []).filter((p) => laneProjects.includes(p)).length;
+  const disabledCount = laneProjects.filter((p) => isProjectDisabled(feature, p)).length;
 
   // A single session row (shared by the ★ cluster + project groups).
   const renderRow = (s: SessionSummary) => {
@@ -325,31 +347,69 @@ export default function SessionColumn({
       {/* feature header — the feature NAME is the "return to board" link (no board button) */}
       <div className="px-2 py-1.5 border-b border-border-1 flex flex-col gap-1">
         <div className="flex items-center justify-between gap-1">
-          <button
-            type="button"
-            onClick={onOpenBoard}
-            title="Open feature board"
-            aria-label={`Open ${feature.name} board`}
-            data-testid="tree-open-board"
-            className="text-text-1 text-xs font-mono truncate text-left hover:text-accent transition-colors min-w-0"
-          >
-            <span data-testid="tree-feature-name"># {feature.name}</span>
-          </button>
+          {renaming ? (
+            <input
+              autoFocus
+              value={renameDraft}
+              onChange={(e) => setRenameDraft(e.target.value)}
+              onBlur={commitRename}
+              onKeyDown={(e) => { if (e.key === 'Enter') commitRename(); else if (e.key === 'Escape') setRenaming(false); }}
+              data-testid="tree-feature-rename"
+              aria-label="Rename feature"
+              className="flex-1 min-w-0 bg-bg-0 border border-accent rounded-sm px-1.5 py-0.5 text-text-1 text-xs font-mono outline-none"
+            />
+          ) : (
+            <div className="flex items-center gap-1 min-w-0 flex-1">
+              <button
+                type="button"
+                onClick={onOpenBoard}
+                title="Open feature board"
+                aria-label={`Open ${feature.name} board`}
+                data-testid="tree-open-board"
+                className="text-text-1 text-xs font-mono truncate text-left hover:text-accent transition-colors min-w-0"
+              >
+                <span data-testid="tree-feature-name"># {feature.name}</span>
+              </button>
+              {!isUntracked && (
+                <button
+                  type="button"
+                  onClick={() => { setRenameDraft(feature.name); setRenaming(true); }}
+                  title="Rename feature"
+                  aria-label="Rename feature"
+                  data-testid="tree-feature-edit"
+                  className="shrink-0 px-0.5 text-text-3 hover:text-accent transition-colors"
+                >✎</button>
+              )}
+            </div>
+          )}
           <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => onAddSession && onAddSession(mruPseg)}
-              title={mruPseg ? `New session in ${nameFor(mruPseg)}` : 'New session'}
-              aria-label="New session"
-              data-testid="tree-add-session"
-              className="px-1.5 py-0.5 text-xs rounded-sm border border-border-2 text-text-2 hover:border-accent transition-colors font-mono"
-            >
-              + session
-            </button>
+            {isUntracked ? (
+              // Untracked is adhoc: a top "+ session" picks a project then spawns (§4).
+              <button
+                type="button"
+                onClick={() => onAddSession && onAddSession(undefined)}
+                title="New adhoc session — pick a project"
+                aria-label="New session"
+                data-testid="tree-add-session"
+                className="px-1.5 py-0.5 text-xs rounded-sm border border-border-2 text-text-2 hover:border-accent transition-colors font-mono"
+              >+ session</button>
+            ) : (
+              // Regular features configure a project SET (§3); sessions are added per-group below.
+              <button
+                type="button"
+                onClick={() => onConfigureProjects && onConfigureProjects()}
+                title="Configure this feature's projects"
+                aria-label="Configure projects"
+                data-testid="tree-add-project"
+                className="px-1.5 py-0.5 text-xs rounded-sm border border-accent/60 text-accent hover:border-accent transition-colors font-mono"
+              >+ project</button>
+            )}
           </div>
         </div>
         <div className="text-text-3 text-[10px] font-mono" data-testid="tree-feature-spans">
-          spans {repoCount} repo{repoCount === 1 ? '' : 's'} · {sessions.length} session{sessions.length === 1 ? '' : 's'}
+          {isUntracked
+            ? `${laneProjects.length} project${laneProjects.length === 1 ? '' : 's'} · ${sessions.length} session${sessions.length === 1 ? '' : 's'}`
+            : `${activeCount} project${activeCount === 1 ? '' : 's'}${disabledCount ? ` · ${disabledCount} disabled` : ''} · ${sessions.length} session${sessions.length === 1 ? '' : 's'}`}
         </div>
         {/* ⌕ filter within the feature */}
         <div className="flex items-center gap-1.5 px-1.5 py-0.5 rounded-sm border border-border-2 bg-bg-0">
@@ -395,40 +455,54 @@ export default function SessionColumn({
         {groups.map((g) => {
           const isCollapsed = collapsed.has(g.pseg);
           const rollup = worstStatus(g.sessions);
+          // §7 — a lane is DISABLED when its project was removed from the feature's active set
+          // but sessions still live there. The lane + sessions stay (view-only); no new session.
+          const disabled = isProjectDisabled(feature, g.pseg);
           return (
-            <div key={g.pseg} role="treeitem" aria-expanded={!isCollapsed} className="select-none">
-              <div className="group flex items-center gap-1.5 px-2 py-1 text-xs text-text-2 hover:text-text-1">
+            <div key={g.pseg} role="treeitem" aria-expanded={!isCollapsed} className="select-none" data-disabled={disabled ? 'true' : 'false'}>
+              <div className={'group flex items-center gap-1.5 px-2 py-1 text-xs ' + (disabled ? 'text-text-3' : 'text-text-2 hover:text-text-1')}>
                 <button type="button" onClick={() => toggleCollapse(g.pseg)} aria-label={isCollapsed ? `Expand ${g.name}` : `Collapse ${g.name}`} className="w-3 text-text-3 hover:text-text-1">
                   {isCollapsed ? '▸' : '▾'}
                 </button>
                 {g.sessions.length > 0 && <StatusDot status={rollup} testid={`project-dot-${g.pseg}`} />}
-                <span className="truncate flex-1" title={g.pseg}># {g.name}</span>
+                <span className={'truncate flex-1 ' + (disabled ? 'line-through' : '')} title={g.pseg}># {g.name}</span>
+                {disabled && <span className="text-[8px] text-text-3 border border-border-2 rounded-pill px-1.5 shrink-0" data-testid={`tree-project-disabled-${g.pseg}`}>disabled</span>}
                 <span className="text-text-3 text-[10px]">{g.sessions.length}</span>
-                <button
-                  type="button"
-                  onClick={() => onAddSession && onAddSession(g.pseg)}
-                  title={`New session in ${g.name}`}
-                  aria-label={`New session in ${g.name}`}
-                  data-testid={`tree-add-session-${g.pseg}`}
-                  className="opacity-0 group-hover:opacity-100 px-1 rounded-sm border border-border-2 text-text-2 hover:border-accent transition-all"
-                >
-                  +
-                </button>
+                {!disabled && (
+                  <button
+                    type="button"
+                    onClick={() => onAddSession && onAddSession(g.pseg)}
+                    title={`New session in ${g.name}`}
+                    aria-label={`New session in ${g.name}`}
+                    data-testid={`tree-add-session-${g.pseg}`}
+                    className="opacity-0 group-hover:opacity-100 px-1 rounded-sm border border-border-2 text-text-2 hover:border-accent transition-all"
+                  >
+                    +
+                  </button>
+                )}
               </div>
 
               {!isCollapsed && (
                 <ul role="group" className="ml-3 border-l border-border-1">
                   {g.sessions.map(renderRow)}
-                  {/* every group ends in a `+ session` that spawns into THIS project */}
-                  <li className="pl-3 py-1 text-[10px] text-text-3 flex items-center gap-2">
-                    {g.sessions.length === 0 && <span># empty</span>}
-                    <button
-                      type="button"
-                      data-testid={g.sessions.length === 0 ? `tree-empty-add-${g.pseg}` : `tree-group-add-${g.pseg}`}
-                      onClick={() => onAddSession && onAddSession(g.pseg)}
-                      className="px-1 rounded-sm border border-border-2 text-text-2 hover:border-accent transition-colors"
-                    >+ session</button>
-                  </li>
+                  {disabled ? (
+                    // removed project: no new sessions; offer to re-add (re-pin) it.
+                    <li className="pl-3 py-1 text-[10px] flex items-center gap-2.5">
+                      <span className="text-text-3 line-through" data-testid={`tree-group-disabled-add-${g.pseg}`}>+ session</span>
+                      <button type="button" data-testid={`tree-readd-${g.pseg}`} onClick={() => onReaddProject && onReaddProject(g.pseg)} className="text-accent hover:underline">↻ re-add project</button>
+                    </li>
+                  ) : (
+                    // every active group ends in a `+ session` that spawns into THIS project
+                    <li className="pl-3 py-1 text-[10px] text-text-3 flex items-center gap-2">
+                      {g.sessions.length === 0 && <span># empty</span>}
+                      <button
+                        type="button"
+                        data-testid={g.sessions.length === 0 ? `tree-empty-add-${g.pseg}` : `tree-group-add-${g.pseg}`}
+                        onClick={() => onAddSession && onAddSession(g.pseg)}
+                        className="px-1 rounded-sm border border-border-2 text-text-2 hover:border-accent transition-colors"
+                      >+ session</button>
+                    </li>
+                  )}
                 </ul>
               )}
             </div>
