@@ -1,6 +1,5 @@
 import express from 'express';
 import fs from 'fs';
-import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import type { Deps, SessionStatus } from '../types';
@@ -12,15 +11,10 @@ const { writeSessionMeta, readSessionMeta, defaultSessionMeta, readFeatureMeta, 
 const { slugify } = require('../../lib/vault/paths');
 const { reindexSession, getWebIndex, rebuildWebIndex } = require('../../lib/vault/webindex');
 const { sessionDir } = require('../../lib/vault/layout');
-const { trackProject } = require('../../lib/projects');
+const { trackProject, claudeProjectsDir, encodeProjectDir, scanAllProjectTranscripts, transcriptsForDir } = require('../../lib/projects');
+const { psegFor, vaultRoot } = require('../../lib/vault/paths');
 const { nameFromTranscript } = require('../../lib/vault/naming');
 const { readAndClearPending } = require('../../lib/vault/pending');
-
-// Encode an absolute repo path the lossy way ~/.claude/projects/ does ('/'→'-').
-function encodeProjectDir(absPath: string): string {
-  return String(absPath).replace(/\//g, '-');
-}
-function claudeProjectsDir(): string { return path.join(os.homedir(), '.claude', 'projects'); }
 
 // The state-gated manual override map (§2e): for the CURRENT status, the soft intent
 // states a user may move TO. `working` (absent) is locked; `new` may be marked seen
@@ -164,6 +158,94 @@ export function makeSessionsRouter(deps: Deps): express.Router {
       return { transcriptId: abs, firstPrompt: firstPromptOf(abs), mtime, alreadyTower: known.has(abs) || known.has(path.basename(f, '.jsonl')) };
     }).sort((a, b) => b.mtime - a.mtime);
     res.json({ transcripts: out });
+  });
+
+  // The set of transcriptIds already owned by a Tower session (abs path OR basename uuid), used
+  // to mark/exclude raw transcripts that were already imported.
+  function knownTranscriptSet(): Set<string> {
+    const known = new Set<string>();
+    for (const m of Object.values(getWebIndex().sessions || {}) as any[]) {
+      if (m && m.transcriptId) { known.add(m.transcriptId); known.add(path.basename(m.transcriptId, '.jsonl')); }
+    }
+    return known;
+  }
+
+  // GET /api/transcripts/groups — the import inbox accordion (cheap headers, NO firstPrompt reads).
+  // Every ~/.claude/projects folder with at least one not-yet-imported transcript, newest-first.
+  // The reserved internal/vault project (cwd = vault root) is excluded — users never import ops.
+  r.get('/api/transcripts/groups', (_req: express.Request, res: express.Response) => {
+    const known = knownTranscriptSet();
+    let internalRoot = ''; try { internalRoot = vaultRoot(); } catch { /* none */ }
+    const groups = scanAllProjectTranscripts()
+      .filter((g: any) => g.projectPath !== internalRoot)
+      .map((g: any) => {
+        const unimported = g.transcripts.filter((t: any) => !(known.has(t.id) || known.has(t.basename))).length;
+        return { dir: g.dir, projectPath: g.projectPath, projectName: g.projectName, count: g.transcripts.length, unimported, latestMtime: g.latestMtime };
+      })
+      .filter((g: any) => g.unimported > 0)
+      .sort((a: any, b: any) => b.latestMtime - a.latestMtime);
+    res.json({ groups });
+  });
+
+  // GET /api/transcripts?dir=<encoded> — lazily list ONE project's un-imported rows (fired when a
+  // group expands). Keyed by the encoded folder name so it works for untracked projects too; the
+  // dir is sanitized to a single segment in transcriptsForDir (no traversal). 400 on a bad dir.
+  r.get('/api/transcripts', (req: express.Request, res: express.Response) => {
+    const rows = transcriptsForDir(req.query.dir);
+    if (rows === null) return res.status(400).json({ error: 'a valid dir is required' });
+    const known = knownTranscriptSet();
+    const transcripts = rows
+      .filter((t: any) => !(known.has(t.transcriptId) || known.has(t.basename)))
+      .map((t: any) => ({ transcriptId: t.transcriptId, firstPrompt: firstPromptOf(t.transcriptId), mtime: t.mtime }));
+    res.json({ transcripts });
+  });
+
+  // POST /api/sessions/adopt-bulk — import N raw transcripts into ONE feature (§20b, batched).
+  // Body: { feature: <fid>, items: [{ transcriptId, cwd }] }. Owns cwd→pseg server-side (the
+  // folder encoding is lossy + collision-suffixed, so the client can't be trusted to guess it):
+  // each item's pseg is derived via psegFor against a taken-map that accumulates across the batch,
+  // so two same-basename projects in one batch still get distinct segments. ONE rebuild + ONE
+  // broadcast for the whole batch. Cross-project selections are intended (feature.projects widens).
+  r.post('/api/sessions/adopt-bulk', (req: express.Request, res: express.Response) => {
+    const { feature, items } = (req.body || {}) as any;
+    if (!feature || typeof feature !== 'string') return res.status(400).json({ error: 'feature (fid) is required' });
+    if (!Array.isArray(items) || items.length === 0) return res.status(400).json({ error: 'items[] is required' });
+    let fmeta = readFeatureMeta(feature);
+    if (!fmeta) {
+      if (feature === 'untracked') fmeta = ensureFeature('Untracked', 'untracked');
+      else return res.status(400).json({ error: `no such feature: ${feature} (adopt takes a feature id, not a name)` });
+    }
+    const fid = feature;
+    const slug = fmeta.slug || slugify(fmeta.name);
+    // Seed the collision taken-map from the live web index, then claim each project as we go.
+    const taken: Record<string, string> = {};
+    for (const [pseg, p] of Object.entries((getWebIndex().projects || {}) as Record<string, any>)) {
+      if (p && p.path) taken[pseg] = p.path;
+    }
+    const created: any[] = [];
+    for (const it of items) {
+      const transcriptId = it && typeof it.transcriptId === 'string' ? it.transcriptId : '';
+      const cwd = it && typeof it.cwd === 'string' ? it.cwd : '';
+      if (!transcriptId) continue;
+      if (cwd) { try { trackProject(cwd); } catch { /* projects.json best-effort */ } }
+      const pseg = cwd ? psegFor(cwd, taken) : 'adopted';
+      if (cwd) taken[pseg] = cwd; // claim so a later same-basename cwd in this batch disambiguates
+      const n = bumpNextIndex(fid);
+      const id = crypto.randomUUID();
+      const meta = defaultSessionMeta({
+        id, name: `${slug}-${n}`, feature: fid, project: pseg,
+        cwd, transcriptId, status: 'inactive',
+      });
+      writeSessionMeta(id, meta);
+      created.push({
+        id, name: meta.name, name_source: 'default', project: pseg, feature: fid, session: id,
+        cwd, transcriptId, status: 'inactive', running: false, cost: null, tags: [], cmd: '',
+        projectPath: cwd, projectName: pseg, label: meta.name,
+      });
+    }
+    rebuildWebIndex();
+    deps.broadcastAll({ type: 'tree', sessionId: '*' } as any);
+    res.status(201).json({ created });
   });
 
   // DELETE /api/sessions — DANGER ZONE bulk action (spec §8c). HARD-deletes EVERY session:

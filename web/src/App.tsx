@@ -27,6 +27,7 @@ import HomePage from './pages/HomePage';
 import ProjectsPage from './pages/ProjectsPage';
 import FeatureBoard from './pages/FeatureBoard';
 import GalleryPage from './pages/GalleryPage';
+import ImportPage from './pages/ImportPage';
 import SettingsPage from './pages/SettingsPage';
 import ArtifactDrawer from './components/ArtifactDrawer';
 import NeedsYouDrawer from './components/NeedsYouDrawer';
@@ -566,10 +567,13 @@ export default function App() {
           await dialog.alert('Archive is not available yet (coming soon).', { title: 'Archive feature' });
           return;
         }
+        // Don't strand the user on the (now archived) board they were viewing — drop them onto
+        // the Untracked feature board. (Only when the archived feature is the one on screen.)
+        if (view.kind === 'feature' && view.fid === f.id) selectFeature('untracked');
         refresh().catch(() => {});
       },
     },
-  ], [dialog, refresh]);
+  ], [dialog, refresh, view, selectFeature]);
 
   // --- splitter resize ---------------------------------------------------------
   const nudgeRef = useRef<number | null>(null);
@@ -730,6 +734,8 @@ export default function App() {
         return <GraphPage />;
       case 'gallery':
         return <GalleryPage features={features} projects={projects} sessions={sessions} />;
+      case 'import':
+        return <ImportPage features={features} onChanged={() => refresh().catch(() => {})} />;
       case 'settings':
         return <SettingsPage />;
       case 'archived':

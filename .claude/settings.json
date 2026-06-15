@@ -4,7 +4,7 @@
       {
         "matcher": "startup|resume|clear|compact",
         "hooks": [
-          { "type": "command", "command": "/home/adhi/Projects/Personal/claude-over-web/hooks/session-start.sh", "timeout": 30 }
+          { "type": "command", "command": "${TOWER_REPO:-$CLAUDE_PROJECT_DIR}/hooks/session-start.sh", "timeout": 30 }
         ]
       }
     ],
@@ -12,7 +12,7 @@
       {
         "matcher": "",
         "hooks": [
-          { "type": "command", "command": "/home/adhi/Projects/Personal/claude-over-web/hooks/notification.sh", "timeout": 15 }
+          { "type": "command", "command": "${TOWER_REPO:-$CLAUDE_PROJECT_DIR}/hooks/notification.sh", "timeout": 15 }
         ]
       }
     ],
@@ -20,7 +20,7 @@
       {
         "matcher": "",
         "hooks": [
-          { "type": "command", "command": "/home/adhi/Projects/Personal/claude-over-web/hooks/stop.sh", "timeout": 15 }
+          { "type": "command", "command": "${TOWER_REPO:-$CLAUDE_PROJECT_DIR}/hooks/stop.sh", "timeout": 15 }
         ]
       }
     ],
@@ -28,8 +28,8 @@
       {
         "matcher": "Write|Edit",
         "hooks": [
-          { "type": "command", "command": "/home/adhi/Projects/Personal/claude-over-web/hooks/post-tool-use.sh", "timeout": 15 },
-          { "type": "command", "command": "/home/adhi/Projects/Personal/claude-over-web/hooks/post-tool-use-artifact.sh", "timeout": 15 }
+          { "type": "command", "command": "${TOWER_REPO:-$CLAUDE_PROJECT_DIR}/hooks/post-tool-use.sh", "timeout": 15 },
+          { "type": "command", "command": "${TOWER_REPO:-$CLAUDE_PROJECT_DIR}/hooks/post-tool-use-artifact.sh", "timeout": 15 }
         ]
       }
     ],
@@ -37,7 +37,7 @@
       {
         "matcher": "",
         "hooks": [
-          { "type": "command", "command": "/home/adhi/Projects/Personal/claude-over-web/hooks/user-prompt-submit.sh", "timeout": 15 }
+          { "type": "command", "command": "${TOWER_REPO:-$CLAUDE_PROJECT_DIR}/hooks/user-prompt-submit.sh", "timeout": 15 }
         ]
       }
     ]

@@ -3,7 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import * as pty from 'node-pty';
 
-import { DEFAULT_CMD, PORT, BUFFER_LIMIT, tokenize, withTowerConfig } from './config';
+import { REPO_ROOT, DEFAULT_CMD, PORT, BUFFER_LIMIT, tokenize, withTowerConfig } from './config';
 import { broadcast, broadcastAll } from './broadcast';
 import type { Session, SpawnInput, SessionStatus } from './types';
 
@@ -187,6 +187,11 @@ function spawnSession(project: SpawnInput): Session {
     TOWER_SESSION: id,                 // === registry key
     TOWER_ARTIFACTS_DIR: aDir,
     TOWER_NOTIFY_URL: `http://127.0.0.1:${PORT}`,
+    // Absolute path to THIS repo, so the committed `.mcp.json` can reference the
+    // tower MCP server portably as `${TOWER_REPO}/mcp/tower-mcp.js` instead of a
+    // machine-specific hardcoded path. (CLAUDE_PROJECT_DIR can't be used here — it
+    // resolves to the user's session cwd, not this repo.)
+    TOWER_REPO: REPO_ROOT,
     ...(project.env || {}),
   });
 

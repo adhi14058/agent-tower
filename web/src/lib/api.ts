@@ -2,7 +2,7 @@
 // 127.0.0.1 server (same-origin); shapes mirror the backend contracts (flat-vault
 // v4 §0.8 resolver + Plan-1/2 routes). 204 → null; non-2xx → throw with the body.
 import type {
-  Feature, MemoryLogResult, ProjectSummary, SessionSummary, TranscriptCandidate,
+  Feature, ImportRow, MemoryLogResult, ProjectSummary, SessionSummary, TranscriptCandidate, TranscriptGroup,
 } from '../types';
 
 export async function rest<T = unknown>(path: string, init?: RequestInit): Promise<T> {
@@ -75,6 +75,19 @@ export const listTranscripts = (pseg: string) =>
 
 export const adoptTranscript = (body: { feature: string; project?: string; transcriptId: string; cwd?: string }) =>
   postJSON<SessionSummary>('/api/sessions/adopt', body);
+
+// --- import inbox (global, cross-project) ------------------------------------
+// Every ~/.claude project with un-imported conversations (cheap accordion headers).
+export const listTranscriptGroups = () =>
+  rest<{ groups: TranscriptGroup[] }>('/api/transcripts/groups').then((r) => r.groups ?? []);
+
+// One project's un-imported rows, keyed by its encoded folder name (works for untracked projects).
+export const listTranscriptsForDir = (dir: string) =>
+  rest<{ transcripts: ImportRow[] }>(`/api/transcripts?dir=${encodeURIComponent(dir)}`).then((r) => r.transcripts ?? []);
+
+// Bulk-import N raw transcripts into ONE feature; items may span projects (each carries its cwd).
+export const adoptBulk = (body: { feature: string; items: { transcriptId: string; cwd: string }[] }) =>
+  postJSON<{ created: SessionSummary[] }>('/api/sessions/adopt-bulk', body);
 
 // --- memory ------------------------------------------------------------------
 // The Plan-2 running-log feed (chronological; newest-first). `key` = fid | pseg

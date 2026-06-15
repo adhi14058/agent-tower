@@ -1,191 +1,241 @@
 # Agent Control Tower — Claude Code over the web
 
-Run and supervise multiple Claude Code (or any interactive CLI) sessions from a
-browser tab. The shell is an **avatar rail** of projects, a **Feature→Session
-tree**, the live **terminal**, and a tabbed right panel. Each session is a real
-pseudo-terminal (`node-pty`); xterm.js renders it; one multiplexed WebSocket
-carries keystrokes and output both ways.
+Run and supervise many Claude Code (or any interactive CLI) sessions from a single
+browser tab. Each session is a real pseudo-terminal (`node-pty`); xterm.js renders
+it; one multiplexed WebSocket carries keystrokes and output both ways.
 
-Sessions are owned by the **server**, not by any browser connection, so they keep
-running in the background when you switch away and survive a browser refresh — and
-now survive a *socket drop* too (the client reconnects and re-subscribes without
-losing or duplicating scrollback).
+The defining property: **PTYs are owned by the server, not by any browser
+connection.** Sessions keep running in the background when you switch away, survive a
+page refresh, and survive a dropped socket (the client reconnects and re-subscribes
+without losing or duplicating scrollback). A *server* restart still ends the live
+PTYs — but each session's identity, scope, and conversation are restored and reopen
+with `claude --resume`.
 
-> **Status:** all five modules are built and pass an end-to-end suite (111 Playwright
-> tests). (1) Shell & sessions, (2) Vault, memory & event bus, (3) Artifacts,
-> (4) Ops system, (5) Graph, dashboard & insights. The right-panel tabs (Artifacts ·
-> Notes · Diff · Cost · Files · Memory) and the Home/Memory-graph/Vault/Ops/Inbox
-> pages are live; see `docs/superpowers/plans/` for the per-module plans. One caveat:
-> the Cost tab's per-token **price magnitudes are placeholders** (no authoritative
-> price source was available at build time) — the usage parsing and math are real, so
-> swap in real numbers in `lib/priceTable.js`.
+The browser shell is a **React + TypeScript + Tailwind** single-page app: a feature
+avatar **rail** + global views, a project-grouped **Feature → Session** tree, the live
+**terminal**, and a right panel of **Artifacts · Notes · Memory**. The server backs it
+with a flat, scope-as-data **vault** on disk and a per-turn running-log **memory**
+injected into live sessions.
 
-## Run
+> For the full architecture and design invariants, read **[`CLAUDE.md`](CLAUDE.md)**
+> and the design doc under **[`docs/superpowers/specs/`](docs/superpowers/specs/)**.
+
+---
+
+## 1. Prerequisites
+
+| Requirement | Notes |
+|-------------|-------|
+| **Node.js ≥ 20** (tested on 22) | The server runs as TypeScript via `tsx`; the web app builds with Vite 5. |
+| **npm** | Comes with Node. (`package-lock.json` is committed — use `npm ci` for a reproducible install.) |
+| **A C/C++ toolchain** | `node-pty` is a native module compiled on first `npm install`. See [§7](#7-building-node-pty). |
+| **The `claude` CLI** | The default per-session command is `claude …`, so [Claude Code](https://docs.claude.com/en/docs/claude-code) must be installed and on your `PATH`. **No Anthropic API key is used by this server** — it drives the `claude` binary directly. To try the app without Claude, override the command (`CMD=bash npm start`). |
+| **Chromium (for tests / thumbnails)** | `npx playwright install chromium` — needed for the e2e suite and for artifact thumbnail rendering (thumbnails degrade gracefully to a type badge if absent). |
+
+---
+
+## 2. Quick start
 
 ```bash
-npm install        # installs deps incl. node-pty (native — needs a C/C++ toolchain; see below)
-npm run build      # Vite builds the web/ React app into public/
-npm start          # http://127.0.0.1:3000
+git clone <this-repo> agent-tower && cd agent-tower
+npm install          # installs deps incl. node-pty (native — compiles on first run)
+npm run build        # Vite builds web/ → public/  (must run before npm start)
+npm start            # → http://127.0.0.1:3000
 ```
 
-Open http://127.0.0.1:3000, pick a project from the rail, and you're in a session.
-For frontend development with hot reload, run `npm run dev` (Vite, proxies `/api`
-and the WebSocket to the `npm start` server) alongside `npm start`.
+Open **http://127.0.0.1:3000**, pick a project from the rail, and you're in a live
+session. The project rail is pre-filled from `~/.claude/projects/` — every directory
+you've already run Claude in (true paths recovered from the `cwd` recorded in each
+project's transcripts).
 
-## Frontend
+> **First run:** if the rail is empty, you haven't run `claude` anywhere yet. Add a
+> project explicitly with a [`projects.json`](#5-customizing-the-project-list) or the
+> in-app "Add project" picker.
 
-The UI is a **React + TypeScript + Tailwind** app under `web/`, built by Vite into
-`public/` (which the `server/` app serves statically). It uses the **Phosphor** theme — a
-dark, terminal-native green-phosphor console where the terminal and the app are one
-surface (mono type everywhere, 1px-bordered buttons, no glow/scanlines).
+---
 
-- **One terminal per session, all kept alive.** Switching sessions is instant
-  show/hide; background sessions keep running and keep their scrollback.
-- **Shift+Enter inserts a newline** (Claude reads plain Enter as submit).
-- **⌘K** opens a fuzzy project/session switcher.
+## 3. Development
 
-## Sessions, projects & features
+```bash
+npm run dev          # Vite dev server (HMR) on :5173, proxies /api + WS to :3000
+                     # run this ALONGSIDE `npm start`
+```
 
-- The rail is prefilled from `~/.claude/projects/` — every project you've run Claude
-  in (true paths recovered from the `cwd` recorded in each project's transcripts).
-- Sessions are organized **Project → Feature → Session**; a session defaults to the
-  `Unfiled` feature and a `"<feature> · S<n>"` name. After its first idle ("Stop"),
-  it auto-names from your first prompt; renaming pins a manual name that auto-naming
-  never overwrites. Rename in the UI or with the `/rename <title>` command.
-- **Refresh-safe and reconnect-safe:** reloading re-lists running sessions and
-  reattaches; a dropped socket reconnects via `resume` (no scrollback duplication).
-  A *server* restart still ends all sessions.
+Edit `web/` with hot reload while `npm start` serves the API and PTYs.
 
-### Customizing the project list — `projects.json` (optional)
+**The green gate** — run all four before pushing:
 
-Add a `projects.json` at the repo root to rename a project, give one a custom
-command, or list a project you haven't run Claude in yet:
+```bash
+npm run typecheck                              # tsc over server/**/*.ts
+(cd web && npx tsc -p tsconfig.json --noEmit)  # the web app's own typecheck
+npm run build                                   # Vite production build
+npm test                                        # Playwright e2e suite
+```
+
+Both typechecks matter: `tsx`/Vite don't typecheck, so a wrong call-site compiles
+clean — only `tsc` catches it. Testing is **end-to-end only (Playwright) — no TDD, no
+unit tests** (see [§6](#6-tests)).
+
+---
+
+## 4. Configuration (environment variables)
+
+All configuration is via environment variables — there is no `.env` auto-loading, so
+export them or prefix the command:
+
+```bash
+PORT=8080 TOWER_VAULT_DIR=/tmp/tower-vault npm start
+```
+
+### 4a. User-configurable
+
+| Env var | Default | Purpose |
+|---------|---------|---------|
+| `CMD` | `claude --dangerously-skip-permissions --ide` | Default command run inside each PTY. A project's `cmd` (in `projects.json`) overrides it. Set `CMD=bash` to use the app as a plain web terminal. |
+| `TOWER_RESUME_CMD` | `"$CMD --resume"` | Base command used when reopening a session for a saved transcript. **Derived from `CMD`** so any flag you add to `CMD` flows through automatically. |
+| `TOWER_OPS_CMD` | falls back to `CMD` | Command for the internal **ops pool** sessions (maintenance agents). When it's `claude`, `--plugin-dir <repo>/skills/tower-ops` is appended automatically. |
+| `PORT` | `3000` | HTTP + WebSocket port. |
+| `HOST` | `127.0.0.1` | Bind address. **Loopback by default on purpose** (see [§8 Security](#8-security)). `HOST=0.0.0.0` exposes it on the LAN — only on a fully trusted network. |
+| `ENABLE_TOOL_SEARCH` | `true` | Passed into the PTY env for Claude's tool-search. |
+| `TOWER_VAULT_DIR` | `~/.agent-tower/vault` | Root of the on-disk vault (per-session `meta.json`, features, memory, artifacts, derived `web.json`). Point it at a temp dir for a throwaway instance. |
+| `TOWER_PROJECTS_JSON` | `<repo>/projects.json` | Path to the optional [project-override file](#5-customizing-the-project-list). |
+| `TOWER_OPS_CAP` | `3` | Global concurrency cap for the ops orchestrator. |
+| `TOWER_CONSOLIDATE_N` | `40` | Memory-consolidation threshold (the `tower-consolidate` op fires once a scope exceeds this many live notes). |
+| `TOWER_DISABLE_THUMBNAILS` | _(unset)_ | Set to `1` to skip headless-Playwright artifact thumbnails (they degrade to a type-badge card). |
+| `TOWER_IDLE_MS` | `300000` (5 min) | Silence after which a **`working`** session's *status* decays to `idle`. **Status only — the PTY keeps running**; this does not kill anything. |
+| `TOWER_IDLE_TICK_MS` | `30000` | How often the idle-status check runs. |
+| `TOWER_GRAPHIFY_FANOUT` | `4` | Parallelism cap for the memory-graph rebuild. |
+| `TOWER_GRAPH_IDLE_MS` | `60000` | Idle wait before a queued graph-rebuild op runs. |
+| `TOWER_GRAPH_IDLE_RETRY_MS` | `120000` | Retry wait if the graph rebuild can't run yet. |
+
+### 4b. Server-injected (do **not** set by hand)
+
+These are written into each PTY's environment at spawn so session-aware skills, hooks,
+and the bundled MCP server can reach the local server and know their own identity.
+Setting them yourself will misroute sessions.
+
+| Env var | Value |
+|---------|-------|
+| `TOWER_REPO` | Absolute path to **this** repo — lets the committed `.mcp.json` reference the MCP server portably (see [§9](#9-no-hardcoded-paths)). |
+| `TOWER_PROJECT` | Project segment (`pseg`). |
+| `TOWER_FEATURE` | Feature id (`fid`). |
+| `TOWER_SESSION` | The session's registry UUID. |
+| `TOWER_ARTIFACTS_DIR` | The session's artifacts directory. |
+| `TOWER_NOTIFY_URL` | `http://127.0.0.1:$PORT` — the local REST bus skills/hooks `curl`. |
+| `TOWER_OP_ID`, `TOWER_OP_ARGS` | Ops-pool sessions only: the op id and its JSON args. |
+
+---
+
+## 5. Customizing the project list — `projects.json` (optional)
+
+Drop a `projects.json` at the repo root (or point `TOWER_PROJECTS_JSON` elsewhere) to
+rename a project, give one a custom command, or list a directory you haven't run
+Claude in yet:
 
 ```json
 [
-  { "name": "My API", "path": "/home/me/code/api", "cmd": "claude --resume" },
-  { "name": "Scratch shell", "path": "/home/me", "cmd": "bash" }
+  { "name": "My API", "path": "/abs/path/to/api", "cmd": "claude --resume" },
+  { "name": "Scratch shell", "path": "/abs/path/to/anywhere", "cmd": "bash" }
 ]
 ```
 
-Entries merge over the scan (matched by `path`). `add-dir` auto-tracks new
-directories here too.
+Entries are merged over the `~/.claude/projects/` scan (matched by `path`). Adding a
+directory in-app (`add-dir`) auto-tracks it here too. The file is **not** committed —
+paths are machine-specific.
 
-## Configure
+---
 
-| Env var              | Default                                       | Purpose |
-|----------------------|-----------------------------------------------|---------|
-| `CMD`                | `claude --dangerously-skip-permissions --ide` | Default per-session command (the `clauded` alias). A project's `cmd` overrides it. |
-| `ENABLE_TOOL_SEARCH` | `true`                                        | Passed through to Claude (part of the `clauded` alias). |
-| `PORT`               | `3000`                                        | HTTP/WS port. |
-| `TOWER_VAULT_DIR`    | `~/.agent-tower/vault`                              | Root of the on-disk vault (per-session `meta.json`, future memory/artifacts). |
-| `TOWER_RESUME_CMD`   | `claude --resume`                             | Base command used when `/resume` spawns a new session for a transcript. |
-| `TOWER_OPS_CAP`      | `3`                                           | Global concurrency cap for the ops orchestrator (the `internal` pool). |
-| `TOWER_OPS_CMD`      | `CMD`                                          | Command for ops-pool sessions; `--plugin-dir <repo>/skills/tower-ops` is appended automatically when it's `claude`. |
-| `TOWER_CONSOLIDATE_N`| `40`                                          | Memory consolidation threshold (`tower-consolidate` archives once a scope exceeds it). |
+## 6. Tests
 
-Each PTY is spawned with `TOWER_PROJECT`, `TOWER_FEATURE`, `TOWER_SESSION` (the
-registry id), `TOWER_ARTIFACTS_DIR`, and `TOWER_NOTIFY_URL` in its environment so
-session-aware skills and hooks can reach the local server. Ops-pool sessions
-additionally get `TOWER_OP_ID`, `TOWER_NOTIFY_URL`, and `TOWER_OP_ARGS` (JSON).
-
-### Ops system (Module 4)
-
-A single in-process **ops orchestrator** runs maintenance work as named *ops*. It is
-**op-agnostic**: handlers register by name (`orchestrator.registerOp(name, handler)`)
-and the engine owns one-per-scope-path locks, a FIFO queue, the `TOWER_OPS_CAP`
-concurrency cap, and retry-with-backoff (`failed` → retried → `needs-you`). The
-sentinel scope `'global'` locks exclusively against everything.
-
-- **Mechanical ops** (`move`, `merge`, `archive`, `rebuild-indexes`) run instantly as
-  server code, asserting an on-disk / manifest result.
-- **Semantic ops** (`summarize`, `rehome-memory`, `consolidate`, `reconcile`) spawn a
-  pooled Claude Code session in the `internal` reserved project (cwd = vault root)
-  that runs a `/tower-*` skill and `curl`s `POST /api/ops/:id/complete` when done —
-  **no API key, no `claude -p`**.
-
-The four `tower-*` skills ship as a **repo-local Claude Code plugin** at
-[`skills/tower-ops/`](skills/tower-ops/) (a `.claude-plugin/plugin.json` manifest +
-`skills/<name>/SKILL.md`). Ops-pool sessions load them via `claude … --plugin-dir
-skills/tower-ops`, so the server **never** touches the user's global `~/.claude`.
-The `internal` reserved project + its ops sessions live in the registry but are
-hidden from `GET /api/projects` and `GET /api/sessions` (they surface only via the
-ops API).
-
-## API
-
-| Method | Route | Purpose |
-|--------|-------|---------|
-| GET    | `/api/projects` | Picker list (`.claude` scan + `projects.json`). |
-| GET    | `/api/sessions` | Running sessions (used to rebuild after reload). |
-| POST   | `/api/sessions` | Start a session: `{ path, name?, cmd?, project?, feature? }`. |
-| DELETE | `/api/sessions/:id` | Kill a session. |
-| POST   | `/api/sessions/:id/rename` | `{ name }` → manual name; broadcasts `renamed`. |
-| POST   | `/api/sessions/:id/move` | `{ project?, feature? }` → re-scope + move the vault folder. |
-| POST   | `/api/sessions/:id/duplicate` | New session in the same scope. |
-| POST   | `/api/sessions/:id/restart` | Kill + respawn, keeping the same id + `meta.json`. |
-| POST   | `/api/sessions/:id/add-dir` | `{ dir }` → record + auto-track the dir as a project. |
-| POST   | `/api/sessions/:id/resume` | `{ transcriptId }` → focus the live session for it, else spawn `claude --resume`. |
-| GET/POST | `/api/features` | List (`?project=<path>`) / create (`{ project, name }`) features. |
-| POST   | `/api/sessions/:id/status` | Hook bus: `{ status, source? }` → updates status, runs first-Stop naming. |
-| POST   | `/api/sessions/:id/transcript` | Hook bus: `{ transcriptId, source }` → session↔transcript map. |
-| GET/POST | `/api/ops` | List `{ running, queue, recent }` / enqueue `{ name, scope, args?, triggeredBy? }` (400 on unknown op). |
-| POST   | `/api/ops/:id/retry` | Re-run a `needs-you`/`failed` op (resets the retry budget). |
-| POST   | `/api/ops/:id/complete` | Local-bus completion callback the `tower-*` skills curl: `{ ok, error?, digest?, scopeDir? }` (server writes the digest under the op's lock). |
-| POST   | `/api/ops/:id/log` | `{ line }` → append a log line to the op. |
-| GET    | `/api/conflicts` | List memory conflicts (`{ id, scope, winner, loser, ...Title, ...Created, resolved }`). |
-| POST   | `/api/conflicts/:id/resolve` | `{ choice: 'keep-winner'\|'keep-loser'\|'write-your-own'\|'reconcile', text?, title? }`; mechanical `superseded-by` annotation (never deletes) or enqueues a `reconcile` agent op. |
-
-WebSocket messages are session-tagged. Client → `attach | input | resize | detach |
-resume`; server → `output | exit | renamed | status | tree | op` (`op` broadcasts
-every ops state change to all sockets). On `attach` the server
-replays buffered scrollback once, then streams `output`; `resume` re-subscribes to
-live output **without** a replay (used on reconnect, since the client already holds
-scrollback).
-
-## Tests
-
-End-to-end only (Playwright) — **no TDD, no unit tests**:
+End-to-end only (Playwright):
 
 ```bash
-npx playwright install chromium   # one-time, for the browser specs
+npx playwright install chromium   # one-time
 npm test                          # full suite (test/e2e/*.spec.js)
+npm run test:headed               # same, with a visible browser
 ```
 
-The suite boots the real `server/` app (`tsx server/index.ts`) on an ephemeral port with a deterministic
-command (`cat`/`bash`, never interactive `claude`) and a hermetic temp vault. The
-MVP terminal contract is locked in `mvp-contract.spec.js`; the React port is gated
-by `terminal-browser.spec.js` and `shell-layout.spec.js`.
+The suite boots the **real** server (`tsx server/index.ts`) on an ephemeral port with
+a deterministic command (`cat`/`bash`, never interactive `claude`) and a hermetic temp
+vault. Expensive/external things (graphify, the artifact skill, LLM ops) run from
+recorded fixtures, never live.
 
-## Build prerequisites for node-pty
+---
 
-`node-pty` is a native module, so the first `npm install` compiles it:
-- **macOS:** Xcode command line tools (`xcode-select --install`)
+## 7. Building node-pty
+
+`node-pty` is a native module, so the first `npm install` compiles it. You need a
+toolchain:
+
+- **macOS:** Xcode command-line tools — `xcode-select --install`
 - **Debian/Ubuntu:** `sudo apt install -y build-essential python3`
-- **Windows:** `npm install --global windows-build-tools` (or VS Build Tools)
+- **Windows:** Visual Studio Build Tools (C++ workload), or `npm install --global windows-build-tools`
 
-## ⚠️ Security
+---
 
-This server runs **unauthenticated** PTYs. Anyone who can reach the port gets live
-Claude/shell sessions on your machine, and the default `CMD` includes
-`--dangerously-skip-permissions`, so they act with no approval prompts. It binds to
-`127.0.0.1` on purpose. Before exposing it anywhere (reverse proxy, tunnel, LAN),
-add auth + TLS and drop `--dangerously-skip-permissions` (e.g. `CMD=claude npm start`).
+## 8. Security
 
-## How it works
+This server runs **unauthenticated** PTYs, and the default `CMD` includes
+`--dangerously-skip-permissions` — anyone who can reach the port gets a live
+Claude/shell session on your machine that acts with **no approval prompts**. It binds
+to `127.0.0.1` deliberately. All local REST/WS buses stay on loopback.
+
+**Before exposing it anywhere** (reverse proxy, tunnel, LAN, `HOST=0.0.0.0`): add auth
++ TLS and drop the dangerous flag (e.g. `CMD=claude npm start`). The server prints a
+loud warning when `HOST` is not loopback.
+
+No Anthropic API key is used anywhere; the server never invokes `claude -p`.
+
+---
+
+## 9. No hardcoded paths
+
+Project-local config files stay portable so the repo works on any clone:
+
+- **`.claude/settings.json`** references hooks via `${TOWER_REPO:-$CLAUDE_PROJECT_DIR}/hooks/…`.
+  The hooks live in **this** repo, but a spawned session's cwd is the *user's* project, so
+  `$CLAUDE_PROJECT_DIR` alone would resolve to the wrong place — the injected `TOWER_REPO`
+  pins them to the tower repo (with a `$CLAUDE_PROJECT_DIR` fallback for a `claude` launched
+  directly in this repo).
+- **`.mcp.json`** references the bundled MCP server as
+  `${TOWER_REPO:-.}/mcp/tower-mcp.js`. The server injects `TOWER_REPO` (the absolute
+  repo path) into every PTY, so the path resolves on any machine; the `:-.` fallback
+  lets a `claude` session launched directly in the repo root resolve it too.
+
+The only machine-specific file, `.claude/settings.local.json`, is git-ignored.
+
+---
+
+## 10. How it works
 
 ```
-browser (one xterm.js per session)        server/ (tsx)
-  keypress ─► {input, sessionId}    ─►  sessions[id].pty.write()       ─► claude
+browser (one xterm.js per session)         server/ (tsx)
+  keypress ─► {input,  sessionId}   ─►  sessions[id].pty.write()        ─► claude
   xterm.write ◄─ {output, sessionId} ◄─ pty.onData ─► ring buffer + broadcast
-  attach   ─► {attach, sessionId}   ─►  replay buffer once, then stream live
+  attach   ─► {attach, sessionId}   ─►  replay buffer ONCE, then stream live
   resume   ─► {resume, sessionId}   ─►  re-subscribe live, NO replay (reconnect)
   resize   ─► {resize, sessionId}   ─►  sessions[id].pty.resize(cols, rows)
 ```
 
 PTYs live in a server-side registry independent of any socket, so they run in the
 background and survive page reloads and socket drops. Output is forwarded raw (it's
-already ANSI/VT that xterm understands) and retained per session in a bounded buffer
-for replay. Per-session `meta.json` and a rebuildable `manifest.json` live in the
-vault; the manifest is always re-derived from disk on startup, so an interrupted
-write is never authoritative.
+already ANSI/VT that xterm understands) and retained per session in a bounded ring
+buffer for replay. The vault is flat and **scope is data, not path** — a session's
+`project`/`feature` are fields in its `meta.json`; the `web.json` index is **derived**
+and rebuilt from disk on every boot, so an interrupted write is never authoritative.
+
+### Project layout
+
+```
+server/   TypeScript server (boot, registry, ws, routes/, ops/) — run via tsx
+lib/      CommonJS vault + memory + ops + artifacts logic (lib/vault/*, lib/ops/*, …)
+web/      React + TS + Tailwind SPA, built by Vite into public/
+mcp/      tower-mcp.js — thin stdio MCP facade over the localhost REST bus
+hooks/    Claude Code hook scripts wired by .claude/settings.json
+skills/   tower-ops & tower-user — repo-local Claude Code plugins
+test/     Playwright e2e suite + helpers
+docs/     design specs & implementation plans
+```
+
+For the API surface (REST routes + WebSocket message types) and the deeper invariants,
+see [`CLAUDE.md`](CLAUDE.md).

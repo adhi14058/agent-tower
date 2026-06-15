@@ -29,6 +29,7 @@ const HOME_VIEWS: ViewPill[] = [
   { key: 'memory', label: 'Memory', icon: I(<><circle cx="12" cy="12" r="3" /><circle cx="5" cy="6" r="2" /><circle cx="19" cy="7" r="2" /><path d="M7 7l3 3M17 8l-3 2" /></>) },
   { key: 'vault', label: 'Vault', icon: I(<><path d="M3 7l9-4 9 4v6c0 5-4 7-9 8-5-1-9-3-9-8z" /></>) },
   { key: 'ops', label: 'Ops', icon: I(<><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" /><circle cx="12" cy="12" r="3.2" /></>) },
+  { key: 'import', label: 'Import', icon: I(<><path d="M12 3v10" /><path d="m8 11 4 4 4-4" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></>) },
 ];
 
 // "Add repo" — a folder with a small plus (local-path project registration, §9a).

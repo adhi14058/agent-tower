@@ -81,6 +81,23 @@ export interface TranscriptCandidate {
   alreadyTower: boolean;  // already adopted into a Tower session
 }
 
+// The import inbox accordion (GET /api/transcripts/groups): one un-imported project group.
+export interface TranscriptGroup {
+  dir: string;          // encoded ~/.claude/projects folder name (opaque group id for the lazy fetch)
+  projectPath: string;  // the true project cwd
+  projectName: string;  // basename(cwd)
+  count: number;        // total .jsonl in the folder
+  unimported: number;   // not yet a Tower session (always > 0 — fully-imported groups are omitted)
+  latestMtime: number;
+}
+
+// A lazily-fetched import row (GET /api/transcripts?dir=) — already-imported rows are filtered out.
+export interface ImportRow {
+  transcriptId: string; // absolute path to the .jsonl
+  firstPrompt: string;
+  mtime: number;
+}
+
 // --- Memory & vault (Plan 2) -------------------------------------------------
 // The layered memory model: broad-on-top precedence preferences→project→feature.
 // (The session scope was removed in the flat-vault redesign — memory lives at the
@@ -425,7 +442,7 @@ export type CostResponse =
 // is the v6 §9b Archived view (a hidden-but-routable slot pre-wired here, POPULATED BY
 // P14 — reached via the top-bar overflow / a Projects-Features filter).
 export type GlobalViewKey =
-  | 'home' | 'projects' | 'gallery' | 'memory' | 'vault' | 'ops' | 'inbox' | 'settings' | 'archived';
+  | 'home' | 'projects' | 'gallery' | 'memory' | 'vault' | 'ops' | 'import' | 'inbox' | 'settings' | 'archived';
 
 // Feature-first views: a feature (the working shell scoped to a fid), a project
 // (the Projects master-detail with a pseg pre-selected), or a global page.

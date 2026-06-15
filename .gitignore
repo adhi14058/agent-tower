@@ -7,3 +7,4 @@ playwright-report/
 .last-run.json
 /public/
 .claude/settings.local.json
+projects.json
