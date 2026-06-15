@@ -23,6 +23,7 @@ import { makeFilesRouter } from './routes/files';
 import { makeLiveRouter, liveProxy, isLivePort } from './routes/live';
 import { makeUiRouter } from './routes/ui';
 import { makeSettingsRouter } from './routes/settings';
+import { makeVaultRouter } from './routes/vault';
 
 // lib (CommonJS, allowJs)
 const { rebuildWebIndex } = require('../lib/vault/webindex');
@@ -45,7 +46,11 @@ const deps: Deps = {
 };
 
 // Route modules. The lib router mounts (memory/sessionBus/files, artifacts GET) live INSIDE
-// makeFilesRouter/makeArtifactsRouter. All paths are disjoint, so mount order is non-critical.
+// makeFilesRouter/makeArtifactsRouter. Paths are mostly disjoint, but ORDER IS LOAD-BEARING in
+// one spot: the vault router's EXACT `POST /api/vault/clear` must be registered BEFORE the
+// files router's `POST /api/vault/*` mkdir WILDCARD, or the wildcard would intercept clear and
+// `mkdir vault/clear` instead. Express matches in registration order, so the specific route
+// wins by being mounted first.
 app.use(makeProjectsRouter(deps));
 app.use(makeSessionsRouter(deps));
 app.use(makeFeaturesRouter(deps));
@@ -55,6 +60,7 @@ app.use(makeGraphRouter(deps));
 app.use(makeDiffRouter(deps));
 app.use(makeCostRouter(deps));
 app.use(makeInboxRouter(deps));
+app.use(makeVaultRouter(deps));   // BEFORE makeFilesRouter — see note above
 app.use(makeFilesRouter(deps));
 app.use(makeLiveRouter(deps));
 app.use(makeUiRouter(deps));

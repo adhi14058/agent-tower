@@ -11,6 +11,7 @@ import { listPersisted } from '../persisted';
 const { writeSessionMeta, readSessionMeta, defaultSessionMeta, readFeatureMeta, ensureFeature, allocateFid, bumpNextIndex } = require('../../lib/vault/meta');
 const { slugify } = require('../../lib/vault/paths');
 const { reindexSession, getWebIndex, rebuildWebIndex } = require('../../lib/vault/webindex');
+const { sessionDir } = require('../../lib/vault/layout');
 const { trackProject } = require('../../lib/projects');
 const { nameFromTranscript } = require('../../lib/vault/naming');
 const { readAndClearPending } = require('../../lib/vault/pending');
@@ -53,6 +54,26 @@ function firstPromptOf(jsonlPath: string): string {
     }
   } catch { /* ignore */ }
   return '';
+}
+
+// Tear down EVERY live session: kill its PTY + drop the transcript mapping + remove it
+// from the registry. This intentionally includes RESERVED ops/internal-project sessions
+// (filtered from the API views but still live) — a deliberate "fresh start" tears those
+// down too, interrupting any in-flight semantic op. Mirrors the single-DELETE dance: the
+// pty.kill() fires onExit ASYNCHRONOUSLY, while the synchronous transcripts/sessions
+// delete here run first — so onExit's naturalExit guard (sessions.get(id) === session)
+// is already false and it skips the crash-stamp. We do NOT set `_replaced` (that would
+// make onExit bail early, leak the settings fs.watch, and suppress the exit broadcast
+// that tears down client terminals). Returns the count of live sessions torn down.
+// Shared by the danger-zone DELETE /api/sessions and POST /api/vault/clear.
+export function killAllLiveSessions(deps: Deps): number {
+  const live = [...deps.sessions.values()];
+  for (const session of live) {
+    try { session.pty.kill(); } catch { /* best-effort */ }
+    if (session.transcriptId) deps.transcripts.delete(session.transcriptId);
+    deps.sessions.delete(session.id);
+  }
+  return live.length;
 }
 
 export function makeSessionsRouter(deps: Deps): express.Router {
@@ -132,6 +153,28 @@ export function makeSessionsRouter(deps: Deps): express.Router {
       return { transcriptId: abs, firstPrompt: firstPromptOf(abs), mtime, alreadyTower: known.has(abs) || known.has(path.basename(f, '.jsonl')) };
     }).sort((a, b) => b.mtime - a.mtime);
     res.json({ transcripts: out });
+  });
+
+  // DELETE /api/sessions — DANGER ZONE bulk action (spec §8c). HARD-deletes EVERY session:
+  // kill all live PTYs + clear the registry, then remove every sessions/<id>/ dir on disk
+  // (live AND dormant). This is the explicit inv-9 EXCEPTION — a deliberate user reset, NOT
+  // the automated lifecycle (the per-:id route above stays archival). Session dirs are
+  // resolved via layout.js#sessionDir (never a raw string-join); the rm target is always a
+  // single id-keyed dir under the vault, never an unbounded path.
+  r.delete('/api/sessions', (_req: express.Request, res: express.Response) => {
+    const deleted = killAllLiveSessions(deps);
+    // Remove every on-disk session dir (the dormant rows too). Enumerate ids from the
+    // sessions/ listing; each rm target is resolver-built (sessionDir(id)).
+    const sessionsParent = path.dirname(sessionDir('_'));
+    let ids: string[] = [];
+    try { ids = fs.readdirSync(sessionsParent, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name); }
+    catch { ids = []; }
+    for (const id of ids) {
+      try { fs.rmSync(sessionDir(id), { recursive: true, force: true }); } catch { /* best-effort */ }
+    }
+    rebuildWebIndex();
+    deps.broadcastAll({ type: 'tree', sessionId: '*' } as any);
+    res.json({ ok: true, deleted: ids.length || deleted });
   });
 
   // DELETE /api/sessions/:id — archive (invariant 9) + kill; does NOT resurface as dormant.
