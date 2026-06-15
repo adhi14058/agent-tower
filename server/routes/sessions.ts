@@ -210,6 +210,7 @@ export function makeSessionsRouter(deps: Deps): express.Router {
     persisted.name = name;
     persisted.name_source = source === 'agent' ? 'auto' : 'manual';
     writeSessionMeta(req.params.id, persisted);
+    try { reindexSession(req.params.id); } catch { /* derived web.json — non-fatal */ }
     if (session) {
       session.label = name;
       deps.broadcast(session, { type: 'renamed', sessionId: session.id, name, name_source: persisted.name_source } as any);
@@ -439,12 +440,17 @@ export function makeSessionsRouter(deps: Deps): express.Router {
     const session = deps.sessions.get(id);
     if (session) {
       if (!(session as any)._autoNamed && session.meta.name_source !== 'manual') {
-        (session as any)._autoNamed = true;
         const label = nameFromTranscript(session.transcriptId);
         if (label) {
+          // Only LOCK once we actually produced a name — at the very first prompt the
+          // transcript may not be flushed yet (null), so we must retry on later prompts
+          // instead of permanently disabling auto-naming.
+          (session as any)._autoNamed = true;
           session.meta.name = label;
           session.meta.name_source = 'auto';
           session.label = label;
+          writeSessionMeta(session.id, session.meta);          // persist → survives restart
+          try { reindexSession(session.id); } catch { /* derived web.json — non-fatal */ }
           deps.broadcast(session, { type: 'renamed', sessionId: session.id, name: label, name_source: 'auto' });
         }
       }
