@@ -202,9 +202,14 @@ export default function App() {
     fetch('/api/artifacts').then((r) => r.json()).then((d) => setAllArtifacts(d.artifacts ?? [])).catch(() => {});
   }, [insightsRefresh]);
 
-  // --- settings (Theme 4a) — read once on mount so Rail + future consumers can gate on them.
+  // --- settings (Theme 4a) — read on mount AND whenever the Settings page saves a change
+  // (it fires `tower:settings`), so live consumers like the Rail (hover delay / pin) update
+  // without a page reload.
   useEffect(() => {
-    fetch('/api/settings').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) setRailSettings(d); }).catch(() => {});
+    const load = () => fetch('/api/settings').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) setRailSettings(d); }).catch(() => {});
+    load();
+    window.addEventListener('tower:settings', load);
+    return () => window.removeEventListener('tower:settings', load);
   }, []);
 
   // --- needs-you drawer: close on navigation (so its modal scrim never blocks ---

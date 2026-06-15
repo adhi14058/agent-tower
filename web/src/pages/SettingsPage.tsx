@@ -177,7 +177,11 @@ export default function SettingsPage() {
   useEffect(() => { fetch('/api/settings').then((r) => r.json()).then(setS).catch(() => {}); }, []);
   const save = (key: string, value: any) => {
     setS((prev) => ({ ...(prev || {}), [key]: value }));
-    fetch('/api/settings', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ [key]: value }) }).catch(() => {});
+    fetch('/api/settings', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ [key]: value }) })
+      // Notify live consumers (App refetches /api/settings → the Rail's hover delay/pin etc.
+      // update without a page reload).
+      .then(() => window.dispatchEvent(new CustomEvent('tower:settings')))
+      .catch(() => {});
   };
   if (!s) return <div className="p-4 font-mono text-text-3 text-xs"># loading settings...</div>;
   const DANGER_CAT = CATEGORIES.length;       // the Danger Zone occupies the slot past the knob categories
