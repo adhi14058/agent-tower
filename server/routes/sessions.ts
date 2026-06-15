@@ -8,7 +8,7 @@ import { RESUME_BASE, DEFAULT_CMD, REPO_ROOT, optionalRequire } from '../config'
 import { listPersisted } from '../persisted';
 
 // lib (CommonJS, allowJs → any)
-const { writeSessionMeta, readSessionMeta, defaultSessionMeta, readFeatureMeta, ensureFeature, allocateFid, bumpNextIndex } = require('../../lib/vault/meta');
+const { writeSessionMeta, readSessionMeta, defaultSessionMeta, readFeatureMeta, ensureFeature, bumpNextIndex } = require('../../lib/vault/meta');
 const { slugify } = require('../../lib/vault/paths');
 const { reindexSession, getWebIndex, rebuildWebIndex } = require('../../lib/vault/webindex');
 const { sessionDir } = require('../../lib/vault/layout');
@@ -89,12 +89,17 @@ export function makeSessionsRouter(deps: Deps): express.Router {
     res.json([...live, ...persisted]);
   });
 
-  // POST /api/sessions — spawn. `feature` is a display name (spawnSession allocates the fid).
+  // POST /api/sessions — spawn. `feature` is a FEATURE ID (fid), not a name. An unknown fid is
+  // rejected (never silently minted — that caused the rename→duplicate-feature bug); omit it (or
+  // pass 'untracked') to land in the always-present Untracked catch-all.
   r.post('/api/sessions', (req: express.Request, res: express.Response) => {
     const { path: projectPath, name, cmd, project, feature } = (req.body || {}) as any;
     if (!projectPath || typeof projectPath !== 'string') return res.status(400).json({ error: 'path is required' });
     try { if (!fs.statSync(projectPath).isDirectory()) return res.status(400).json({ error: `not a directory: ${projectPath}` }); }
     catch { return res.status(400).json({ error: `directory not found: ${projectPath}` }); }
+    if (feature && typeof feature === 'string' && feature !== 'untracked' && !readFeatureMeta(feature)) {
+      return res.status(400).json({ error: `no such feature: ${feature} (spawn takes a feature id, not a name)` });
+    }
     try {
       const session = deps.spawnSession({
         path: projectPath,
@@ -114,14 +119,20 @@ export function makeSessionsRouter(deps: Deps): express.Router {
   r.post('/api/sessions/adopt', (req: express.Request, res: express.Response) => {
     const { feature, project, transcriptId, cwd } = (req.body || {}) as any;
     if (!transcriptId || typeof transcriptId !== 'string') return res.status(400).json({ error: 'transcriptId is required' });
-    if (!feature) return res.status(400).json({ error: 'feature is required' });
-    const fid = allocateFid(feature);
-    ensureFeature(feature, fid);
+    if (!feature || typeof feature !== 'string') return res.status(400).json({ error: 'feature (fid) is required' });
+    // `feature` is a FEATURE ID (the client creates a new feature first if needed). Use it as-is;
+    // only the 'untracked' catch-all is auto-ensured. An unknown fid is rejected (no ghost minting).
+    let fmeta = readFeatureMeta(feature);
+    if (!fmeta) {
+      if (feature === 'untracked') fmeta = ensureFeature('Untracked', 'untracked');
+      else return res.status(400).json({ error: `no such feature: ${feature} (adopt takes a feature id, not a name)` });
+    }
+    const fid = feature;
     const n = bumpNextIndex(fid);
     const id = crypto.randomUUID();
     const pseg = project || 'adopted';
     const meta = defaultSessionMeta({
-      id, name: `${slugify(feature)}-${n}`, feature: fid, project: pseg,
+      id, name: `${fmeta.slug || slugify(fmeta.name)}-${n}`, feature: fid, project: pseg,
       cwd: cwd || '', transcriptId, status: 'inactive',
     });
     writeSessionMeta(id, meta);

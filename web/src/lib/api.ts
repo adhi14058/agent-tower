@@ -29,8 +29,9 @@ export const createFeature = (name: string) =>
   postJSON<{ ok: true; fid: string; name: string; slug: string }>('/api/features', { name });
 
 // --- session lifecycle -------------------------------------------------------
-// Spawn a session in a project (cwd = path). `feature` is the display NAME — the
-// server allocates/looks-up the fid (spawnSession). Pass it to land in a feature.
+// Spawn a session in a project (cwd = path). `feature` is a FEATURE ID (fid), not a name —
+// an unknown fid is rejected; omit it (or pass 'untracked') for the adhoc catch-all. Keying
+// spawn by name used to mint a duplicate feature whenever the target had been renamed.
 export const spawnSession = (body: { path: string; name?: string; feature?: string; project?: string; cmd?: string }) =>
   postJSON<SessionSummary>('/api/sessions', body);
 

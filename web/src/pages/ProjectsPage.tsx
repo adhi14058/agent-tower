@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Artifact, Feature, MemoryNote, ProjectSummary, SessionStatus, SessionSummary } from '../types';
 import { useDialog } from '../hooks/useDialog';
-import { adoptTranscript, getMemoryLog, listTranscripts, spawnSession } from '../lib/api';
+import { adoptTranscript, createFeature, getMemoryLog, listTranscripts, spawnSession } from '../lib/api';
 import { openArtifactDrawer } from '../lib/artifactDrawer';
 import { useContextMenu } from '../components/ContextMenu';
 import ArtifactCard from '../components/ArtifactCard';
@@ -80,17 +80,29 @@ export default function ProjectsPage({ projects, sessions, features, selectedPse
     return out;
   }, [sessions, features]);
 
+  // Pick a feature and resolve it to a FID (spawn keys by id, never name). The picker returns
+  // an existing feature's fid; a typed new name (allowCreate) creates the feature first. Returns
+  // null on cancel, or 'untracked' as the adhoc fallback when nothing is chosen.
+  async function pickFeatureFid(title: string): Promise<string | null> {
+    const picked = await dialog.pick({
+      title,
+      options: features.map((f) => ({ value: f.id, label: f.name })),
+      allowCreate: true,
+    });
+    if (picked === null) return null;
+    if (!picked) return 'untracked';
+    if (features.some((f) => f.id === picked)) return picked;       // existing fid
+    const r = await createFeature(picked);                          // typed a new name → create it
+    return r.fid ?? 'untracked';
+  }
+
   // Spawn a new session in the selected project, picking a feature first.
   async function spawnHere() {
     if (!selProject || !selPseg) return;
-    const featureName = await dialog.pick({
-      title: `New session in ${selProject.name} — which feature?`,
-      options: features.map((f) => ({ value: f.name, label: f.name })),
-      allowCreate: true,
-    });
-    if (featureName === null) return;
+    const fid = await pickFeatureFid(`New session in ${selProject.name} — which feature?`);
+    if (fid === null) return;
     try {
-      const s = await spawnSession({ path: selProject.path, name: selProject.name, feature: featureName || 'Unfiled' });
+      const s = await spawnSession({ path: selProject.path, name: selProject.name, feature: fid });
       onChanged();
       onJumpSession(s.id);
     } catch (e) { await dialog.alert(`Spawn failed: ${e instanceof Error ? e.message : String(e)}`, { title: 'Error' }); }
@@ -130,14 +142,10 @@ export default function ProjectsPage({ projects, sessions, features, selectedPse
       {
         label: 'New session here',
         onClick: async () => {
-          const featureName = await dialog.pick({
-            title: `New session in ${p.name} — which feature?`,
-            options: features.map((f) => ({ value: f.name, label: f.name })),
-            allowCreate: true,
-          });
-          if (featureName === null) return;
+          const fid = await pickFeatureFid(`New session in ${p.name} — which feature?`);
+          if (fid === null) return;
           try {
-            const s = await spawnSession({ path: p.path, name: p.name, feature: featureName || 'Unfiled' });
+            const s = await spawnSession({ path: p.path, name: p.name, feature: fid });
             onChanged();
             onJumpSession(s.id);
           } catch (e) { await dialog.alert(`Spawn failed: ${e instanceof Error ? e.message : String(e)}`, { title: 'Error' }); }
@@ -155,9 +163,9 @@ export default function ProjectsPage({ projects, sessions, features, selectedPse
             options: candidates.map((t) => ({ value: t.transcriptId, label: (t.alreadyTower ? '[done] ' : '') + (t.firstPrompt || t.transcriptId) })),
           });
           if (!tid) return;
-          const featureName = await dialog.pick({ title: 'Into which feature?', options: features.map((f) => ({ value: f.name, label: f.name })), allowCreate: true });
-          if (featureName === null) return;
-          try { await adoptTranscript({ feature: featureName || 'Unfiled', project: pseg, transcriptId: tid, cwd: p.path }); onChanged(); }
+          const fid = await pickFeatureFid('Into which feature?');
+          if (fid === null) return;
+          try { await adoptTranscript({ feature: fid, project: pseg, transcriptId: tid, cwd: p.path }); onChanged(); }
           catch (e) { await dialog.alert(`Adopt failed: ${e instanceof Error ? e.message : String(e)}`, { title: 'Error' }); }
         },
       },

@@ -10,7 +10,7 @@ import type { Session, SpawnInput, SessionStatus } from './types';
 // lib (CommonJS, allowJs → typed `any` across this boundary).
 const { sanitizeSeg, slugify, psegFor } = require('../lib/vault/paths');
 const { sessionDir, artifactsDir } = require('../lib/vault/layout');
-const { writeSessionMeta, defaultSessionMeta, ensureFeature, allocateFid, bumpNextIndex, readFeatureMeta } = require('../lib/vault/meta');
+const { writeSessionMeta, defaultSessionMeta, ensureFeature, bumpNextIndex, readFeatureMeta } = require('../lib/vault/meta');
 const { reindexSession, getWebIndex } = require('../lib/vault/webindex');
 const { isInternalPath } = require('../lib/ops/internalProject');
 const { trackProject } = require('../lib/projects');
@@ -106,12 +106,20 @@ function spawnSession(project: SpawnInput): Session {
     fid = meta.feature;
     pseg = meta.project;
   } else {
-    const featureName = project.feature || 'Unfiled';
-    fid = allocateFid(featureName);
-    ensureFeature(featureName, fid);
+    // `project.feature` is a FEATURE ID (fid) — never a display name. Keying spawn by name
+    // (allocateFid(name)) was the root of the rename→duplicate-feature bug: a renamed feature's
+    // fid no longer matches slugify(name), so a fresh fid was minted. We resolve the fid as-is;
+    // a missing fid (or none) falls back to the always-present 'untracked' catch-all — the ONLY
+    // feature spawn auto-creates (no ghost features minted from arbitrary names).
+    fid = project.feature || 'untracked';
+    let feat = readFeatureMeta(fid);
+    if (!feat) {
+      fid = 'untracked';
+      feat = ensureFeature('Untracked', 'untracked');
+    }
     pseg = psegForPath(project.path);
     const n = bumpNextIndex(fid);
-    const name = `${slugify(featureName)}-${n}`;
+    const name = `${feat.slug || slugify(feat.name)}-${n}`;
     meta = defaultSessionMeta({
       id, name, feature: fid, project: pseg, cwd: project.path,
       transcriptId: null, status: 'new',

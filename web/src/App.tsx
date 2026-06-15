@@ -420,7 +420,9 @@ export default function App() {
     }
     try {
       const proj = projects.find((p) => p.path === path);
-      const s = await apiSpawn({ path, name: proj?.name, feature: feature.name });
+      // Spawn by feature ID (stable) — never the name (a renamed feature's name no longer
+      // matches its fid, which used to mint a duplicate feature on spawn).
+      const s = await apiSpawn({ path, name: proj?.name, feature: feature.id });
       setSessions((prev) => [...prev, s]);
       setActiveId(s.id);
       setSelectedFid(s.feature);
