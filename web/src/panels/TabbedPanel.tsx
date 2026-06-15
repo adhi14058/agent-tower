@@ -4,14 +4,25 @@
 // The Cost UI was fully stripped in §3d (its component is deleted; the backend cost
 // engine stays dormant). The fallback (no active session) renders "# no session".
 //
+// v6 §4c — the panel FOLLOWS the board. When the App passes a feature `scope` (the
+// `panelScope` contract pre-wired by P11), the panel renders the SAME feature-scoped
+// Artifacts/Notes/Memory the board shows — never a stale session panel. When
+// `scope.kind === 'session'` (or `scope` is absent) it keeps today's session-scoped
+// behavior. The tab registry + testids stay identical across both scopes.
+// HANDSHAKE: this is the panel-side half. App must pass `scope={panelScope}` to activate
+// the feature scope (one line, owned by App's lane — App already derives `panelScope`).
+// That App edit is OUT of this plan's file set; until it lands, `scope` is undefined and
+// the panel stays session-scoped (zero regression). See the P13 REVIEW-ME.
+//
 // CANONICAL CONTRACT (P3 A7): `tabsFor(sessionId)` returns entries shaped
 // `{ key, label, Component }`. Sibling plans install a real Component for their
 // key via `setTabComponent(key, Component)`.
 import { useEffect, useState } from 'react';
-import type { SessionSummary, TabComponent, TabEntry, TabKey } from '../types';
+import type { PanelScope, SessionSummary, TabComponent, TabEntry, TabKey } from '../types';
 import MemoryTab from '../components/tabs/MemoryTab';
 import ArtifactsTab from '../components/tabs/ArtifactsTab';
 import NotesTab from '../components/tabs/NotesTab';
+import { FeatureArtifacts, FeatureMemory } from '../pages/FeatureBoard';
 import { onFocusTab } from '../lib/panelNav';
 
 // Fixed display order + labels. `Component` starts null (stub); siblings override.
@@ -48,10 +59,24 @@ interface TabbedPanelProps {
   session: SessionSummary | null;
   collapsed: boolean;
   onToggleCollapse: () => void;
+  // v6 §4c: when a feature board is open the App passes a feature scope so the panel renders
+  // the feature-scoped tiles (same content as the board). Absent/session → session-scoped.
+  scope?: PanelScope;
 }
 
-export default function TabbedPanel({ session, collapsed, onToggleCollapse }: TabbedPanelProps) {
+// The feature-scoped tab body (spec §4c). The Artifacts tab is the feature artifact
+// aggregation; Notes + Memory both surface the feature running log — §4c maps the feature's
+// "notes/memory" to the single /api/memory/feature/log feed (there is no per-feature notes
+// scratchpad in the flat-vault model, unlike a session's notes.md). Reuses the EXACT tiles
+// the board renders, so the panel and board can never drift.
+function FeatureTabBody({ tabKey, fid }: { tabKey: TabKey; fid: string }) {
+  if (tabKey === 'artifacts') return <FeatureArtifacts fid={fid} />;
+  return <FeatureMemory fid={fid} />;
+}
+
+export default function TabbedPanel({ session, collapsed, onToggleCollapse, scope }: TabbedPanelProps) {
   const [activeKey, setActiveKey] = useState<TabKey>('artifacts');
+  const isFeatureScope = scope?.kind === 'feature';
   const tabs = tabsFor(session?.id);
 
   // External chrome (the pending-memory chip, §6.3) can focus a tab via the panelNav bus.
@@ -77,7 +102,7 @@ export default function TabbedPanel({ session, collapsed, onToggleCollapse }: Ta
   const Active = active.Component;
 
   return (
-    <div className="h-full flex flex-col bg-bg-1 border-l border-border-1 min-w-0" data-testid="tabbed-panel">
+    <div className="h-full flex flex-col bg-bg-1 border-l border-border-1 min-w-0" data-testid="tabbed-panel" data-scope={isFeatureScope ? 'feature' : 'session'}>
       <div
         role="tablist"
         aria-label="Session panel"
@@ -116,13 +141,17 @@ export default function TabbedPanel({ session, collapsed, onToggleCollapse }: Ta
       </div>
 
       <div role="tabpanel" className="flex-1 overflow-auto min-h-0" data-testid={`panel-${active.key}`}>
-        {Active && session
-          ? <Active session={session} />
-          : (
-            <div className="h-full w-full p-3 font-mono text-text-3 text-xs" data-testid="tab-stub">
-              # no session
-            </div>
-          )}
+        {/* Narrow `scope` directly (a boolean alias wouldn't narrow the union, so `scope.fid`
+            below needs this exact check — don't "simplify" it to the alias). */}
+        {scope?.kind === 'feature'
+          ? <FeatureTabBody tabKey={active.key} fid={scope.fid} />
+          : Active && session
+            ? <Active session={session} />
+            : (
+              <div className="h-full w-full p-3 font-mono text-text-3 text-xs" data-testid="tab-stub">
+                # no session
+              </div>
+            )}
       </div>
     </div>
   );

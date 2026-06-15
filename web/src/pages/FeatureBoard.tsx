@@ -1,13 +1,22 @@
-// The Feature board (Plan 3 §7, spec §10.1): a per-feature overview shown as an
+// The Feature board (Plan 3 §7, spec §4c/§10.1): a per-feature overview shown as an
 // overlay over the terminal column (terminals stay mounted underneath). Board tab =
 // project swimlanes (rows = the feature's repos) × status columns (needs-you ·
 // working · idle); cards jump to a session. Memory tab = the feature running log
-// (each entry tagged by the contributing session). Artifacts tab = the union of the
-// feature's sessions' artifacts, rendered with the shared <ArtifactViewer>.
+// (each entry tagged by the contributing session). Artifacts tab = the AUTHORITATIVE
+// feature-scoped aggregation (spec §4c): every artifact whose `features[]` includes
+// this fid — more correct than the old per-session union (it catches borrowed /
+// feature-tagged artifacts) — rendered with the shared thumbnail <ArtifactCard> (§4d),
+// degrading to a type-badge card.
+//
+// The two feature-scoped tiles (FeatureArtifacts · FeatureMemory) are EXPORTED so the
+// global right panel (TabbedPanel) renders the exact same content when the board is open
+// (panelScope.kind === 'feature') — one source of truth for the feature-scoped view.
 import { useEffect, useMemo, useState } from 'react';
 import type { Artifact, Feature, MemoryLogResult, MemoryNote, SessionSummary } from '../types';
 import { getMemoryLog } from '../lib/api';
 import { openArtifactDrawer } from '../lib/artifactDrawer';
+import { useTowerSocket } from '../hooks/useTowerSocket';
+import ArtifactCard from '../components/ArtifactCard';
 
 type BoardTab = 'board' | 'memory' | 'artifacts';
 type Col = 'needs-you' | 'working' | 'idle';
@@ -134,16 +143,28 @@ export default function FeatureBoard({
           </div>
         )}
 
-        {tab === 'memory' && <BoardMemory fid={feature.id} />}
-        {tab === 'artifacts' && <BoardArtifacts sessions={sessions} />}
+        {tab === 'memory' && <FeatureMemory fid={feature.id} />}
+        {tab === 'artifacts' && <FeatureArtifacts fid={feature.id} />}
       </div>
     </div>
   );
 }
 
-// Feature running log (cross-session; each entry tagged by its contributing session).
-function BoardMemory({ fid }: { fid: string }) {
+// Feature running log — "all notes across sessions for this feature" (spec §4c/§4d).
+// Backed by /api/memory/feature/log?key=<fid> (feature-scope notes at memory/feature/<fid>/);
+// newest-first, each entry tagged by its contributing session (the running-log author tag).
+// EXPORTED so TabbedPanel renders the identical tile when the board is open.
+export function FeatureMemory({ fid }: { fid: string }) {
+  const { onMessage } = useTowerSocket();
   const [state, setState] = useState<{ kind: 'loading' } | { kind: 'ready'; notes: MemoryNote[] } | { kind: 'error'; message: string }>({ kind: 'loading' });
+  // `bump` re-runs the fetch when a peer writes a feature-scope note while the tile is open
+  // (matches the per-session MemoryTab's live refresh). The frame carries scope but not the
+  // fid, so any feature-scope note refetches — a cheap GET, over-refetch is harmless.
+  const [bump, setBump] = useState(0);
+  useEffect(() =>
+    onMessage('memory', (msg) => { if (msg.scope === 'feature') setBump((b) => b + 1); }),
+  [onMessage]);
+
   useEffect(() => {
     let cancelled = false;
     setState({ kind: 'loading' });
@@ -151,70 +172,70 @@ function BoardMemory({ fid }: { fid: string }) {
       .then((r: MemoryLogResult) => { if (!cancelled) setState({ kind: 'ready', notes: r.notes ?? [] }); })
       .catch((e) => { if (!cancelled) setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) }); });
     return () => { cancelled = true; };
-  }, [fid]);
+  }, [fid, bump]);
 
   return (
     <div className="p-3" data-testid="board-memory">
-      <div className="font-mono text-text-3 text-[10px] mb-2"># feature running log · newest first</div>
+      <div className="font-mono text-text-3 text-[10px] mb-2"># all notes across sessions · newest first</div>
       {state.kind === 'loading' && <div className="font-mono text-text-3 text-xs">loading…</div>}
       {state.kind === 'error' && <div className="font-mono text-err text-xs">load failed: {state.message}</div>}
       {state.kind === 'ready' && state.notes.length === 0 && <div className="font-mono text-text-3 text-xs italic">no notes yet</div>}
       {state.kind === 'ready' && state.notes.length > 0 && (
         <ul className="flex flex-col gap-1.5 max-w-[820px]">
-          {state.notes.map((n) => (
-            <li key={n.id} data-testid="board-memory-note" className={'rounded-sm border border-border-1 bg-bg-1 px-2 py-1.5 ' + (n.superseded ? 'opacity-40 line-through' : '')}>
-              <div className="text-text-1 text-xs font-ui break-words">{n.title}</div>
-              {n.summary && <div className="text-text-2 text-[11px] font-ui mt-0.5 break-words">{n.summary}</div>}
-              {n.sessionId && <div className="mt-1 font-mono text-[10px] text-text-3">↳ {n.sessionId.slice(0, 8)}</div>}
-            </li>
-          ))}
+          {state.notes.map((n) => {
+            // The running-log author tag: prefer the contributing session id; fall back to
+            // createdBy (e.g. an op-authored note has no sessionId). Both are short-hashed.
+            const author = n.sessionId || n.createdBy;
+            return (
+              <li key={n.id} data-testid="board-memory-note" className={'rounded-sm border border-border-1 bg-bg-1 px-2 py-1.5 ' + (n.superseded ? 'opacity-40 line-through' : '')}>
+                <div className="text-text-1 text-xs font-ui break-words">{n.title}</div>
+                {n.summary && <div className="text-text-2 text-[11px] font-ui mt-0.5 break-words">{n.summary}</div>}
+                {author && <div className="mt-1 font-mono text-[10px] text-text-3" title={author}>↳ {author.slice(0, 8)}</div>}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
   );
 }
 
-// Union of the feature's sessions' artifacts → pills that open the SHARED drawer (the
-// single <ArtifactViewer> reused everywhere; Plan 4 §5.2). No inline render here.
-function BoardArtifacts({ sessions }: { sessions: SessionSummary[] }) {
-  const [artifacts, setArtifacts] = useState<Artifact[]>([]);
-  const [loading, setLoading] = useState(true);
+// The AUTHORITATIVE feature-scoped artifact aggregation (spec §4c): every artifact whose
+// `features[]` includes this fid, drawn from the gallery feed (GET /api/artifacts) — NOT the
+// old per-session union. The `features[]` filter is more correct (catches borrowed /
+// feature-tagged artifacts a session-ref union would miss). Rendered as the shared thumbnail
+// <ArtifactCard> grid (§4d), degrading to a type-badge card. Cards open the single shared
+// drawer (one <ArtifactViewer> reused everywhere). EXPORTED so TabbedPanel renders the
+// identical tile when the board is open.
+export function FeatureArtifacts({ fid }: { fid: string }) {
+  const { onMessage } = useTowerSocket();
+  const [state, setState] = useState<{ kind: 'loading' } | { kind: 'ready'; artifacts: Artifact[] } | { kind: 'error'; message: string }>({ kind: 'loading' });
+  // `bump` re-runs the fetch when a session registers an artifact for THIS feature while
+  // the tile is open (the artifact frame carries the fid) — live parity with the board.
+  const [bump, setBump] = useState(0);
+  useEffect(() =>
+    onMessage('artifact', (msg) => { if (msg.feature === fid) setBump((b) => b + 1); }),
+  [onMessage, fid]);
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    Promise.all(sessions.map(async (s) => {
-      try {
-        const res = await fetch(`/api/artifacts?session=${encodeURIComponent(s.id)}`);
-        if (!res.ok) return [];
-        const data = (await res.json()) as { artifacts: Artifact[] };
-        return data.artifacts ?? [];
-      } catch { return []; }
-    })).then((lists) => {
-      if (cancelled) return;
-      setArtifacts(lists.flat());
-      setLoading(false);
-    });
+    setState({ kind: 'loading' });
+    fetch('/api/artifacts')
+      .then((res) => { if (!res.ok) throw new Error(`${res.status}`); return res.json() as Promise<{ artifacts: Artifact[] }>; })
+      .then((d) => { if (!cancelled) setState({ kind: 'ready', artifacts: (d.artifacts ?? []).filter((a) => (a.features ?? []).includes(fid)) }); })
+      .catch((e) => { if (!cancelled) setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) }); });
     return () => { cancelled = true; };
-  }, [sessions]);
+  }, [fid, bump]);
 
   return (
-    <div className="h-full flex flex-col p-2 overflow-auto" data-testid="board-artifacts">
-      {loading && <span className="font-mono text-text-3 text-[11px]">loading…</span>}
-      {!loading && artifacts.length === 0 && <span className="font-mono text-text-3 text-[11px] italic"># no artifacts in this feature</span>}
-      {!loading && artifacts.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {artifacts.map((a) => (
-            <button
-              key={`${a.session}:${a.slug}`}
-              type="button"
-              data-testid={`board-artifact-pill-${a.slug}`}
-              onClick={() => openArtifactDrawer(a)}
-              title="Open artifact"
-              className="px-2.5 py-1 rounded-pill border font-mono text-[11px] transition-colors shrink-0 border-border-2 text-text-2 hover:border-accent hover:text-text-1"
-            >
-              {a.title || a.slug} <span className="text-text-3">· {a.type || 'html'}</span>
-            </button>
+    <div className="h-full flex flex-col p-3 overflow-auto" data-testid="board-artifacts">
+      {state.kind === 'loading' && <span className="font-mono text-text-3 text-[11px]">loading…</span>}
+      {state.kind === 'error' && <span className="font-mono text-err text-[11px]">load failed: {state.message}</span>}
+      {state.kind === 'ready' && state.artifacts.length === 0 && <span className="font-mono text-text-3 text-[11px] italic"># no artifacts in this feature</span>}
+      {state.kind === 'ready' && state.artifacts.length > 0 && (
+        <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))' }} data-testid="board-artifacts-grid">
+          {state.artifacts.map((a) => (
+            <ArtifactCard key={`${a.session}/${a.slug}`} artifact={a} onOpen={openArtifactDrawer} />
           ))}
         </div>
       )}
