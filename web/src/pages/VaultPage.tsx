@@ -25,6 +25,7 @@ function scopeForPath(rel: string): VaultScope {
   if (rel.startsWith('memory/project')) return 'projects';
   if (rel.startsWith('memory')) return 'memory';
   if (rel.startsWith('preferences')) return 'preferences';
+  if (rel.startsWith('artifacts')) return 'artifacts';
   if (rel.startsWith('sessions')) return 'sessions';
   return 'memory';
 }

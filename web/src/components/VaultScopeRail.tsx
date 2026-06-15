@@ -6,7 +6,7 @@
 // Slate chrome: 1px-bordered mono rows, accent border + tinted fill on the active scope
 // (no filled buttons), generous spacing.
 
-export type VaultScope = 'sessions' | 'features' | 'memory' | 'projects' | 'preferences' | 'archived';
+export type VaultScope = 'sessions' | 'features' | 'memory' | 'projects' | 'preferences' | 'artifacts' | 'archived';
 
 // Order + glyph + label for each scope (glyphs echo the Rail's Unicode idiom so the
 // vault page reads as part of the same shell; FileIcon carries the per-file SVG icons).
@@ -16,6 +16,7 @@ const SCOPES: { scope: VaultScope; glyph: string; label: string }[] = [
   { scope: 'memory', glyph: '◔', label: 'Memory' },
   { scope: 'projects', glyph: '▤', label: 'Projects' },
   { scope: 'preferences', glyph: '☆', label: 'Preferences' },
+  { scope: 'artifacts', glyph: '▦', label: 'Artifacts' },
   { scope: 'archived', glyph: '⌗', label: 'Archived' },
 ];
 
