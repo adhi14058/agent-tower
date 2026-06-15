@@ -1,6 +1,6 @@
 // Projects overview — master-detail (Plan 3 §8, spec §10.1). Left: the repo list
 // (GET /api/projects). Right: a detail pane with Overview · Memory · Artifacts tabs.
-// Overview = features touching the repo + recent sessions + cost. Memory = the
+// Overview = features touching the repo + recent sessions. Memory = the
 // project-scoped running log (each note tagged by its contributing session).
 // Artifacts = the union of the repo's sessions' artifacts via the shared viewer.
 //
@@ -22,13 +22,6 @@ const rollup = (ss: SessionSummary[]): SessionStatus => worstStatus(ss);
 function psegFromPath(p: string): string {
   const base = p.replace(/[/\\]+$/, '').split(/[/\\]/).pop() || p;
   return base.replace(/[/\\]/g, '-').replace(/\.{2,}/g, '.').trim() || 'unknown';
-}
-function costUsd(cost: unknown): number | null {
-  if (cost && typeof cost === 'object' && 'costUsd' in (cost as Record<string, unknown>)) {
-    const v = (cost as { costUsd?: number }).costUsd;
-    if (typeof v === 'number') return v;
-  }
-  return null;
 }
 
 type DetailTab = 'overview' | 'memory' | 'artifacts';
@@ -209,22 +202,13 @@ export default function ProjectsPage({ projects, sessions, features, selectedPse
                     ))}
                   </Section>
                   <Section title="# recent sessions">
-                    {projSessions.length === 0 ? <Empty /> : projSessions.map((s) => {
-                      const c = costUsd(s.cost);
-                      return (
-                        <button key={s.id} type="button" data-testid={`projdetail-session-${s.id}`} onClick={() => onJumpSession(s.id)} className="w-full text-left px-2 py-1.5 rounded-sm border border-border-1 bg-bg-1 hover:border-accent transition-colors flex items-center gap-2">
-                          <span className="inline-block w-2 h-2 rounded-full" style={{ background: STATUS_VAR[s.status] }} />
-                          <span className="text-text-1 text-xs flex-1 truncate">{s.name || s.label}</span>
-                          {c != null && <span className="text-text-2 text-[10px]">${c.toFixed(c < 1 ? 4 : 2)}</span>}
-                          {s.running === false && <span className="text-text-3 text-[10px] italic">○ dormant</span>}
-                        </button>
-                      );
-                    })}
-                  </Section>
-                  <Section title="# cost">
-                    <div className="text-text-2 text-xs">
-                      ${projSessions.reduce((sum, s) => sum + (costUsd(s.cost) ?? 0), 0).toFixed(2)} across {projSessions.length} session{projSessions.length === 1 ? '' : 's'}
-                    </div>
+                    {projSessions.length === 0 ? <Empty /> : projSessions.map((s) => (
+                      <button key={s.id} type="button" data-testid={`projdetail-session-${s.id}`} onClick={() => onJumpSession(s.id)} className="w-full text-left px-2 py-1.5 rounded-sm border border-border-1 bg-bg-1 hover:border-accent transition-colors flex items-center gap-2">
+                        <span className="inline-block w-2 h-2 rounded-full" style={{ background: STATUS_VAR[s.status] }} />
+                        <span className="text-text-1 text-xs flex-1 truncate">{s.name || s.label}</span>
+                        {s.running === false && <span className="text-text-3 text-[10px] italic">○ dormant</span>}
+                      </button>
+                    ))}
                   </Section>
                 </div>
               )}

@@ -1,9 +1,9 @@
 // Git diff UI (feature-first). The Diff tab was removed from the per-session panel
 // (spec §6) and moved to the session ⋯ menu → a git-diff DRAWER (the same DiffTab
-// component, rendered in the drawer). Per-session Cost is no longer a panel tab —
-// cost is aggregated on Home/Projects (home-inbox.spec covers Home) and the cost
-// engine is covered by diff-cost.spec.js (backend). So this file exercises the diff
-// drawer against a REAL temp git repo wired to a session.
+// component, rendered in the drawer). The cost UI was fully stripped in §3d (the
+// CostTab + Home/Projects/Board cost displays are gone); the cost *engine* stays
+// dormant and is still covered by diff-cost.spec.js (backend). So this file exercises
+// the diff drawer against a REAL temp git repo wired to a session.
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const os = require('os');

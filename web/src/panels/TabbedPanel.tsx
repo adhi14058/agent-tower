@@ -1,7 +1,8 @@
 // The tabbed-panel SHELL. Per-session tab set (Plan 3 §6): Artifacts · Notes ·
-// Memory. Diff/Cost/Files were REMOVED from the panel (their components are retained
-// in the tree for reuse — Diff → session ⋯ git-diff drawer, Cost → Home/Projects,
-// Files → the Vault page). The fallback (no active session) renders "# no session".
+// Memory. Diff/Files were REMOVED from the panel (their components are retained in
+// the tree for reuse — Diff → session ⋯ git-diff drawer, Files → the Vault page).
+// The Cost UI was fully stripped in §3d (its component is deleted; the backend cost
+// engine stays dormant). The fallback (no active session) renders "# no session".
 //
 // CANONICAL CONTRACT (P3 A7): `tabsFor(sessionId)` returns entries shaped
 // `{ key, label, Component }`. Sibling plans install a real Component for their

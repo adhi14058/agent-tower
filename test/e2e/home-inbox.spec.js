@@ -71,9 +71,10 @@ test('Home: counters reflect seeded state; conflicts "resolve →" navigates to 
     await expect(page.locator('[data-testid="home-count-needs-you"]')).toHaveText('1');
     await expect(page.locator('[data-testid="home-count-conflicts"]')).toHaveText('1');
 
-    // The §9.1 equal-tile grid is present (needs-you · working · idle · cost · today · conflicts)…
+    // The §9.1 equal-tile grid is present (needs-you · working · idle · today · conflicts)…
+    // (the cost / project tile was removed in §3d — cost UI is stripped, backend left dormant).
     await expect(page.locator('[data-testid="home-grid"]')).toBeVisible();
-    for (const t of ['needs-you', 'working', 'idle', 'cost', 'today', 'conflicts']) {
+    for (const t of ['needs-you', 'working', 'idle', 'today', 'conflicts']) {
       await expect(page.locator(`[data-testid="home-tile-${t}"]`)).toBeVisible();
     }
     // …and the needs-you session row is in the needs-you tile (a session jump).

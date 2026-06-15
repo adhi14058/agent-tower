@@ -22,14 +22,6 @@ function colOf(s: SessionSummary): Col {
   return 'idle'; // new/idle/inactive/error all land here (only 3 board columns)
 }
 
-function costUsd(cost: unknown): string | null {
-  if (cost && typeof cost === 'object' && 'costUsd' in (cost as Record<string, unknown>)) {
-    const v = (cost as { costUsd?: number }).costUsd;
-    if (typeof v === 'number') return `$${v.toFixed(v < 1 ? 4 : 2)}`;
-  }
-  return null;
-}
-
 // A compact "last active" stamp. Null when there's no timestamp (dormant rows).
 function relTime(ms?: number | null): string | null {
   if (!ms) return null;
@@ -43,7 +35,6 @@ function relTime(ms?: number | null): string | null {
 }
 
 function Card({ s, onJump }: { s: SessionSummary; onJump: (id: string) => void }) {
-  const c = costUsd(s.cost);
   const rel = relTime(s.lastActive);
   return (
     <button
@@ -63,7 +54,6 @@ function Card({ s, onJump }: { s: SessionSummary; onJump: (id: string) => void }
       )}
       <div className="flex items-center gap-2 text-[10px] text-text-3 font-mono">
         <span>{s.status}</span>
-        {c && <span className="text-text-2">{c}</span>}
         {rel && <span data-testid={`board-card-lastactive-${s.id}`} title="last active">{rel}</span>}
         {s.running === false && <span className="italic">○ dormant</span>}
       </div>

@@ -1,8 +1,7 @@
 // The ▦ Home dashboard (spec §9.1 / §10.1). There is NO /api/home route — Home is
-// composed CLIENT-SIDE from GET /api/sessions, /api/ops, /api/conflicts and
-// (best-effort, degrading) per-session /cost. Layout: a counters strip
-// (needs-you · working · idle · ops) on top, then an equal-tile 3-col grid
-// (needs-you · working · idle · cost-per-project · today · conflicts), rolling up
+// composed CLIENT-SIDE from GET /api/sessions, /api/ops, /api/conflicts. Layout: a
+// counters strip (needs-you · working · idle · ops) on top, then an equal-tile 3-col
+// grid (needs-you · working · idle · today · conflicts), rolling up
 // across ALL features & projects (sessions + ops). EVERY row jumps — sessions
 // (onJumpSession), ops (onJumpOp) and a per-row feature chip (onJumpFeature). The
 // conflicts callout's "resolve →" NAVIGATES to the graph Conflicts section (never
@@ -12,9 +11,9 @@
 // setSelectedOpId threaded in as callbacks.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
-  Conflict, CostResponse, Feature, OpRecord, OpsList, SessionSummary,
+  Conflict, Feature, OpRecord, OpsList, SessionSummary,
 } from '../types';
-import { getConflicts, getCost } from '../lib/insightsApi';
+import { getConflicts } from '../lib/insightsApi';
 import Loading from '../components/states/Loading';
 import ErrorState from '../components/states/Error';
 
@@ -123,7 +122,6 @@ export default function HomePage({
   sessions, features, ops, onJumpSession, onJumpOp, onJumpFeature, onResolveConflicts, refreshSignal = 0,
 }: HomePageProps) {
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
-  const [costByProject, setCostByProject] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -132,27 +130,11 @@ export default function HomePage({
     try { setConflicts(await getConflicts()); } catch { setConflicts([]); }
   }, []);
 
-  // Per-session cost → per-project sum (each /cost call degrades independently).
-  const loadCosts = useCallback(async (ss: SessionSummary[]) => {
-    const acc: Record<string, number> = {};
-    await Promise.all(ss.map(async (s) => {
-      try {
-        const c = (await getCost(s.id)) as CostResponse;
-        if (c.available && typeof c.costUsd === 'number') {
-          const key = s.projectName || s.project || 'unknown';
-          acc[key] = (acc[key] || 0) + c.costUsd;
-        }
-      } catch { /* degrade: skip this session */ }
-    }));
-    setCostByProject(acc);
-  }, []);
-
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
         await loadConflicts();
-        await loadCosts(sessions);
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : String(e));
       } finally {
@@ -160,7 +142,7 @@ export default function HomePage({
       }
     })();
     return () => { cancelled = true; };
-  }, [loadConflicts, loadCosts, sessions, refreshSignal]);
+  }, [loadConflicts, refreshSignal]);
 
   // fid → display name (sessions carry a fid; the strip/rows show the name).
   const featureName = useCallback((fid: string) => features.find((f) => f.id === fid)?.name || fid, [features]);
@@ -208,15 +190,8 @@ export default function HomePage({
     openConflicts: conflicts.filter((c) => !c.resolved).length,
   }), [buckets, ops, conflicts]);
 
-  // --- cost-per-project bars -------------------------------------------------
-  const costBars = useMemo(() => {
-    const entries = Object.entries(costByProject).sort((a, b) => b[1] - a[1]);
-    const max = entries.reduce((m, [, v]) => Math.max(m, v), 0) || 1;
-    return { entries, max };
-  }, [costByProject]);
-
   if (loading) return <Frame><Loading label="# composing home" /></Frame>;
-  if (error) return <Frame><ErrorState label="# home error" message={error} onRetry={() => { setLoading(true); loadConflicts(); loadCosts(sessions); }} /></Frame>;
+  if (error) return <Frame><ErrorState label="# home error" message={error} onRetry={() => { setLoading(true); loadConflicts(); }} /></Frame>;
 
   const sessionRows = (list: SessionSummary[], tone: 'ok' | 'warn' | 'err', emptyLabel: string) => (
     list.length === 0 ? <Empty label={emptyLabel} /> : list.map((s) => (
@@ -261,26 +236,6 @@ export default function HomePage({
 
           <Tile label="idle" testid="home-tile-idle">
             {sessionRows(buckets.idle, 'warn', '— no idle sessions —')}
-          </Tile>
-
-          <Tile label="cost / project" testid="home-tile-cost">
-            <div data-testid="home-cost" className="px-3 py-2 flex flex-col gap-1.5">
-              {costBars.entries.length === 0 ? (
-                <p className="text-text-3 italic text-xs">— no priced sessions —</p>
-              ) : (
-                costBars.entries.map(([name, v]) => (
-                  <div key={name} data-testid={`home-cost-${name}`} className="text-[11px]">
-                    <div className="flex items-baseline justify-between gap-2 min-w-0">
-                      <span className="text-text-2 truncate">{name}</span>
-                      <span className="text-text-1 tabular-nums shrink-0">${v.toFixed(v < 1 ? 4 : 2)}</span>
-                    </div>
-                    <div className="h-1 bg-bg-2 rounded-sm overflow-hidden mt-0.5">
-                      <div className="h-full bg-accent" style={{ width: `${Math.max(4, (v / costBars.max) * 100)}%` }} />
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
           </Tile>
 
           <Tile label="today" testid="home-tile-today">
