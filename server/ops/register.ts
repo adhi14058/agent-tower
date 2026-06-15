@@ -48,7 +48,7 @@ orchestrator.registerOp('merge', makeMergeHandler({
   enqueue: (o: any) => orchestrator.enqueue(o),
 }));
 // Semantic handlers (agent in the pool; settled by the localhost completion bus).
-for (const opName of ['rehome-memory', 'consolidate', 'summarize', 'reconcile']) {
+for (const opName of ['consolidate', 'summarize', 'reconcile']) {
   orchestrator.registerOp(opName, makeSemanticHandler({
     opName, spawnSession, notifyUrl: NOTIFY_URL, cmd: OPS_CMD,
   }));

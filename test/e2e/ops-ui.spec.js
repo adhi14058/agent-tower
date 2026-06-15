@@ -153,3 +153,96 @@ test('ops page: a needs-you op renders the ↺ rerun button and clicking it POST
     await reqP; // throws if the POST never fired
   } finally { await srv.stop(); }
 });
+
+// §7c — the Ops page surfaces WHY each op fired: a manual/system trigger legend, a
+// per-op trigger badge, and a "fired because…" reason line (derived on the page from
+// the op's name/triggeredBy/args). A manual op (archive) reads "manual"; a system op
+// (consolidate, fired by the retention threshold) reads the spec's threshold wording.
+test('ops page §7c: trigger legend + per-op badge + "fired because" reason render', async ({ page }) => {
+  const srv = await startServer({ env: { TOWER_CONSOLIDATE_N: '2' } });
+  try {
+    // (a) a MANUAL op: an archive no-op completes -> lands in recent with a manual badge.
+    const arch = await post(srv.baseURL, '/api/ops', {
+      name: 'archive', scope: 'api/Auth',
+      args: { memoryDir: '/tmp/nope/memory', scopeDir: '/tmp/nope', notes: [] },
+    });
+    expect(arch.status).toBe(201);
+
+    // (b) a SYSTEM op: cross the consolidate threshold (N=2) so the retention path
+    // enqueues a `consolidate` op with triggeredBy:'system:retention'.
+    const sess = await post(srv.baseURL, '/api/sessions', { path: REPO_ROOT, cmd: 'cat', feature: 'Auth' });
+    expect(sess.status).toBe(201);
+    for (let i = 0; i < 3; i++) {
+      await post(srv.baseURL, '/api/memory', { sessionId: sess.json.id, scope: 'feature', text: `fact ${i}` });
+    }
+    let consolidateId = null;
+    await expect.poll(async () => {
+      const list = await getOps(srv.baseURL);
+      const c = [...list.running, ...list.queue].find((o) => o.name === 'consolidate');
+      if (c) consolidateId = c.id;
+      return Boolean(c);
+    }, { timeout: 12000 }).toBe(true);
+
+    await openOpsPage(page, srv);
+
+    // The trigger legend renders once, naming both manual and system.
+    const legend = page.locator('[data-testid="ops-trigger-legend"]');
+    await expect(legend).toBeVisible({ timeout: 8000 });
+    await expect(legend).toContainText('manual');
+    await expect(legend).toContainText('system');
+
+    // The MANUAL archive op row carries a manual-kind trigger badge.
+    const archRow = page.locator(`[data-testid="op-row-${arch.json.id}"]`);
+    await expect(archRow).toBeVisible({ timeout: 8000 });
+    await expect(archRow.locator('[data-testid="op-trigger-badge"]')).toHaveAttribute('data-trigger-kind', 'manual');
+
+    // Selecting the SYSTEM consolidate op shows the system badge AND the spec's
+    // "scope `<key>` exceeded N live notes" reason in the info panel.
+    await page.locator(`[data-testid="op-row-${consolidateId}"]`).click();
+    const info = page.locator('[data-testid="ops-info-body"]');
+    await expect(info.locator('[data-testid="op-trigger-badge"]')).toHaveAttribute('data-trigger-kind', 'system');
+    const reason = page.locator('[data-testid="ops-info-reason"]');
+    await expect(reason).toBeVisible({ timeout: 8000 });
+    await expect(reason).toContainText('exceeded');
+    await expect(reason).toContainText('live-note threshold');
+  } finally { await srv.stop(); }
+});
+
+// §7d — the ops watch terminal is VIEW-ONLY: typing into it must NOT emit an `input`
+// frame (the server is the sole submitter). The shared <Terminal readOnly> disables
+// stdin and skips all input wiring; we type into the focused ops xterm and assert the
+// client's send-log gained no new 'input' frame.
+test('ops page §7d: the watch terminal is read-only — typing emits no input frame', async ({ page }) => {
+  const srv = await startServer();
+  try {
+    // A running semantic op holds its scope lock with a `cat` PTY (never exits), so
+    // its watch terminal stays mounted and selectable.
+    const op = await post(srv.baseURL, '/api/ops', { name: 'summarize', scope: 'api/Auth', args: { scope: 'api/Auth' } });
+    expect(op.status).toBe(201);
+    let sessionId = null;
+    await expect.poll(async () => {
+      const list = await getOps(srv.baseURL);
+      const run = list.running.find((o) => o.id === op.json.id);
+      if (run && run.sessionId) sessionId = run.sessionId;
+      return Boolean(sessionId);
+    }, { timeout: 12000 }).toBe(true);
+
+    await openOpsPage(page, srv);
+
+    // Select the running op -> its read-only watch terminal becomes visible.
+    await page.locator(`[data-testid="op-row-${op.json.id}"]`).click();
+    const termHost = page.locator(`[data-testid="terminal-${sessionId}"]`);
+    await expect(termHost).toBeVisible({ timeout: 8000 });
+
+    // Record the input-frame count, type into the ops terminal + Shift+Enter, and
+    // confirm NO new 'input' frame was sent (read-only suppresses all input wiring).
+    const inputCountBefore = await page.evaluate(() => (window.__towerSent || []).filter((m) => m === 'input').length);
+    await termHost.locator('.xterm-helper-textarea').focus();
+    await page.keyboard.insertText('should-not-submit');
+    await page.keyboard.press('Shift+Enter');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(300); // give any (erroneous) frame time to fire
+    const inputCountAfter = await page.evaluate(() => (window.__towerSent || []).filter((m) => m === 'input').length);
+    expect(inputCountAfter).toBe(inputCountBefore); // zero input frames from the read-only terminal
+  } finally { await srv.stop(); }
+});

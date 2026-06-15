@@ -13,6 +13,7 @@
 // Presentational only; data from useOps, actions from props.
 import { useEffect, type ReactNode } from 'react';
 import type { OpRecord, OpState } from '../types';
+import { triggerKind } from './useOps';
 
 // --- status vocabulary -------------------------------------------------------
 // One mapping from op state → its dot color token + glyph, used everywhere so the
@@ -48,6 +49,51 @@ const TONE_BG: Record<DotTone, string> = {
 };
 
 const isRetryable = (s: OpState) => s === 'needs-you' || s === 'failed';
+
+// --- §7c trigger taxonomy ----------------------------------------------------
+// MANUAL = a person enqueued it (move/archive/merge/rebuild-indexes, or any
+// 'you*' trigger); SYSTEM = the server fired it automatically (consolidate when a
+// scope exceeds N notes, summarize/reconcile after a conflict resolve, rebuild-graph
+// when the vault goes idle). Same hollow-vs-filled-square phosphor vocabulary as the
+// status dots — accent for manual, --text-3 for system, no fill.
+function TriggerBadge({ triggeredBy }: { triggeredBy: string }) {
+  const kind = triggerKind(triggeredBy);
+  const manual = kind === 'manual';
+  return (
+    <span
+      data-testid="op-trigger-badge"
+      data-trigger-kind={kind}
+      title={`triggered by ${triggeredBy}`}
+      className={
+        'inline-block px-1 rounded-sm border text-[10px] uppercase tracking-wide shrink-0 ' +
+        (manual ? 'border-accent text-accent' : 'border-border-2 text-text-3')
+      }
+    >
+      {kind}
+    </span>
+  );
+}
+
+// The legend that explains the manual/system distinction once, at the top of the
+// ops tree, so a reader knows what each badge means without hovering every row.
+function TriggerLegend() {
+  return (
+    <div
+      data-testid="ops-trigger-legend"
+      className="px-2 py-1 mb-1 flex items-center gap-2 text-[10px] text-text-3 border-b border-border-1 select-none"
+    >
+      <span># trigger:</span>
+      <span className="inline-flex items-center gap-1">
+        <span className="inline-block px-1 rounded-sm border border-accent text-accent uppercase tracking-wide">manual</span>
+        <span>you ran it</span>
+      </span>
+      <span className="inline-flex items-center gap-1">
+        <span className="inline-block px-1 rounded-sm border border-border-2 text-text-3 uppercase tracking-wide">system</span>
+        <span>auto</span>
+      </span>
+    </div>
+  );
+}
 
 // Collapse a scopeKeys array to a compact label for the tree row. A multi-scope op
 // (e.g. move locks both features) shows the first key + a "+N" tail.
@@ -91,7 +137,7 @@ function OpRow({
       data-selected={selected ? 'true' : 'false'}
       aria-current={selected ? 'true' : undefined}
       onClick={() => onSelect(op.id)}
-      title={`${op.name} · ${shortScope(op.scopeKeys)} · ${op.state}`}
+      title={`${op.name} · ${shortScope(op.scopeKeys)} · ${op.state}${op.reason ? `\nfired because: ${op.reason}` : ''}`}
       className={
         'w-full text-left px-2 py-1 flex items-center gap-2 font-mono text-xs rounded-sm ' +
         'border transition-colors min-w-0 ' +
@@ -105,9 +151,7 @@ function OpRow({
         <span className="text-text-1">{op.name}</span>
         <span className="text-text-3"> · {shortScope(op.scopeKeys)}</span>
       </span>
-      <span className="text-text-3 shrink-0 truncate max-w-[40%]" title={`triggered by ${op.triggeredBy}`}>
-        {op.triggeredBy}
-      </span>
+      <TriggerBadge triggeredBy={op.triggeredBy} />
     </button>
   );
 }
@@ -185,11 +229,12 @@ export default function OpsPage({
         data-testid="ops-tree"
         className="w-[260px] shrink-0 h-full overflow-y-auto bg-bg-1 border-r border-border-1 py-1"
       >
-        <div className="px-2 py-1 text-[11px] text-text-2 border-b border-border-1 mb-1 flex items-center gap-2">
+        <div className="px-2 py-1 text-[11px] text-text-2 border-b border-border-1 flex items-center gap-2">
           <span className="text-accent">⚒</span>
           <span className="text-text-1">ops</span>
           <span className="text-text-3">· internal</span>
         </div>
+        <TriggerLegend />
         <OpGroup label="running" ops={running} selectedId={selectedId} onSelect={onSelect} />
         <OpGroup label="queue" ops={queue} selectedId={selectedId} onSelect={onSelect} />
         <OpGroup label="recent" ops={recent} selectedId={selectedId} onSelect={onSelect} />
@@ -277,7 +322,17 @@ function OpInfo({ op, onRetry }: { op: OpRecord; onRetry: (id: string) => void }
               : <span className="text-text-3">global</span>}
           </span>
         </InfoRow>
-        <InfoRow k="triggered">{op.triggeredBy}</InfoRow>
+        <InfoRow k="triggered">
+          <span className="inline-flex items-center gap-2">
+            <TriggerBadge triggeredBy={op.triggeredBy} />
+            <span className="text-text-3">{op.triggeredBy}</span>
+          </span>
+        </InfoRow>
+        {op.reason && (
+          <InfoRow k="fired because">
+            <span data-testid="ops-info-reason" className="text-text-2 italic">{op.reason}</span>
+          </InfoRow>
+        )}
         <InfoRow k="created">{fmtTime(op.createdAt)}</InfoRow>
         <InfoRow k="started">{fmtTime(op.startedAt)}</InfoRow>
         {op.retries > 0 && <InfoRow k="retries">{op.retries}</InfoRow>}

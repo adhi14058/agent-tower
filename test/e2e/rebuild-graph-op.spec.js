@@ -27,7 +27,11 @@ function makeStubs({ idle }) {
   const spawnSession = (descriptor) => {
     const id = `sess-${spawned.length + 1}`;
     spawned.push({ id, descriptor });
-    return { id, pty: { write: (data) => writes.push(data) } };
+    // §7d submit fix: the handler now writes the prompt and the `\r` submit as TWO
+    // separate, readiness-gated writes (submitWhenReady). `ready()` polls the
+    // session BUFFER for painted TUI output, so a non-empty buffer trips readiness
+    // on the first tick — keeping this unit deterministic and fast (no 6s timeout).
+    return { id, buffer: 'ready', pty: { write: (data) => writes.push(data) } };
   };
   const enqueue = (o) => { enqueued.push(o); return { id: `enq-${enqueued.length}` }; };
   return { spawnSession, enqueue, writes, spawned, enqueued, isVaultIdle: () => idle };
@@ -58,11 +62,20 @@ test('rebuild-graph (idle): spawns ONE internal session under the global lock, s
   expect(d.env.TOWER_NOTIFY_URL).toBe('http://127.0.0.1:9999');
   expect(JSON.parse(d.env.TOWER_OP_ARGS)).toHaveProperty('fanoutCap');
 
-  // The PTY received the /graphify --update prompt with the fan-out instruction.
-  expect(stubs.writes.length).toBe(1);
+  // §7d: the prompt TEXT and the submit `\r` are now DECOUPLED into two writes —
+  // the readiness-gated text first (synchronous, since the stub buffer is non-empty),
+  // then a separate, slightly-delayed bare `\r` so it registers as a discrete submit
+  // (the bug was the one-shot `prompt + '\r'` firing before the TUI was ready).
+  expect(stubs.writes.length).toBe(1); // text landed; the `\r` submit is still pending
   expect(stubs.writes[0]).toContain('/graphify --update');
   expect(stubs.writes[0]).toContain('cap parallel extraction subagents');
   expect(stubs.writes[0]).toContain('/api/ops/$TOWER_OP_ID/complete');
+  expect(stubs.writes[0].endsWith('\r')).toBe(false); // submit is NOT coupled to the text
+
+  // After the submit delay, a SECOND write delivers the bare `\r` submit.
+  await tick(300); // > submitDelayMs (250)
+  expect(stubs.writes.length).toBe(2);
+  expect(stubs.writes[1]).toBe('\r');
 
   // op.sessionId wired to the watch terminal.
   expect(o.get(op.id).sessionId).toBe('sess-1');

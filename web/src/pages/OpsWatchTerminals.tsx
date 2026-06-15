@@ -42,6 +42,7 @@ export default function OpsWatchTerminals({ ops, selectedId }: OpsWatchTerminals
           key={sessionId}
           session={watchSession(sessionId)}
           active={sessionId === selectedSessionId}
+          readOnly  // §7d: ops watch is view-only — observe the PTY, never drive it
         />
       ))}
     </>

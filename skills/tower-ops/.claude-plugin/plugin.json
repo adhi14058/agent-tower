@@ -1,6 +1,6 @@
 {
   "name": "tower-ops",
-  "description": "Tower ops-system semantic skills (tower-summarize, fleet-rehome-memory, tower-consolidate, tower-reconcile). Loaded into ops-pool sessions via `claude --plugin-dir <repo>/skills/tower-ops`, so the user's global ~/.claude is never touched.",
+  "description": "Tower ops-system semantic skills (tower-summarize, tower-consolidate, tower-reconcile). Loaded into ops-pool sessions via `claude --plugin-dir <repo>/skills/tower-ops`, so the user's global ~/.claude is never touched.",
   "version": "1.0.0",
   "author": { "name": "Tower" }
 }

@@ -18,9 +18,15 @@ import type { SessionSummary } from '../types';
 interface TerminalProps {
   session: SessionSummary;
   active: boolean;
+  // §7d view-only ops watch: disable stdin and skip ALL input wiring (onData,
+  // Shift+Enter→input, paste→input, right-click paste). Output, attach, and resize
+  // still work, so you observe an ops PTY without being able to drive it — the
+  // server is then the only thing that can submit (which is why the §7d submit fix
+  // matters). Copy-selection is kept (it sends no input frame).
+  readOnly?: boolean;
 }
 
-export default function Terminal({ session, active }: TerminalProps) {
+export default function Terminal({ session, active, readOnly = false }: TerminalProps) {
   const sessionId = session.id;
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Xterm | null>(null);
@@ -58,6 +64,8 @@ export default function Terminal({ session, active }: TerminalProps) {
       },
       scrollback: 10000,
     });
+    // §7d view-only: block xterm's own stdin so keystrokes never reach the PTY.
+    if (readOnly) term.options.disableStdin = true;
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(hostRef.current!);
@@ -70,8 +78,9 @@ export default function Terminal({ session, active }: TerminalProps) {
     term.attachCustomKeyEventHandler((ev: KeyboardEvent) => {
       if (ev.type !== 'keydown') return true;
 
-      // Shift+Enter: literal newline for Claude (ESC+CR).
-      if (ev.key === 'Enter' && ev.shiftKey) {
+      // Shift+Enter: literal newline for Claude (ESC+CR). §7d: skip in readOnly —
+      // an ops watch terminal must never emit an `input` frame.
+      if (!readOnly && ev.key === 'Enter' && ev.shiftKey) {
         ev.preventDefault();
         send({ type: 'input', sessionId, data: '\x1b\r' });
         return false;
@@ -91,8 +100,8 @@ export default function Terminal({ session, active }: TerminalProps) {
         return false;
       }
 
-      // Ctrl/Cmd+Shift+V -> paste from clipboard.
-      if (mod && ev.shiftKey && key === 'v') {
+      // Ctrl/Cmd+Shift+V -> paste from clipboard. §7d: skip in readOnly (sends input).
+      if (!readOnly && mod && ev.shiftKey && key === 'v') {
         navigator.clipboard?.readText().then((text) => {
           if (text) send({ type: 'input', sessionId, data: text });
         }).catch(() => {});
@@ -102,7 +111,9 @@ export default function Terminal({ session, active }: TerminalProps) {
 
       return true;
     });
-    term.onData((data: string) => send({ type: 'input', sessionId, data }));
+    // §7d: in readOnly, never wire onData → `input`. (disableStdin already blocks
+    // xterm's own echo path; skipping this is what guarantees zero `input` frames.)
+    if (!readOnly) term.onData((data: string) => send({ type: 'input', sessionId, data }));
 
     termRef.current = term;
     fitRef.current = fit;
@@ -122,6 +133,7 @@ export default function Terminal({ session, active }: TerminalProps) {
     window.addEventListener('resize', onWinResize);
 
     // Right-click on the terminal -> paste from clipboard (no OS context menu).
+    // §7d: skip entirely in readOnly — right-click paste also emits an `input` frame.
     const host = hostRef.current!;
     const onContextMenu = (ev: MouseEvent) => {
       ev.preventDefault();
@@ -129,18 +141,18 @@ export default function Terminal({ session, active }: TerminalProps) {
         if (text) send({ type: 'input', sessionId, data: text });
       }).catch(() => {});
     };
-    host.addEventListener('contextmenu', onContextMenu);
+    if (!readOnly) host.addEventListener('contextmenu', onContextMenu);
 
     return () => {
       off();
       window.removeEventListener('resize', onWinResize);
-      host.removeEventListener('contextmenu', onContextMenu);
+      if (!readOnly) host.removeEventListener('contextmenu', onContextMenu);
       term.dispose();
       termRef.current = null;
       fitRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId]);
+  }, [sessionId, readOnly]);
 
   // Activation is a pure show/hide toggle — NEVER a re-attach (that would
   // double-replay scrollback). On becoming active, run the resize-nudge.
