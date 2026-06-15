@@ -2,47 +2,31 @@
 // repos). The feature header shows repo chips + "spans N repos · M sessions" and a
 // board link. Each project group rolls up its sessions' status; each session row shows
 // a status dot, the `<feature>-<n>` name, a project badge, a ⟳ pending-memory glyph,
-// a tag chip, and a close-×. DORMANT rows (running:false / status 'stopped') render
-// dimmed with a slate "○ dormant" dot (NOT the --err exited color); clicking one is
-// focus-or-spawn (never silently dropped). Drag + keyboard reorder persists per feature.
+// a tag chip, and a close-×. DORMANT rows (running:false / status 'inactive'|'error', §2a)
+// render dimmed with a "○ <state>" label (a crash keeps its red `error` dot/label, distinct
+// from a clean `inactive`); clicking one is focus-or-spawn (never silently dropped). Drag +
+// keyboard reorder persists per feature.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Feature, SessionStatus, SessionSummary } from '../types';
 import { useContextMenu } from './ContextMenu';
 import { useDialog } from '../hooks/useDialog';
+import { STATUS_VAR, STATUS_GLOW, STATUS_LABEL, worstStatus } from '../lib/status';
 
-const STATUS_RANK: Record<string, number> = { 'needs-you': 4, working: 3, active: 2, idle: 1, stopped: 0, exited: -1 };
-const STATUS_COLOR: Record<string, string> = {
-  'needs-you': 'var(--warn)',
-  working: 'var(--warn)',
-  active: 'var(--ok)',
-  idle: 'var(--text-3)',
-  exited: 'var(--err)',
-  stopped: '#5a6a8c', // slate — dormant, on-disk, resumable
-};
-
+// A row is DORMANT (no live PTY) when the server says so: not running, or one of the
+// two no-PTY states (inactive / error). `error` keeps its own (red) dot so a crash is
+// distinct at a glance — it is NOT folded into the neutral dormant color.
 function isDormant(s: SessionSummary): boolean {
-  return s.running === false || s.status === 'stopped';
+  return s.running === false || s.status === 'inactive' || s.status === 'error';
 }
 
-function worstStatus(sessions: SessionSummary[]): SessionStatus {
-  let worst: SessionStatus | null = null;
-  let rank = -2;
-  for (const s of sessions) {
-    const r = STATUS_RANK[s.status] ?? -2;
-    if (r > rank) { rank = r; worst = s.status; }
-  }
-  return worst || 'idle';
-}
-
-function StatusDot({ status, dormant, testid }: { status: string; dormant?: boolean; testid: string }) {
-  const color = dormant ? STATUS_COLOR.stopped : (STATUS_COLOR[status] || 'var(--text-3)');
+function StatusDot({ status, dormant, testid }: { status: SessionStatus; dormant?: boolean; testid: string }) {
   return (
     <span
       data-testid={testid}
       data-status={dormant ? 'dormant' : status}
-      title={dormant ? 'dormant' : status}
+      title={dormant ? STATUS_LABEL[status] : status}
       className={'inline-block w-2 h-2 rounded-full shrink-0' + (status === 'working' && !dormant ? ' animate-pulse' : '')}
-      style={{ background: color }}
+      style={{ background: STATUS_VAR[status], boxShadow: STATUS_GLOW[status] && !dormant ? `0 0 4px ${STATUS_VAR[status]}` : undefined }}
     />
   );
 }
@@ -275,7 +259,14 @@ export default function SessionTree({
                       >
                         <StatusDot status={s.status} dormant={dormant} testid={`session-dot-${s.id}`} />
                         <span className={'truncate flex-1 ' + (dormant ? 'italic' : '')}>{s.name || s.label}</span>
-                        {dormant && <span className="text-text-3 text-[9px] shrink-0" data-testid={`session-dormant-${s.id}`}>○ dormant</span>}
+                        {dormant && (
+                          <span
+                            className={'text-[9px] shrink-0 ' + (s.status === 'error' ? 'text-err' : 'text-text-3')}
+                            data-testid={`session-dormant-${s.id}`}
+                          >
+                            ○ {STATUS_LABEL[s.status]}
+                          </span>
+                        )}
                         {s.pendingMemory && (
                           <span className="text-accent text-[10px] shrink-0 animate-pulse" data-testid={`session-pending-${s.id}`} title={`${s.pendingCount ?? ''} memory updates inject next turn`}>⟳</span>
                         )}

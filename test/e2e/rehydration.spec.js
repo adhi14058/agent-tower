@@ -43,7 +43,7 @@ test('9: a session rehydrates DORMANT after restart — never dropped for a thin
     const row = list.find((x) => x.id === s.id);
     expect(row).toBeTruthy();               // NOT dropped despite no transcript
     expect(row.running).toBe(false);
-    expect(row.status).toBe('stopped');     // dormant
+    expect(row.status).toBe('inactive');    // dormant (clean rehydrate, §2a)
     expect(row.feature).toBe('unfiled');
     expect(row.project).toBe(REPO_PSEG);
   } finally { await srv2.stop(); fs.rmSync(v, { recursive: true, force: true }); }
@@ -118,7 +118,7 @@ test('12: adopt a raw transcript (§20b) — list + adopt into a feature, dorman
     const adopted = await post(srv.baseURL, '/api/sessions/adopt', { feature: 'Adopted', project: REPO_PSEG, transcriptId: tid, cwd: CWD });
     expect(adopted.status).toBe(201);
     expect(adopted.json.transcriptId).toBe(tid);
-    expect(adopted.json.status).toBe('stopped'); // dormant until opened
+    expect(adopted.json.status).toBe('inactive'); // dormant until opened (§2a)
     expect(adopted.json.feature).toBe('adopted');
 
     // now it appears in the session list (dormant) and the transcript reads alreadyTower

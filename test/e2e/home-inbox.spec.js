@@ -109,13 +109,16 @@ test('Home: a session-row feature chip jumps to the feature (spec §9.1 "every r
   try {
     const sess = await post(srv.baseURL, '/api/sessions', { path: CWD, cmd: 'cat', feature: 'Auth' });
     const sid = sess.json.id;
+    // Drive the session into `working` (first UserPromptSubmit) so it lands in the working
+    // tile (a fresh session is `new` under §2a, which buckets with idle).
+    await post(srv.baseURL, `/api/sessions/${sid}/prompt`, {});
 
     await page.goto(srv.baseURL);
     await page.waitForSelector('[data-testid="app-shell"]');
     await page.locator('[data-testid="rail-global-home"]').click();
     await expect(page.locator('[data-testid="home-page"]')).toBeVisible({ timeout: 8000 });
 
-    // The active session sits in the working tile, with a session jump + a feature chip.
+    // The working session sits in the working tile, with a session jump + a feature chip.
     await expect(page.locator(`[data-testid="home-tile-working"] [data-testid="home-jump-session-${sid}"]`)).toBeVisible();
     const chip = page.locator(`[data-testid="home-jump-feature-${sid}"]`);
     await expect(chip).toBeVisible();

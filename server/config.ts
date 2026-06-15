@@ -11,9 +11,12 @@ const PORT = process.env.PORT || 3000;
 // HOST=0.0.0.0 to expose it on the LAN (e.g. to reach it from a phone) — ONLY do
 // this on a fully trusted network; anyone who can reach the port gets a shell.
 const HOST = process.env.HOST || '127.0.0.1';
-// The command used to resume a Claude transcript (focus-or-spawn, §9). Overridable
-// so tests can substitute a deterministic command instead of launching claude.
-const RESUME_BASE = process.env.TOWER_RESUME_CMD || 'claude --resume';
+// The base command used to resume a Claude transcript (focus-or-spawn, §9 / §2b).
+// DERIVE it from DEFAULT_CMD rather than restating flags, so any flag added to CMD
+// (e.g. --dangerously-skip-permissions --ide) flows to resume automatically and the two
+// paths can never drift — single source of truth. The TOWER_RESUME_CMD env override is
+// preserved so tests can substitute a deterministic command instead of launching claude.
+const RESUME_BASE = process.env.TOWER_RESUME_CMD || `${DEFAULT_CMD} --resume`;
 
 // Per-session retained output (bytes), replayed once when a browser attaches so a
 // reconnecting/switching client sees scrollback. Bounded to bound memory.

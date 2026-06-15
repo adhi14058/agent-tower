@@ -51,10 +51,11 @@ test('2: rail shows a feature avatar per feature; the active cat session has an 
     // Both features have a rail avatar.
     await expect(page.locator('[data-testid="rail-feature-unfiled"]')).toBeVisible();
     await expect(page.locator('[data-testid="rail-feature-auth"]')).toBeVisible();
-    // Boot selected the first running session's feature (Unfiled); its row + --ok dot show.
+    // Boot selected the first running session's feature (Unfiled). A freshly-spawned
+    // session is `new` (§2a); its dot falls back to the --ok token (STATUS_VAR new→--ok).
     await expect(page.locator(`[data-testid="tree-session-${a.id}"]`)).toBeVisible();
     const dot = page.locator(`[data-testid="session-dot-${a.id}"]`);
-    await expect(dot).toHaveAttribute('data-status', 'active');
+    await expect(dot).toHaveAttribute('data-status', 'new');
     await expect(dot).toHaveCSS('background-color', OK);
   } finally { await srv.stop(); }
 });

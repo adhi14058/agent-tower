@@ -3,8 +3,8 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
-import type { Deps } from '../types';
-import { RESUME_BASE, REPO_ROOT, optionalRequire } from '../config';
+import type { Deps, SessionStatus } from '../types';
+import { RESUME_BASE, DEFAULT_CMD, REPO_ROOT, optionalRequire } from '../config';
 import { listPersisted } from '../persisted';
 
 // lib (CommonJS, allowJs → any)
@@ -20,6 +20,18 @@ function encodeProjectDir(absPath: string): string {
   return String(absPath).replace(/\//g, '-');
 }
 function claudeProjectsDir(): string { return path.join(os.homedir(), '.claude', 'projects'); }
+
+// The state-gated manual override map (§2e): for the CURRENT status, the soft intent
+// states a user may move TO. `working` (absent) is locked; `new` may be marked seen
+// (idle) or flagged (needs-you); needs-you ↔ idle is the freely-toggled intent pair.
+const SOFT_MOVES: Record<string, SessionStatus[]> = {
+  new: ['idle', 'needs-you'],
+  'needs-you': ['idle'],
+  idle: ['needs-you'],
+};
+
+// The six valid states (§2a) — guards the /status hook bus against stamping a bad value.
+const VALID_STATUSES = new Set<SessionStatus>(['error', 'inactive', 'new', 'working', 'needs-you', 'idle']);
 
 // Best-effort first user prompt from a transcript .jsonl (chunked head read).
 function firstPromptOf(jsonlPath: string): string {
@@ -89,14 +101,14 @@ export function makeSessionsRouter(deps: Deps): express.Router {
     const pseg = project || 'adopted';
     const meta = defaultSessionMeta({
       id, name: `${slugify(feature)}-${n}`, feature: fid, project: pseg,
-      cwd: cwd || '', transcriptId, status: 'stopped',
+      cwd: cwd || '', transcriptId, status: 'inactive',
     });
     writeSessionMeta(id, meta);
     try { reindexSession(id); } catch { /* derived — non-fatal */ }
     deps.broadcastAll({ type: 'tree', sessionId: id });
     res.status(201).json({
       id, name: meta.name, name_source: 'default', project: pseg, feature: fid, session: id,
-      cwd: meta.cwd, transcriptId, status: 'stopped', running: false, cost: null, tags: [], cmd: '',
+      cwd: meta.cwd, transcriptId, status: 'inactive', running: false, cost: null, tags: [], cmd: '',
       projectPath: meta.cwd, projectName: pseg, label: meta.name,
     });
   });
@@ -130,6 +142,10 @@ export function makeSessionsRouter(deps: Deps): express.Router {
       writeSessionMeta(session.id, { ...session.meta, archived: true });
       reindexSession(session.id);
     } catch { /* best-effort archival */ }
+    // pty.kill() fires onExit ASYNCHRONOUSLY; the synchronous sessions.delete below runs
+    // first, so onExit's naturalExit (sessions.get(id) === session) is already false → it
+    // skips the crash-stamp. We do NOT set _replaced here: that would make onExit bail at
+    // its first line and leak the settings fs.watch + suppress the exit broadcast.
     session.pty.kill();
     if (session.transcriptId) deps.transcripts.delete(session.transcriptId);
     deps.sessions.delete(session.id);
@@ -254,7 +270,16 @@ export function makeSessionsRouter(deps: Deps): express.Router {
     // No transcript → open a FRESH PTY in the same home (resumable only if a transcript exists).
     const resumeArg = (typeof tid === 'string' && tid.endsWith('.jsonl')) ? path.basename(tid, '.jsonl') : tid;
     const spawnInput: any = { ...scope };
-    if (resumeArg) spawnInput.cmd = `${RESUME_BASE} ${resumeArg}`;
+    // Resume base (§2b): an explicit TOWER_RESUME_CMD wins (tests substitute a deterministic
+    // command). Otherwise DERIVE `<session-base> --resume` so resume argv == fresh-spawn argv
+    // plus `--resume <tid>` — never a hardcoded flag list. Prefer the session's OWN base cmd
+    // (a live session's `base.cmd`, or a persisted `meta.cmd` if present) so reopen mirrors how
+    // that specific session was originally spawned; fall back to DEFAULT_CMD. (meta.cmd is not
+    // persisted today, so a dormant resume uses DEFAULT_CMD as base — same as the spawn cmd.)
+    const baseResume = process.env.TOWER_RESUME_CMD
+      ? RESUME_BASE
+      : `${(persistedMeta && persistedMeta.cmd) || (base && base.cmd) || DEFAULT_CMD} --resume`;
+    if (resumeArg) spawnInput.cmd = `${baseResume} ${resumeArg}`;
     // reuse the dormant meta so the same scope/name persist
     if (persistedMeta) {
       spawnInput.meta = { ...persistedMeta };
@@ -282,34 +307,107 @@ export function makeSessionsRouter(deps: Deps): express.Router {
     res.json({ ok: true });
   });
 
-  // POST /api/sessions/:id/status — local bus (hook ingestion).
+  // POST /api/sessions/:id/status — local bus (hook ingestion). Map the hook SOURCE to a
+  // state (§2a): Stop/Notification → needs-you (your turn); session-start leaves the
+  // session in `new` (no change). A needs-you transition clears any sticky manual override
+  // (a real signal supersedes intent). `working` is never settable here — it is entered
+  // ONLY by /prompt (the transition-map invariant); we drop it defensively.
   r.post('/api/sessions/:id/status', (req: express.Request, res: express.Response) => {
     const session = deps.sessions.get(req.params.id);
     if (!session) return res.status(404).json({ error: 'no such session' });
     const { status, source } = (req.body || {}) as any;
-    if (source === 'stop' && session.meta.name_source !== 'manual' && !(session as any)._autoNamed) {
-      (session as any)._autoNamed = true;
-      const label = nameFromTranscript(session.transcriptId);
-      if (label) {
-        session.meta.name = label;
-        session.meta.name_source = 'auto';
-        session.label = label;
-        deps.broadcast(session, { type: 'renamed', sessionId: session.id, name: label, name_source: 'auto' });
-      }
+    const bySource: Record<string, SessionStatus | undefined> = {
+      stop: 'needs-you', notification: 'needs-you', 'session-start': undefined,
+    };
+    let next = source in bySource ? bySource[source] : (status as SessionStatus | undefined);
+    if (next === 'working') next = undefined; // working is /prompt-only — never via this bus
+    // Never stamp an off-enum value (a raw body status that isn't one of the six states).
+    if (next && !VALID_STATUSES.has(next)) next = undefined;
+    if (next) {
+      session.meta.statusOverride = null;
+      deps.setStatus(session, next);
     }
-    if (status) deps.setStatus(session, status);
     res.json({ ok: true, status: session.status });
   });
 
-  // POST /api/sessions/:id/prompt — UserPromptSubmit seam (spec §7/§11). Read + CLEAR
-  // the session's pending memory deltas and return them as additionalContext for the
-  // agent's next turn; mark the session working. Never 500s the hook (returns empty).
+  // POST /api/sessions/:id/status-override — manual, state-gated status intent (§2e).
+  // Only the soft intent pair (needs-you ↔ idle, + new → those) is settable, and ONLY
+  // when live & not working. The server enforces the lock: any change while `working`
+  // is rejected with 409 (Claude is mid-response — status is locked). The chosen value
+  // is a sticky meta.statusOverride that wins over the soft derivation but is cleared by
+  // the next UserPromptSubmit (→working) or PTY exit (→inactive/error).
+  r.post('/api/sessions/:id/status-override', (req: express.Request, res: express.Response) => {
+    const session = deps.sessions.get(req.params.id);
+    if (!session) return res.status(404).json({ error: 'no such session' });
+    if (session.status === 'working') return res.status(409).json({ error: 'locked while working' });
+    const want = String((req.body || {}).status || '');
+    const allowed = SOFT_MOVES[session.status] || [];
+    if (!allowed.includes(want as SessionStatus)) {
+      return res.status(400).json({ error: `cannot move ${session.status} → ${want}` });
+    }
+    session.meta.statusOverride = want;
+    deps.setStatus(session, want as SessionStatus);
+    res.json({ ok: true, status: want });
+  });
+
+  // POST /api/sessions/:id/star { value } — toggle the §5c star (float to ★ cluster).
+  // Persisted to meta.starred + surfaced in web.json (via {...meta}) + summarize(). Works
+  // for a live OR a dormant (on-disk) session. (The star UI lands in P11.)
+  r.post('/api/sessions/:id/star', (req: express.Request, res: express.Response) => {
+    const id = req.params.id;
+    const session = deps.sessions.get(id);
+    const meta = session ? session.meta : readSessionMeta(id);
+    if (!meta) return res.status(404).json({ error: 'no such session' });
+    meta.starred = !!(req.body || {}).value;
+    writeSessionMeta(id, meta);
+    try { reindexSession(id); } catch { /* derived — non-fatal */ }
+    deps.broadcastAll({ type: 'tree', sessionId: id });
+    res.json({ ok: true, starred: meta.starred });
+  });
+
+  // POST /api/sessions/:id/dismiss — acknowledge a crash: error → inactive (§2e). Operates
+  // on the DORMANT on-disk row (a crashed session has no live PTY). No-op (still ok) if the
+  // row isn't in `error`. Reopen→new and Restart→new already exist via /resume and /restart
+  // (both now spawn `new`).
+  r.post('/api/sessions/:id/dismiss', (req: express.Request, res: express.Response) => {
+    const id = req.params.id;
+    const meta = readSessionMeta(id);
+    if (!meta) return res.status(404).json({ error: 'no such session' });
+    if (meta.status === 'error') {
+      meta.status = 'inactive';
+      writeSessionMeta(id, meta);
+      try { reindexSession(id); } catch { /* derived — non-fatal */ }
+      deps.broadcastAll({ type: 'tree', sessionId: id });
+    }
+    res.json({ ok: true, status: meta.status });
+  });
+
+  // POST /api/sessions/:id/prompt — UserPromptSubmit seam (spec §7/§11/§2a/§2c-a). This
+  // is the SOLE entry into `working` (the transition-map invariant). Read + CLEAR the
+  // session's pending memory deltas and return them as additionalContext for the agent's
+  // next turn; clear any sticky manual override; mark the session working; and (first
+  // prompt only) run the immediate first-name heuristic moved here from /status (§2c-a) —
+  // a useful label appears right away, never overwriting a `manual` name. Never 500s the
+  // hook (returns empty context).
   r.post('/api/sessions/:id/prompt', (req: express.Request, res: express.Response) => {
     const id = req.params.id;
     let text = '';
     try { text = readAndClearPending(id); } catch { text = ''; }
     const session = deps.sessions.get(id);
-    if (session) { try { deps.setStatus(session, 'working'); } catch { /* ignore */ } }
+    if (session) {
+      if (!(session as any)._autoNamed && session.meta.name_source !== 'manual') {
+        (session as any)._autoNamed = true;
+        const label = nameFromTranscript(session.transcriptId);
+        if (label) {
+          session.meta.name = label;
+          session.meta.name_source = 'auto';
+          session.label = label;
+          deps.broadcast(session, { type: 'renamed', sessionId: session.id, name: label, name_source: 'auto' });
+        }
+      }
+      session.meta.statusOverride = null;
+      try { deps.setStatus(session, 'working'); } catch { /* ignore */ }
+    }
     res.json({ additionalContext: text || '', status: 'working' });
   });
 

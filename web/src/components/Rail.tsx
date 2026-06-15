@@ -9,10 +9,11 @@
 // surfaces an absolutely-positioned 200px overlay panel with icon+label rows for global
 // views and feature names. The overlay floats OVER content (no layout shift). z-[55]
 // keeps it above the z-50 nav so labels are not occluded by the collapsed rail.
-import { useState } from 'react';
-import type { AppView, Feature, GlobalViewKey } from '../types';
+import { useMemo, useState } from 'react';
+import type { AppView, Feature, GlobalViewKey, SessionSummary } from '../types';
 import { useContextMenu } from './ContextMenu';
 import { useDialog } from '../hooks/useDialog';
+import { STATUS_VAR, STATUS_GLOW, worstStatus } from '../lib/status';
 
 const GLOBAL_VIEWS: { key: GlobalViewKey; glyph: string; label: string }[] = [
   { key: 'home', glyph: '▦', label: 'Home' },
@@ -23,11 +24,6 @@ const GLOBAL_VIEWS: { key: GlobalViewKey; glyph: string; label: string }[] = [
   { key: 'ops', glyph: '⚒', label: 'Ops' },
   { key: 'inbox', glyph: '⚑', label: 'Inbox' },
 ];
-
-const STATUS_COLOR: Record<string, string> = {
-  'needs-you': 'var(--warn)', working: 'var(--warn)', active: 'var(--ok)',
-  idle: 'var(--text-3)', exited: 'var(--err)', stopped: '#5a6a8c',
-};
 
 // Deterministic slate-tinted avatar color from the feature slug.
 function avatarColor(slug: string): string {
@@ -50,6 +46,12 @@ function railBtn(extra = ''): string {
 
 interface RailProps {
   features: Feature[];
+  // The live ∪ dormant session list (same feed SessionTree/HomePage use). The feature
+  // avatar dot is computed CLIENT-SIDE via worstStatus(sessionsOfFeature) under the new
+  // six-state model — NOT from the server's Feature.status rollup, whose rank table still
+  // predates the new enum (P5 owns webindex.js). Optional (defaults to []) for callers
+  // that don't thread it; the dot then falls back to `inactive`.
+  sessions?: SessionSummary[];
   activeFid: string | null;
   view: AppView;
   onView: (v: AppView) => void;
@@ -63,12 +65,25 @@ interface RailProps {
 }
 
 export default function Rail({
-  features, activeFid, view, onView, onSelectFeature,
+  features, sessions = [], activeFid, view, onView, onSelectFeature,
   onAddFeature, onSettings, onCommandPalette, needsYouCount = 0,
   hoverExpand = true,
 }: RailProps) {
   const openMenu = useContextMenu();
   const dialog = useDialog();
+
+  // fid → its rolled-up worst status (the avatar dot). Computed from the session feed so
+  // the new six states (new/error/inactive) render correctly regardless of the server roll.
+  const statusByFid = useMemo(() => {
+    const byFid = new Map<string, SessionSummary[]>();
+    for (const s of sessions) {
+      if (!byFid.has(s.feature)) byFid.set(s.feature, []);
+      byFid.get(s.feature)!.push(s);
+    }
+    const out = new Map<string, ReturnType<typeof worstStatus>>();
+    for (const f of features) out.set(f.id, worstStatus(byFid.get(f.id) ?? []));
+    return out;
+  }, [sessions, features]);
 
   // Hover-expand state: hovered (mouse is over rail or overlay), pinned (persisted to localStorage).
   const [hovered, setHovered] = useState(false);
@@ -167,8 +182,9 @@ export default function Rail({
         )}
         {features.map((f) => {
           const isActive = (view.kind === 'feature' && view.fid === f.id) || activeFid === f.id;
-          const dot = STATUS_COLOR[f.status] || 'var(--text-3)';
-          const needs = f.status === 'needs-you';
+          const roll = statusByFid.get(f.id) ?? 'inactive';
+          const dot = STATUS_VAR[roll];
+          const needs = roll === 'needs-you';
           return (
             <button
               key={f.id}
@@ -186,9 +202,9 @@ export default function Rail({
               {initials(f.name)}
               <span
                 data-testid={`rail-feature-dot-${f.id}`}
-                data-status={f.status}
-                className={'absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-bg-1 ' + (f.status === 'working' ? 'animate-pulse' : '')}
-                style={{ background: dot }}
+                data-status={roll}
+                className={'absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-bg-1 ' + (roll === 'working' ? 'animate-pulse' : '')}
+                style={{ background: dot, boxShadow: STATUS_GLOW[roll] ? `0 0 4px ${dot}` : undefined }}
               />
               {needs && (
                 <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-warn" data-testid={`rail-feature-needs-${f.id}`} aria-hidden />

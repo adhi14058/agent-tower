@@ -18,7 +18,9 @@ import { getConflicts, getCost } from '../lib/insightsApi';
 import Loading from '../components/states/Loading';
 import ErrorState from '../components/states/Error';
 
-const isRunning = (s: SessionSummary) => s.status === 'active' || s.status === 'working';
+// "Working" = a turn in flight (the only live-busy state under §2a). `new` and `idle`
+// are live-but-not-working and fall into the idle catch-all alongside dormant rows.
+const isWorking = (s: SessionSummary) => s.status === 'working';
 
 function Counter({
   label, value, tone, testid,
@@ -169,11 +171,16 @@ export default function HomePage({
     const working: SessionSummary[] = [];
     const idle: SessionSummary[] = [];
     for (const s of sessions) {
-      if (s.status === 'exited') continue;
+      // No-live-PTY rows (error/inactive) don't surface in the live triage tiles. This is
+      // continuity, not a regression: the old code already `continue`d on `exited` (= the
+      // new `error`); only `inactive` (= old `stopped`) leaves the idle tile — and folding
+      // dormant rows into a LIVE "idle" count was the wart. Dormant/crashed sessions stay
+      // reachable via the tree + rail. (§2a — Home counts live state; the dashboard "your
+      // turn" = needs-you stays honest.)
+      if (s.status === 'inactive' || s.status === 'error') continue;
       if (s.status === 'needs-you') needsYou.push(s);
-      else if (isRunning(s)) working.push(s);
-      else idle.push(s); // idle + dormant ('stopped'/running:false) — a catch-all, so a
-      // dormant session is still reachable from Home (parity with the prior triage list).
+      else if (isWorking(s)) working.push(s);
+      else idle.push(s); // idle + new — a catch-all of live-but-not-working sessions.
     }
     return { needsYou, working, idle };
   }, [sessions]);

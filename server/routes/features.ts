@@ -60,14 +60,20 @@ export function makeFeaturesRouter(deps: Deps): express.Router {
       sm.added_dirs = Array.isArray(sm.added_dirs) ? sm.added_dirs : [];
       if (!sm.added_dirs.includes(abs)) { sm.added_dirs.push(abs); writeSessionMeta(sess.id, sm); }
       const live = deps.sessions.get(sess.id);
-      if (live && live.status !== 'working') { try { live.pty.write(`/add-dir ${abs}\r`); } catch { /* ignore */ } }
+      if (live) {
+        live.meta.added_dirs = sm.added_dirs; // keep in-memory meta in sync (survives restart)
+        if (live.status !== 'working') { try { live.pty.write(`/add-dir ${abs}\r`); } catch { /* ignore */ } }
+      }
     }
     deps.broadcastAll({ type: 'tree', sessionId: fid } as any);
     res.json({ ok: true, pseg });
   });
 
-  // DELETE /api/features/:fid/repos/:pseg — un-pin only. Running sessions keep the dir until
-  // their next spawn (no live un-add-dir — accepted asymmetry).
+  // DELETE /api/features/:fid/repos/:pseg — un-pin a repo AND propagate the removal to
+  // member sessions' meta.added_dirs (§2d). pinnedProjects stores PSEGS; added_dirs stores
+  // the ABSOLUTE path, so resolve the pseg → abs (via web.json) before stripping it. A live
+  // PTY keeps the dir until its next spawn (claude has no /remove-dir — accepted asymmetry);
+  // a dormant session re-derives the current set from the feature on next open.
   r.delete('/api/features/:fid/repos/:pseg', (req: express.Request, res: express.Response) => {
     const { fid, pseg } = req.params;
     const fmeta = readFeatureMeta(fid);
@@ -75,6 +81,21 @@ export function makeFeaturesRouter(deps: Deps): express.Router {
     fmeta.pinnedProjects = (fmeta.pinnedProjects || []).filter((p: string) => p !== pseg);
     writeFeatureMeta(fid, fmeta);
     rebuildWebIndex();
+    // Strip the abs path from each member session's added_dirs (idempotent).
+    const proj = getWebIndex().projects[pseg];
+    const abs: string | null = (proj && proj.path) || null;
+    if (abs) {
+      for (const sess of Object.values(getWebIndex().sessions) as any[]) {
+        if (!sess || sess.feature !== fid) continue;
+        const sm = readSessionMeta(sess.id);
+        if (!sm || !Array.isArray(sm.added_dirs) || !sm.added_dirs.includes(abs)) continue;
+        sm.added_dirs = sm.added_dirs.filter((d: string) => d !== abs);
+        writeSessionMeta(sess.id, sm);
+        const live = deps.sessions.get(sess.id);
+        if (live) live.meta.added_dirs = sm.added_dirs;
+      }
+    }
+    deps.broadcastAll({ type: 'tree', sessionId: fid } as any);
     res.json({ ok: true });
   });
 

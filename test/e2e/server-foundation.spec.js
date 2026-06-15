@@ -53,7 +53,7 @@ test('2: meta.json has the verbatim §4 shape and default name', async () => {
     expect(meta.name).toBe('unfiled-1'); // default <feature-slug>-<n>
     expect(meta.name_source).toBe('default');
     expect(meta).toMatchObject({
-      status: 'active', cost: null, transcriptId: null,
+      status: 'new', cost: null, transcriptId: null,
       tags: [], added_dirs: [], shareMemory: false, cwd: CWD,
       slug: 'unfiled-1', feature: 'unfiled', project: s.project, archived: false,
     });
@@ -108,21 +108,22 @@ test('5: transcript bus maps transcriptId and keeps the same session id', async 
   } finally { await srv.stop(); }
 });
 
-test('6: first-Stop naming: default → auto, and never overwrites a manual name', async () => {
+test('6: first-prompt naming (§2c-a): default → auto, and never overwrites a manual name', async () => {
   const srv = await startServer();
   try {
     const s = await newSession(srv.baseURL, 'cat');
     expect(readMeta(srv, s).name_source).toBe('default');
     // point the session at a fixture transcript (absolute path is accepted directly)
     await post(srv.baseURL, `/api/sessions/${s.id}/transcript`, { transcriptId: FIXTURE, source: 'startup' });
-    // first Stop -> auto name from the first user prompt (naming keyed on source:'stop')
-    await post(srv.baseURL, `/api/sessions/${s.id}/status`, { status: 'active', source: 'stop' });
+    // first UserPromptSubmit -> immediate auto name from the first user prompt (§2c-a:
+    // naming moved from the first Stop to the first /prompt so a label appears right away).
+    await post(srv.baseURL, `/api/sessions/${s.id}/prompt`, {});
     let meta = readMeta(srv, s);
     expect(meta.name_source).toBe('auto');
     expect(meta.name).toBe('fix the login redirect bug');
-    // manual rename wins; a later Stop must NOT overwrite it
+    // manual rename wins; a later prompt must NOT overwrite it (one-shot + manual guard)
     await post(srv.baseURL, `/api/sessions/${s.id}/rename`, { name: 'Mine' });
-    await post(srv.baseURL, `/api/sessions/${s.id}/status`, { status: 'active', source: 'stop' });
+    await post(srv.baseURL, `/api/sessions/${s.id}/prompt`, {});
     meta = readMeta(srv, s);
     expect(meta.name).toBe('Mine');
     expect(meta.name_source).toBe('manual');

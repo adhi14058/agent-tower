@@ -3,7 +3,7 @@
 // copied VERBATIM from web/src/types.ts so the client and server share one contract.
 
 // --- REST: a session as returned by summarize() (server.js) ------------------
-export type SessionStatus = 'working' | 'active' | 'idle' | 'needs-you' | 'exited' | 'stopped';
+export type SessionStatus = 'error' | 'inactive' | 'new' | 'working' | 'needs-you' | 'idle';
 export type NameSource = 'default' | 'auto' | 'manual';
 
 export interface SessionSummary {

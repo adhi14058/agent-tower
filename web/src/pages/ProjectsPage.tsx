@@ -7,21 +7,16 @@
 // §20 entry points: "+ session" spawns a real PTY into a chosen feature (default
 // Unfiled). Project context menu offers "New session here" + "Adopt transcript...".
 import { useEffect, useMemo, useState } from 'react';
-import type { Artifact, Feature, MemoryNote, ProjectSummary, SessionSummary } from '../types';
+import type { Artifact, Feature, MemoryNote, ProjectSummary, SessionStatus, SessionSummary } from '../types';
 import { useDialog } from '../hooks/useDialog';
 import { adoptTranscript, getMemoryLog, listTranscripts, spawnSession } from '../lib/api';
 import { openArtifactDrawer } from '../lib/artifactDrawer';
 import { useContextMenu } from '../components/ContextMenu';
+import { STATUS_VAR, worstStatus } from '../lib/status';
 
-const STATUS_RANK: Record<string, number> = { 'needs-you': 4, working: 3, active: 2, idle: 1, stopped: 0, exited: -1 };
-const STATUS_COLOR: Record<string, string> = {
-  'needs-you': 'var(--warn)', working: 'var(--warn)', active: 'var(--ok)', idle: 'var(--text-3)', stopped: '#5a6a8c', exited: 'var(--err)',
-};
-function rollup(ss: SessionSummary[]): string {
-  let best = 'idle', rank = -2;
-  for (const s of ss) { const r = STATUS_RANK[s.status] ?? -2; if (r > rank) { rank = r; best = s.status; } }
-  return ss.length ? best : 'idle';
-}
+// Status presentation comes from the single source (web/src/lib/status.ts) under the
+// six-state model (§2a) — no local color/rank map to drift from the enum.
+const rollup = (ss: SessionSummary[]): SessionStatus => worstStatus(ss);
 // Client-side pseg fallback (matches lib/vault/paths.js#projectSegment for the common,
 // non-colliding case). The session-derived map is preferred when available.
 function psegFromPath(p: string): string {
@@ -76,6 +71,20 @@ export default function ProjectsPage({ projects, sessions, features, selectedPse
   const selPseg = selProject ? psegOf(selProject) : null;
   const projSessions = useMemo(() => (selProject ? sessions.filter((s) => s.projectPath === selProject.path || (selPseg && s.project === selPseg)) : []), [sessions, selProject, selPseg]);
   const projFeatures = useMemo(() => (selPseg ? features.filter((f) => (f.projects ?? []).includes(selPseg)) : []), [features, selPseg]);
+
+  // A feature's dot is rolled up CLIENT-SIDE from its sessions (same as the Rail), NOT from
+  // the server's Feature.status — that rollup still predates the six-state enum (P5 owns
+  // webindex.js), so it would collapse `new`/`error`/`inactive` to grey. fid → worst status.
+  const statusByFid = useMemo(() => {
+    const byFid = new Map<string, SessionSummary[]>();
+    for (const s of sessions) {
+      if (!byFid.has(s.feature)) byFid.set(s.feature, []);
+      byFid.get(s.feature)!.push(s);
+    }
+    const out = new Map<string, SessionStatus>();
+    for (const f of features) out.set(f.id, worstStatus(byFid.get(f.id) ?? []));
+    return out;
+  }, [sessions, features]);
 
   // Spawn a new session in the selected project, picking a feature first.
   async function spawnHere() {
@@ -153,7 +162,7 @@ export default function ProjectsPage({ projects, sessions, features, selectedPse
               onContextMenu={(e) => openMenu(e, projectMenu(p))}
               className={'w-full text-left px-3 py-2 border-b border-border-1 flex items-center gap-2 transition-colors ' + (isSel ? 'bg-bg-2 text-text-1' : 'text-text-2 hover:bg-bg-1')}
             >
-              <span className="inline-block w-2 h-2 rounded-full shrink-0" style={{ background: STATUS_COLOR[status] }} />
+              <span className="inline-block w-2 h-2 rounded-full shrink-0" style={{ background: STATUS_VAR[status] }} />
               <span className="flex-1 min-w-0">
                 <span className="text-xs truncate block" title={p.path}>{p.name}</span>
                 <span className="text-text-3 text-[10px] truncate block">{ss.length} session{ss.length === 1 ? '' : 's'}</span>
@@ -193,7 +202,7 @@ export default function ProjectsPage({ projects, sessions, features, selectedPse
                   <Section title="# features">
                     {projFeatures.length === 0 ? <Empty /> : projFeatures.map((f) => (
                       <button key={f.id} type="button" data-testid={`projdetail-feature-${f.id}`} onClick={() => onOpenFeature(f.id)} className="w-full text-left px-2 py-1.5 rounded-sm border border-border-1 bg-bg-1 hover:border-accent transition-colors flex items-center gap-2">
-                        <span className="inline-block w-2 h-2 rounded-full" style={{ background: STATUS_COLOR[f.status] || 'var(--text-3)' }} />
+                        <span className="inline-block w-2 h-2 rounded-full" style={{ background: STATUS_VAR[statusByFid.get(f.id) ?? 'inactive'] }} />
                         <span className="text-text-1 text-xs flex-1 truncate">{f.name}</span>
                         <span className="text-text-3 text-[10px]">{f.sessionIds.length} session{f.sessionIds.length === 1 ? '' : 's'}</span>
                       </button>
@@ -204,7 +213,7 @@ export default function ProjectsPage({ projects, sessions, features, selectedPse
                       const c = costUsd(s.cost);
                       return (
                         <button key={s.id} type="button" data-testid={`projdetail-session-${s.id}`} onClick={() => onJumpSession(s.id)} className="w-full text-left px-2 py-1.5 rounded-sm border border-border-1 bg-bg-1 hover:border-accent transition-colors flex items-center gap-2">
-                          <span className="inline-block w-2 h-2 rounded-full" style={{ background: STATUS_COLOR[s.status] || 'var(--text-3)' }} />
+                          <span className="inline-block w-2 h-2 rounded-full" style={{ background: STATUS_VAR[s.status] }} />
                           <span className="text-text-1 text-xs flex-1 truncate">{s.name || s.label}</span>
                           {c != null && <span className="text-text-2 text-[10px]">${c.toFixed(c < 1 ? 4 : 2)}</span>}
                           {s.running === false && <span className="text-text-3 text-[10px] italic">○ dormant</span>}

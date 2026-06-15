@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Stop hook: posts status:'active' (ready) to the server — Claude finished a turn.
-# The server's reactions — first-Stop naming heuristic (lib/vault/naming.js) and cost
-# recompute (Plan 5) — are keyed on source:'stop', not on the resulting status.
-# Stop does NO digest work (spec §Module 4). curls 127.0.0.1.
+# Stop hook: Claude finished a turn (your turn now). Posts source:'stop' to the server,
+# which DERIVES the resulting state (needs-you) from the source — the `status` value in
+# the body is ignored for this source (spec §2a). Stop does NO digest work
+# (spec §Module 4). curls 127.0.0.1.
 set -euo pipefail
 [ -n "${TOWER_SESSION:-}" ] || exit 0
 [ -n "${TOWER_NOTIFY_URL:-}" ] || exit 0
 cat >/dev/null  # drain stdin
 curl -s -XPOST "$TOWER_NOTIFY_URL/api/sessions/$TOWER_SESSION/status" \
   -H 'content-type: application/json' \
-  -d '{"status":"active","source":"stop"}' >/dev/null 2>&1 || true
+  -d '{"source":"stop"}' >/dev/null 2>&1 || true

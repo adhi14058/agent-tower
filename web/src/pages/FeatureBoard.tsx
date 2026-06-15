@@ -18,8 +18,8 @@ const COLS: { key: Col; label: string }[] = [
 ];
 function colOf(s: SessionSummary): Col {
   if (s.status === 'needs-you') return 'needs-you';
-  if (s.status === 'working' || s.status === 'active') return 'working';
-  return 'idle';
+  if (s.status === 'working') return 'working';
+  return 'idle'; // new/idle/inactive/error all land here (only 3 board columns)
 }
 
 function costUsd(cost: unknown): string | null {

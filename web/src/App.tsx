@@ -231,7 +231,10 @@ export default function App() {
     });
     const offTree = onMessage('tree', () => { refresh().catch(() => {}); });
     const offExit = onMessage('exit', (msg) => {
-      setSessions((prev) => prev.map((s) => s.id === msg.sessionId ? { ...s, status: 'exited' } : s));
+      // The PTY died → dormant. Optimistically mark `inactive` (+ running:false); the
+      // server-driven `tree` broadcast triggers a refresh that corrects it to `error`
+      // when the exit was a crash (the exit frame carries no code).
+      setSessions((prev) => prev.map((s) => s.id === msg.sessionId ? { ...s, status: 'inactive', running: false } : s));
       refreshInbox();
       setInsightsRefresh((n) => n + 1);
     });
@@ -458,6 +461,7 @@ export default function App() {
     <div className="h-full w-full flex overflow-hidden bg-bg-0" data-testid="app-shell">
       <Rail
         features={features}
+        sessions={sessions}
         activeFid={selectedFid}
         view={view}
         hoverExpand={railSettings != null ? (railSettings.railHoverExpand !== false) : true}

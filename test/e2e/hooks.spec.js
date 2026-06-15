@@ -53,15 +53,17 @@ test('session-start.sh reconciles transcript+status and emits additionalContext'
     expect(parsed.hookSpecificOutput.additionalContext).toContain('capture once per turn');
     expect(parsed.hookSpecificOutput.additionalContext).toContain('STANDING-FACT');
 
-    // The server received the transcript reconcile (transcriptId mapped) + active status.
+    // The server received the transcript reconcile (transcriptId mapped). A `session-start`
+    // source leaves the session in `new` (§2a — it sets no status), so a freshly-spawned
+    // session stays `new` after SessionStart.
     const sessions = await get(srv.baseURL, '/api/sessions');
     const live = sessions.find((x) => x.id === s.id);
     expect(live.transcriptId).toBe('/tmp/fake-transcript.jsonl');
-    expect(live.status).toBe('active');
+    expect(live.status).toBe('new');
   } finally { await srv.stop(); }
 });
 
-test('stop.sh pings active (source:stop) and does NO digest work (digest mtime unchanged)', async () => {
+test('stop.sh pings needs-you (source:stop) and does NO digest work (digest mtime unchanged)', async () => {
   const srv = await startServer();
   try {
     const s = await newSession(srv.baseURL, { project: 'projH', feature: 'featH' });
@@ -75,8 +77,8 @@ test('stop.sh pings active (source:stop) and does NO digest work (digest mtime u
       { TOWER_SESSION: s.id, TOWER_NOTIFY_URL: srv.baseURL });
 
     const sessions = await get(srv.baseURL, '/api/sessions');
-    // Stop now sets status:'active' (not 'idle') — naming is re-keyed to source:'stop'.
-    expect(sessions.find((x) => x.id === s.id).status).toBe('active');
+    // Stop derives needs-you from source:'stop' (§2a — your turn). The body `status` is ignored.
+    expect(sessions.find((x) => x.id === s.id).status).toBe('needs-you');
     // Stop path rewrote no digest.
     expect(fs.statSync(digestPath).mtimeMs).toBe(before);
   } finally { await srv.stop(); }

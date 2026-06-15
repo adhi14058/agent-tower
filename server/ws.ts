@@ -30,10 +30,11 @@ export function attachWebSocket(wss: WebSocketServer, deps: Deps): void {
         session.clients.add(ws);
         attached.add(session.id);
       } else if (msg.type === 'input') {
+        // Raw keystrokes only bump lastActivity — they do NOT change status. Under the
+        // six-state model (§2a) `working` is entered ONLY by the UserPromptSubmit hook
+        // (/prompt), and idle→working / new→working happen on that submit, not on a
+        // keypress. So we never derive status from terminal input here.
         session.lastActivity = Date.now();
-        if (session.status === 'idle') {
-          deps.setStatus(session, 'active');
-        }
         session.pty.write(msg.data);
       } else if (msg.type === 'resize') {
         session.pty.resize(msg.cols, msg.rows);

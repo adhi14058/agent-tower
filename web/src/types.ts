@@ -3,7 +3,7 @@
 // the WS protocol in server.js.
 
 // --- REST: a session as returned by summarize() (server.js) ------------------
-export type SessionStatus = 'working' | 'active' | 'idle' | 'needs-you' | 'exited' | 'stopped';
+export type SessionStatus = 'error' | 'inactive' | 'new' | 'working' | 'needs-you' | 'idle';
 export type NameSource = 'default' | 'auto' | 'manual';
 
 // NOTE (flat-vault v4): `feature` is now a **fid** (feature id) and `project` is a

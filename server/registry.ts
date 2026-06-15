@@ -10,7 +10,7 @@ import type { Session, SpawnInput, SessionStatus } from './types';
 // lib (CommonJS, allowJs → typed `any` across this boundary).
 const { sanitizeSeg, slugify, psegFor } = require('../lib/vault/paths');
 const { sessionDir, artifactsDir } = require('../lib/vault/layout');
-const { writeSessionMeta, defaultSessionMeta, ensureFeature, allocateFid, bumpNextIndex } = require('../lib/vault/meta');
+const { writeSessionMeta, defaultSessionMeta, ensureFeature, allocateFid, bumpNextIndex, readFeatureMeta } = require('../lib/vault/meta');
 const { reindexSession, getWebIndex } = require('../lib/vault/webindex');
 const { isInternalPath } = require('../lib/ops/internalProject');
 const { trackProject } = require('../lib/projects');
@@ -22,7 +22,8 @@ const transcripts = new Map<string, string>();
 
 // Sniff localhost servers a session starts (vite/next/etc print `http://localhost:PORT`).
 // Module-scoped but stateless across calls — `lastIndex` is reset before every exec scan.
-const LOCALHOST_RE = /https?:\/\/(?:localhost|127\.0\.0\.1):(\d{2,5})/g;
+// 0.0.0.0 is included (dev servers commonly bind it) and rendered back as localhost.
+const LOCALHOST_RE = /https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0):(\d{2,5})/g;
 
 // Scope as DATA now: feature(fid) + project(pseg) are fields, not path ancestors.
 const scopeOfSession = (s: Session) => ({ project: s.project, feature: s.feature, session: s.id });
@@ -48,7 +49,10 @@ function startIdleReaper(): void {
   setInterval(() => {
     const now = Date.now();
     for (const s of sessions.values()) {
-      if (s.status === 'active' && s.lastActivity && now - s.lastActivity > IDLE_MS) {
+      // Only a turn-in-flight (`working`) decays to idle when it goes quiet (a hung /
+      // non-Claude CLI never reaches a clean Stop). `new` and `needs-you` are sticky —
+      // they never time-decay (spec §2a transition map).
+      if (s.status === 'working' && s.lastActivity && now - s.lastActivity > IDLE_MS) {
         setStatus(s, 'idle');
       }
     }
@@ -96,7 +100,9 @@ function spawnSession(project: SpawnInput): Session {
     // reuse the persisted meta (name/scope/transcript preserved) but bind it to THIS id
     // (restart keeps the same id; a DORMANT resume reuses the same id — no archive — so
     // id-keyed refs survive, while a LIVE resume mints a fresh id to spawn in parallel).
-    meta = { ...project.meta, status: 'active', id };
+    // A reopened session enters `new` (live PTY, never-submitted-since-reopen) with no
+    // stale override (cleared by reopen; the first UserPromptSubmit moves it to working).
+    meta = { ...project.meta, status: 'new', statusOverride: null, id };
     fid = meta.feature;
     pseg = meta.project;
   } else {
@@ -108,12 +114,28 @@ function spawnSession(project: SpawnInput): Session {
     const name = `${slugify(featureName)}-${n}`;
     meta = defaultSessionMeta({
       id, name, feature: fid, project: pseg, cwd: project.path,
-      transcriptId: null, status: 'active',
+      transcriptId: null, status: 'new',
     });
+    meta.statusOverride = null;
   }
   // Persist the reserved flag so an ops/internal session rehydrates HIDDEN, not as a
   // dormant user row (persisted.ts filters meta.reserved). Plan 2 spawns these.
   if (isInternalPath(project.path)) meta.reserved = true;
+
+  // Feature add-dir propagation (§2d): every repo pinned to the feature is wired into
+  // THIS session via --add-dir, so any session can read/edit any of the feature's repos
+  // (cwd = the project it was spawned under; the rest = add-dirs). pinnedProjects are
+  // PSEGS — resolve each to an absolute path (added_dirs is absolute, like the route's).
+  try {
+    const feat = readFeatureMeta(fid);
+    const projIdx = (getWebIndex().projects || {}) as Record<string, { path?: string }>;
+    const repoPaths: string[] = ((feat && feat.pinnedProjects) || [])
+      .map((pseg: string) => (projIdx[pseg] && projIdx[pseg].path) || pseg)
+      .filter(Boolean);
+    meta.added_dirs = [...new Set([...(meta.added_dirs || []), ...repoPaths])]
+      .filter((d) => d && d !== project.path);
+  } catch { /* feature may not exist yet (first spawn allocates it) — ignore */ }
+
   writeSessionMeta(id, meta);
 
   // A feature's repos + a session's per-session added dirs reach Claude as --add-dir
@@ -155,7 +177,7 @@ function spawnSession(project: SpawnInput): Session {
     feature: fid,
     session: id,
     cwd: project.path,
-    status: 'active',
+    status: 'new',
     cost: meta.cost || null,
     meta,
     transcriptId: meta.transcriptId || null,
@@ -169,28 +191,50 @@ function spawnSession(project: SpawnInput): Session {
   try { reindexSession(id); } catch { /* derived — non-fatal */ }
   autoTrackFromSettings(project.path, session);
 
-  session._seenPorts = new Set<number>();
+  // Seed from persisted ports so a reopened session doesn't re-broadcast known ports as
+  // "new" — but they ARE durable (summarize() surfaces meta.livePorts so the chip / live
+  // pane re-appears on reload/attach for ANY session, not just the active one — §4e).
+  session._seenPorts = new Set<number>(session.meta.livePorts || []);
   const tower = Number(PORT);
   term.onData((data) => {
     session.buffer += data;
     if (session.buffer.length > BUFFER_LIMIT) session.buffer = session.buffer.slice(-BUFFER_LIMIT);
     session.lastActivity = Date.now();
     broadcast(session, { type: 'output', sessionId: id, data });
-    // Sniff localhost servers (one detect per port per session) → a live port-detected
-    // frame the client turns into an "open as artifact?" chip. NOT replayed on attach.
+    // Sniff localhost servers (one detect per port per session). Scan an ANSI-stripped
+    // sliding TAIL of the buffer (not the raw chunk) so a URL split across two PTY reads
+    // — or wrapped in color escapes — is still caught. New ports persist to meta.livePorts
+    // (durable) AND emit a live port-detected frame the client turns into a chip.
+    const tail = session.buffer.length > 4096 ? session.buffer.slice(-4096) : session.buffer;
+    const clean = tail.replace(ANSI_RE, '');
     LOCALHOST_RE.lastIndex = 0;
     let m: RegExpExecArray | null;
-    while ((m = LOCALHOST_RE.exec(data)) !== null) {
+    while ((m = LOCALHOST_RE.exec(clean)) !== null) {
       const port = Number(m[1]);
       if (port < 1 || port > 65535 || port === tower || session._seenPorts!.has(port)) continue;
       session._seenPorts!.add(port);
+      session.meta.livePorts = [...new Set([...(session.meta.livePorts || []), port])];
+      try { writeSessionMeta(id, session.meta); } catch { /* ignore */ }
       broadcast(session, { type: 'port-detected', sessionId: id, port, url: `http://localhost:${port}` } as any);
     }
   });
 
-  term.onExit(() => {
+  term.onExit(({ exitCode, signal }) => {
     if (session._replaced) return;
     const naturalExit = sessions.get(id) === session;
+    // A non-clean exit (non-zero code OR killed by a signal) is a CRASH → `error`
+    // (sticky until reopened); a clean exit (code 0, no signal) is `inactive` (§2a).
+    // Persisted to meta.status BEFORE reindexSession so web.json's {...meta} dormant row
+    // carries the right state. A hard server kill never runs onExit — persisted.ts
+    // normalizes a stale live status to `inactive` on rehydrate (the restart→inactive path).
+    const clean = exitCode === 0 && !signal;
+    if (naturalExit) {
+      try {
+        session.meta.status = clean ? 'inactive' : 'error';
+        session.status = session.meta.status;
+        writeSessionMeta(id, session.meta);
+      } catch { /* ignore */ }
+    }
     broadcast(session, { type: 'exit', sessionId: id });
     if (naturalExit) {
       if (session.transcriptId) transcripts.delete(session.transcriptId);
@@ -265,6 +309,10 @@ const summarize = (s: Session) => {
     pendingCount,
     lastActive: s.lastActivity ?? null,
     snippet: lastLineSnippet(s.buffer),
+    // v6 §2e/§5c/§4e — the manual override, star, and durable live ports.
+    statusOverride: s.meta?.statusOverride ?? null,
+    starred: !!s.meta?.starred,
+    livePorts: s.meta?.livePorts || [],
   };
 };
 

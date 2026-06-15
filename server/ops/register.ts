@@ -68,7 +68,9 @@ function newestVaultMtime() {
   return newest;
 }
 function isVaultIdle(now = Date.now) {
-  const noneRunning = [...sessions.values()].every((s) => s.status !== 'active' && s.status !== 'working');
+  // "Busy" under the six-state model (§2a) = a turn in flight (`working`). new/idle/
+  // needs-you sessions aren't actively churning the vault, so they don't block a rebuild.
+  const noneRunning = [...sessions.values()].every((s) => s.status !== 'working');
   if (!noneRunning) return false;
   const newest = newestVaultMtime();
   if (!newest) return true; // empty vault — nothing to wait on
